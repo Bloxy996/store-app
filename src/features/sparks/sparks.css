@@ -365,3 +365,142 @@ button.spark-thumb-btn {
 .sparks-page .side-panel-count {
   margin: 0;
 }
+
+/* --- Triage (Sparks page): filters, selection bar, importer -------------- */
+.spark-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-0);
+}
+.spark-select-all {
+  display: inline-flex;
+  margin-right: 4px;
+}
+.spark-kind-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+.spark-kind-filter:hover,
+.spark-kind-filter.active {
+  background: var(--bg-3);
+  color: var(--text-normal);
+}
+.spark-topic-images {
+  margin-left: auto;
+}
+.spark-kind-badge {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 0 5px;
+}
+.spark-row.selected {
+  background: var(--bg-2);
+}
+.spark-row-check {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.spark-row-text a {
+  color: var(--accent);
+  word-break: break-all;
+}
+.spark-select-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2);
+  position: sticky;
+  top: 37px;
+  z-index: 2;
+}
+.spark-select-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.spark-select-row .spark-input {
+  width: auto;
+  flex: 1;
+  min-width: 120px;
+}
+.spark-select-move {
+  flex: 1;
+  min-width: 160px;
+}
+.spark-select-move .spark-input {
+  width: 100%;
+}
+.spark-select-clear {
+  margin-left: auto;
+}
+.spark-select-delete {
+  margin-left: auto;
+  color: var(--danger);
+}
+.spark-import {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sparks-page .spark-import {
+  max-width: 640px;
+}
+.spark-import-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.spark-import-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spark-import-section .spark-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+}
+.spark-import-section .muted {
+  flex-shrink: 0;
+  width: 130px;
+}
+.spark-import-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.spark-import-error {
+  color: var(--danger);
+}
+@media (max-width: 760px) {
+  .spark-list-tools,
+  .spark-select-bar {
+    position: static;
+  }
+  .spark-import-section .muted {
+    width: auto;
+  }
+}

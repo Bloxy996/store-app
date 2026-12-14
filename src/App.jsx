@@ -56,6 +56,7 @@ import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
+import { ideaNoteTemplate, safeFileName, sparkNoteName } from './lib/sparkStore.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
@@ -69,6 +70,9 @@ import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExt
 const LAYOUT_STORAGE_PREFIX = 'store_layout_';
 const SCOPE_STORAGE_PREFIX = 'store_scope_';
 // Tabs that aren't backed by a Drive file (CLAUDE.md 3.6).
+const IDEAS_FOLDER_NAME = 'Ideas';
+const SPARK_IMAGES_FOLDER = 'Spark images';
+const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
 const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   flowchart: { version: 1, nodes: [], edges: [] },
@@ -1537,11 +1541,112 @@ export default function App() {
     };
   }, [workspaceStore, scope, token, folder, setScope, ensureFolder, sync, handleDeleteNode, openFileInPane, activePaneId, vaultIndex]);
 
+  // --- Sparks triage: promoting sparks to notes, topic image boards --------
+  // Creates a note without opening it (triage keeps the Sparks page in
+  // front). A taken name gets " 2", " 3"…
+  const createNoteQuietly = useCallback(
+    async (parentId, wantedName, content) => {
+      const taken = new Set(sync.filesMeta.filter((f) => (f.parents || []).includes(parentId)).map((f) => f.name.toLowerCase()));
+      let name = wantedName;
+      for (let n = 2; taken.has(`${name.toLowerCase()}.md`); n++) name = `${wantedName} ${n}`;
+      const created = await driveCreateFile(token, parentId, name, content);
+      sync.registerNewFile({ id: created.id, name: created.name, modifiedTime: created.modifiedTime || new Date().toISOString(), parents: [parentId], kind: 'note' });
+      setBuffers((prev) => ({ ...prev, [created.id]: { content, dirty: false, saving: false, loading: false } }));
+      vaultIndex.updateBody(created.id, content);
+      return created.id;
+    },
+    [sync, token, vaultIndex]
+  );
+  const [assetLibraryDir, setAssetLibraryDir] = useState(null);
+  const sparkTriage = useMemo(() => {
+    const ready = !!token && !!folder;
+    const imageDir = (category) => [SPARK_IMAGES_FOLDER, ...String(category || '').split('/').map(safeFileName).filter(Boolean)].join('/');
+    const imageCounts = new Map();
+    sync.linkIndex.records.forEach((r) => {
+      if (r.isImage && r.dir && (r.dir === SPARK_IMAGES_FOLDER || r.dir.startsWith(`${SPARK_IMAGES_FOLDER}/`))) imageCounts.set(r.dir, (imageCounts.get(r.dir) || 0) + 1);
+    });
+    return {
+      projects: scope.projects.map((p) => ({ id: p.id, name: p.name, kinds: codexKindsFor(workspaceStore.workspace, p.id) })),
+      // An idea note in General's Ideas folder, plus (once) an index note
+      // there that lists every idea with a query block.
+      makeIdeaNote: ready
+        ? async (fromSparks) => {
+            const ideasId = await ensureFolder(folder.id, IDEAS_FOLDER_NAME);
+            const hasIndex = sync.filesMeta.some((f) => f.name.toLowerCase() === 'ideas index.md' && (f.parents || []).includes(ideasId));
+            if (!hasIndex) await createNoteQuietly(ideasId, 'Ideas index', IDEAS_INDEX_NOTE);
+            const name = sparkNoteName(fromSparks[0]);
+            return createNoteQuietly(ideasId, name, ideaNoteTemplate(name, fromSparks));
+          }
+        : null,
+      // A Codex entry in a game project, with the spark's text as its first line.
+      sendToGame: ready
+        ? async (projectId, kind, spark) => {
+            const codexId = await ensureFolder(projectId, CODEX_FOLDER_NAME);
+            const parentId = await ensureFolder(codexId, kind.plural);
+            const name = sparkNoteName(spark);
+            return createNoteQuietly(parentId, name, codexEntryTemplate(kind, name).replace(/(\n# [^\n]*\n\n)/, `$1${spark.text}\n\n`));
+          }
+        : null,
+      // Imported images go to `Spark images/<category>/` in General, so the
+      // asset library can show them as that topic's board.
+      uploadTopicImages:
+        ready && !isProxy(token)
+          ? async (items, onProgress) => {
+              const folderIds = new Map();
+              const folderFor = async (category) => {
+                const path = imageDir(category);
+                if (!folderIds.has(path)) {
+                  let id = folder.id;
+                  let walked = '';
+                  for (const part of path.split('/')) {
+                    walked = walked ? `${walked}/${part}` : part;
+                    if (!folderIds.has(walked)) folderIds.set(walked, await ensureFolder(id, part));
+                    id = folderIds.get(walked);
+                  }
+                }
+                return folderIds.get(path);
+              };
+              let done = 0;
+              let failed = 0;
+              // Folders first, one at a time, so two uploads never create the same folder twice.
+              for (const item of items) await folderFor(item.category);
+              await mapWithConcurrency(items, 3, async (item) => {
+                try {
+                  const parentId = folderIds.get(imageDir(item.category));
+                  const created = await driveUploadBinary(token, parentId, await item.read());
+                  sync.registerNewFile({ id: created.id, name: created.name, modifiedTime: created.modifiedTime || new Date().toISOString(), parents: [parentId], kind: classifyKind(created.name, created.mimeType) });
+                } catch {
+                  failed += 1;
+                }
+                done += 1;
+                onProgress?.(done, items.length);
+              });
+              return { failed };
+            }
+          : null,
+      topicImageCount: (category) => {
+        const dir = imageDir(category);
+        let n = 0;
+        imageCounts.forEach((count, d) => {
+          if (d === dir || d.startsWith(`${dir}/`)) n += count;
+        });
+        return n;
+      },
+      openTopicImages: (category) => {
+        if (scope.id !== GENERAL_SCOPE) setScope(GENERAL_SCOPE);
+        setAssetLibraryDir({ dir: imageDir(category) });
+        openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID);
+      }
+    };
+  }, [token, folder, sync, scope.projects, scope.id, workspaceStore.workspace, ensureFolder, createNoteQuietly, setScope, openFileInPane, activePaneId]);
+
   // Props for the Sparks page (a pseudo-file tab, CLAUDE.md 3.6).
   const sparksPage = useMemo(
     () => ({
+      triage: sparkTriage,
       token,
       sparks: sparks.sparks,
+      loaded: sparks.loaded,
       categoryTree: sparks.categoryTree,
       busy: sparks.busy,
       addSparkCapture: sparks.addSparkCapture,
@@ -1554,7 +1659,7 @@ export default function App() {
       onClearFocusFile: () => setSparkFocusFileId(null),
       autoOpenCapture: quickSparkRequested
     }),
-    [token, sparks.sparks, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
+    [sparkTriage, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
@@ -1603,6 +1708,7 @@ export default function App() {
       pagesIndex,
       workspace: workspaceApi,
       scopedLinkIndex,
+      assetLibraryDir,
       ensureVaultIndexed: vaultIndex.ensureIndexed,
       vaultIndexReady: vaultIndex.ready,
       vaultIndexProgress: vaultIndex.progress,
@@ -1639,6 +1745,7 @@ export default function App() {
       sparksPage,
       workspaceApi,
       scopedLinkIndex,
+      assetLibraryDir,
       scope.rootId
     ]
   );

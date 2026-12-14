@@ -165,6 +165,18 @@ strip point working.
 
 ### 3.9 Sparks
 
+Sparks are also the raw-idea inbox. A spark line may carry an optional
+`~meta` field (`sparkStore.js` header): `kind` (idea / reference / resource /
+setting rule), `untriaged` (in the Inbox; set on capture and import) and
+`noteId` (the note it was promoted to). `features/sparks/SparkTriage.jsx`
+holds the selection bar (mark as, move, merge, Make note, Send to game,
+delete) and the Word importer (`lib/docxImport.js`, no unzip dependency).
+Ideas are plain notes in General's `Ideas/` folder, not a data structure;
+games reference them with wikilinks. Imported images go to
+`Spark images/<category>/` in General and are browsed through the asset
+library filtered to that folder. The Drive-touching parts come from
+`App.jsx`'s `sparkTriage` (`handlers.sparksPage.triage`).
+
 A "spark" is a one-line quick-capture (optional screenshot + caption),
 filed under a nested category, optionally linked to vault files — not a
 full vault note. Stored tab-separated in `.store/spark.txt`
@@ -258,7 +270,7 @@ src/
     vaultConfig.js, concurrency.js, indexedDb.js, driveApi.js,
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
-    sparkStore.js, sortedCategories.js, mathUtils.js, localFs.js,
+    sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, statementsApi.js,
     statementsEngine.js, statementsEmbeddings.js, spellcheck.js
 
