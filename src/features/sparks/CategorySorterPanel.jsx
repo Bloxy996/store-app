@@ -93,7 +93,13 @@ function CategorySorterPanel({ sparks, category, busy, saveSparks }) {
     try {
       const sorted = await sortStatements(existingPhrases);
       const others = sparks.filter((s) => s.category !== category);
-      await saveSparks([...others, ...sorted.map((text) => newSortedSpark(category, text))]);
+      // Reorder the existing sparks (ids, links, kind and all) by text.
+      const pool = categorySparks.slice();
+      const take = (text) => {
+        const i = pool.findIndex((s) => s.text === text);
+        return i < 0 ? newSortedSpark(category, text) : pool.splice(i, 1)[0];
+      };
+      await saveSparks([...others, ...sorted.map(take)]);
     } finally {
       setWorking(false);
     }
