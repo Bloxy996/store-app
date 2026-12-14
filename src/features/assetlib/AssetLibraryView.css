@@ -3,7 +3,7 @@
   min-height: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 20px 24px 40px;
+  padding: 12px 14px 24px;
   background: var(--bg-1);
 }
 .asset-library-head {
@@ -109,7 +109,7 @@
   min-width: 0;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: var(--bg-2);
   color: var(--text-normal);
   text-align: left;

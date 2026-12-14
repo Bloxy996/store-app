@@ -142,7 +142,7 @@
   flex-direction: column;
   background: var(--bg-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
 }
 .diagram-picker input {

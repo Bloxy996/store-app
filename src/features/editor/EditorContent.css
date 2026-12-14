@@ -47,12 +47,12 @@
 .note-title-input {
   flex-shrink: 0;
   width: 100%;
-  padding: 28px clamp(20px, 8vw, 120px) 0;
+  padding: 14px clamp(20px, 8vw, 120px) 0;
   margin: 0;
   border: none;
   background: transparent;
   font-family: var(--font-ui);
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text-normal);
   caret-color: var(--text-muted);

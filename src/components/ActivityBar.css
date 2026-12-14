@@ -2,7 +2,7 @@
    Activity bar — thin left-most icon ribbon
 --------------------------------------------------------------------------- */
 .activity-bar {
-  width: 46px;
+  width: 40px;
   flex-shrink: 0;
   background: var(--bg-0);
   border-right: 1px solid var(--border);
@@ -10,7 +10,7 @@
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 0;
+  padding: 6px 0;
 }
 .activity-bar-top,
 .activity-bar-bottom {
@@ -20,8 +20,8 @@
   gap: 4px;
 }
 .activity-btn {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;

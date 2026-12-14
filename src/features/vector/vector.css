@@ -363,7 +363,7 @@
   gap: 8px;
   background: var(--bg-2, var(--bg-1));
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
 }
 .vcp-sv {
@@ -376,7 +376,7 @@
 .vcp-track {
   position: relative;
   height: 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   touch-action: none;
 }
@@ -389,7 +389,7 @@
 .vcp-alpha-fill {
   position: absolute;
   inset: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .vcp-thumb {
   position: absolute;
