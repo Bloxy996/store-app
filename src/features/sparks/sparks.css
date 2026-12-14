@@ -294,3 +294,74 @@ button.spark-thumb-btn {
   text-align: center;
   color: var(--success);
 }
+
+/* Sparks as a full page (pseudo-file tab): categories on the left, the
+   selected category's sparks on the right; stacked on phones. */
+.sparks-page {
+  height: 100%;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 20px 24px 0;
+  background: var(--bg-1);
+}
+.sparks-page .side-panel-header {
+  padding: 0 0 14px;
+  gap: 10px;
+}
+.sparks-page .side-panel-title {
+  font-size: 22px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-normal);
+}
+.sparks-page .side-panel-header .ws-btn {
+  margin-left: auto;
+}
+.sparks-page .spark-capture-panel {
+  max-width: 560px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  margin-bottom: 14px;
+}
+.sparks-page .spark-panel-body {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  overflow: hidden;
+  padding: 0;
+}
+.sparks-page .spark-category-list,
+.sparks-page .spark-panel-body > :not(.spark-category-list) {
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-0);
+}
+.sparks-page .spark-panel-body > :only-child {
+  grid-column: 1 / -1;
+}
+.sparks-page .spark-apk-link {
+  padding: 10px 0;
+}
+@media (max-width: 760px) {
+  .sparks-page {
+    padding: 14px 14px 0;
+  }
+  .sparks-page .spark-panel-body {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    gap: 12px;
+  }
+  .sparks-page .spark-category-list,
+  .sparks-page .spark-panel-body > :not(.spark-category-list) {
+    overflow: visible;
+    flex-shrink: 0;
+  }
+}
+.sparks-page .side-panel-count {
+  margin: 0;
+}

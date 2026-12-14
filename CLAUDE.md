@@ -171,7 +171,10 @@ full vault note. Stored tab-separated in `.store/spark.txt`
 (`lib/sparkStore.js`); screenshots go to `.store/spark-attachments/` as
 normal Drive image uploads. `hooks/useSparks.js` handles its own
 load/save outside the main sync loop. UI:
-`features/sparks/SparksPanel.jsx` (browse) + `SparkCaptureForm.jsx`
+`features/sparks/SparksPanel.jsx` (browse — a full page in a tab, not a
+sidebar panel: pseudo-file `__sparks__`, kind `sparks`, per 3.6; opened
+from the Home card, the activity bar or `handlers.onOpenSparks`, with
+its props in `handlers.sparksPage`) + `SparkCaptureForm.jsx`
 (capture — also behind the `#/spark-quick-add` deep link, and
 `SparkQuickCapture.jsx`, the compact `?embed=spark` view the Android
 entry points show in a floating Custom Tab sheet; `server/src/routes/

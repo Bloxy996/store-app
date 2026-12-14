@@ -140,6 +140,14 @@ _(none)_
 
 ## Verify
 
+- **Sparks page.**
+  1. Open Home: a Sparks card sits next to General and shows the spark count. Click it: Sparks opens as a tab with categories on the left and the picked category's sparks on the right.
+  2. The lightning icon in the left bar and "Open Sparks" in the command palette open the same tab; the sidebar no longer has a Sparks panel.
+  3. Press New spark, add one, pick its category: it is listed. Delete it.
+  4. In a note with linked sparks, click the "N sparks" indicator: the Sparks tab opens filtered to that note.
+  5. On a phone-width window the categories stack above the spark list.
+  Not machine-checked: the `#/spark-quick-add` deep link from the Android app, the note indicator (step 4), the similarity sorter and screenshots on the page.
+
 - **Restyle, vector tool rail, graph view.**
   1. Open a vector file: tools are in a rail on the left, and the top bar shows Stroke and Canvas. Pick Circle or Text: that tool's settings appear in the bar and go away on another tool. Select a circle with the Select tool: Circle settings appear.
   2. On a phone-width window the vector tools run along the bottom, the top bar scrolls sideways on one line, and Layers/Description slide over the canvas.

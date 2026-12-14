@@ -21,6 +21,7 @@ const WhiteboardView = lazy(() => import('../whiteboard/WhiteboardView.jsx').the
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
 const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
+const SparksPanel = lazy(() => import('../sparks/SparksPanel.jsx').then((m) => ({ default: m.SparksPanel })));
 const AssetLibraryView = lazy(() => import('../assetlib/AssetLibraryView.jsx').then((m) => ({ default: m.AssetLibraryView })));
 const CanvasView = lazy(() => import('../canvas/CanvasView.jsx').then((m) => ({ default: m.CanvasView })));
 const GraphView = lazy(() => import('../graph/GraphView.jsx').then((m) => ({ default: m.GraphView })));
@@ -206,6 +207,14 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <View handlers={handlers} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'sparks') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <SparksPanel page {...handlers.sparksPage} />
       </Suspense>
     );
   }
