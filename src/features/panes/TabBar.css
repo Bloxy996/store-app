@@ -16,6 +16,9 @@
 .tab-bar-scroll {
   flex: 1;
   display: flex;
+  /* Full strip height even with no tabs, so an empty pane still takes drops. */
+  align-self: stretch;
+  align-items: center;
   overflow-x: auto;
   min-width: 0;
   scrollbar-width: none;
