@@ -63,6 +63,14 @@ function boundaryPoint(n, tx, ty) {
   return { x: cx + dx * t, y: cy + dy * t };
 }
 
+function insideNode(n, x, y) {
+  const dx = Math.abs(x - (n.x + n.w / 2)) / (n.w / 2);
+  const dy = Math.abs(y - (n.y + n.h / 2)) / (n.h / 2);
+  if (n.shape === 'ellipse') return dx * dx + dy * dy <= 1;
+  if (n.shape === 'diamond') return dx + dy <= 1;
+  return dx <= 1 && dy <= 1;
+}
+
 const isPaired = (edge, edges) => edges.some((e) => e.from === edge.to && e.to === edge.from);
 
 // `paired`: an arrow also runs the other way between the same two shapes.
@@ -71,17 +79,32 @@ function edgeGeometry(edge, nodesById, paired = false) {
   const a = nodesById.get(edge.from);
   const b = nodesById.get(edge.to);
   if (!a || !b) return null;
-  const p1 = boundaryPoint(a, b.x + b.w / 2, b.y + b.h / 2);
-  const p2 = boundaryPoint(b, a.x + a.w / 2, a.y + a.h / 2);
-  const len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-  if (paired && len) {
-    const ox = (-(p2.y - p1.y) / len) * 7;
-    const oy = ((p2.x - p1.x) / len) * 7;
-    p1.x += ox;
-    p1.y += oy;
-    p2.x += ox;
-    p2.y += oy;
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const dist = Math.hypot(bc.x - ac.x, bc.y - ac.y);
+  if (!paired || !dist) {
+    const p1 = boundaryPoint(a, bc.x, bc.y);
+    const p2 = boundaryPoint(b, ac.x, ac.y);
+    return { p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
   }
+  // Paired: run along a parallel line 7px to one side, and find where that
+  // line leaves each shape so both ends still touch the outlines.
+  const ox = (-(bc.y - ac.y) / dist) * 7;
+  const oy = ((bc.x - ac.x) / dist) * 7;
+  const s = { x: ac.x + ox, y: ac.y + oy };
+  const e = { x: bc.x + ox, y: bc.y + oy };
+  const exit = (node, from, to) => {
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 20; i++) {
+      const t = (lo + hi) / 2;
+      if (insideNode(node, from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)) lo = t;
+      else hi = t;
+    }
+    return { x: from.x + (to.x - from.x) * lo, y: from.y + (to.y - from.y) * lo };
+  };
+  const p1 = exit(a, s, e);
+  const p2 = exit(b, e, s);
   return { p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
 }
 
