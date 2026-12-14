@@ -12,8 +12,10 @@ function MathView({ tex, block = false }) {
 
 // Mermaid is several MB, and vite.config.js can't code-split it out of the
 // main bundle, so it loads from a CDN on first use (network needed once per
-// session) rather than being bundled.
-const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+// session) rather than being bundled. Pinned to an exact release: this code
+// runs inside the signed-in app, so it must never float to a new version
+// unreviewed. Bump deliberately.
+const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs';
 let mermaidPromise = null;
 let mermaidSeq = 0;
 const isLightTheme = () => document.documentElement.dataset.theme === 'light';
