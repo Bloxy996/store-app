@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconDownload, IconEdit, IconImage, IconMaximize, IconRedo, IconTrash, IconUndo, IconZoomIn, IconZoomOut } from '../../components/icons.jsx';
 import { exportDiagram } from '../diagram/exportSvg.js';
 import { newId, useDiagramDoc, usePanZoom } from '../diagram/useDiagram.js';
-import { FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, edgeGeometry, flowBounds, parseFlow, snap, wrapLabel } from './flowState.js';
+import { FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, edgeGeometry, flowBounds, isPaired, parseFlow, snap, wrapLabel } from './flowState.js';
 import '../diagram/diagram.css';
 
 // ---------------------------------------------------------------------------
@@ -190,7 +190,8 @@ function FlowchartView({ file, content, onChange, loading }) {
     const n = nodesById.get(editing.id);
     editBox = { left: n.x * view.k + view.x, top: n.y * view.k + view.y, width: n.w * view.k, height: n.h * view.k };
   } else if (editing?.type === 'edge') {
-    const g = edgeGeometry(doc.edges.find((x) => x.id === editing.id) || {}, nodesById);
+    const editedEdge = doc.edges.find((x) => x.id === editing.id) || {};
+    const g = edgeGeometry(editedEdge, nodesById, isPaired(editedEdge, doc.edges));
     if (g) editBox = { left: g.mid.x * view.k + view.x - 80, top: g.mid.y * view.k + view.y - 16, width: 160, height: 32 };
   }
   const rubberFrom = rubber && nodesById.get(rubber.from);
@@ -275,7 +276,7 @@ function FlowchartView({ file, content, onChange, loading }) {
           <rect width="100%" height="100%" fill="url(#flow-grid)" data-noexport />
           <g data-layer transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
             {doc.edges.map((edge) => {
-              const g = edgeGeometry(edge, nodesById);
+              const g = edgeGeometry(edge, nodesById, isPaired(edge, doc.edges));
               if (!g) return null;
               const on = selEdge?.id === edge.id;
               return (

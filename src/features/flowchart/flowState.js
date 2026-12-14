@@ -63,12 +63,23 @@ function boundaryPoint(n, tx, ty) {
   return { x: cx + dx * t, y: cy + dy * t };
 }
 
-function edgeGeometry(edge, nodesById) {
+// `paired`: an arrow also runs the other way between the same two shapes.
+// Each is then shifted to its own side so both stay visible and clickable.
+function edgeGeometry(edge, nodesById, paired = false) {
   const a = nodesById.get(edge.from);
   const b = nodesById.get(edge.to);
   if (!a || !b) return null;
   const p1 = boundaryPoint(a, b.x + b.w / 2, b.y + b.h / 2);
   const p2 = boundaryPoint(b, a.x + a.w / 2, a.y + a.h / 2);
+  const len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  if (paired && len) {
+    const ox = (-(p2.y - p1.y) / len) * 7;
+    const oy = ((p2.x - p1.x) / len) * 7;
+    p1.x += ox;
+    p1.y += oy;
+    p2.x += ox;
+    p2.y += oy;
+  }
   return { p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
 }
 
@@ -101,4 +112,6 @@ function wrapLabel(text, maxWidth, fontSize = 13) {
   return out;
 }
 
-export { FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, GRID, snap, emptyFlow, parseFlow, boundaryPoint, edgeGeometry, flowBounds, wrapLabel };
+const isPaired = (edge, edges) => edges.some((e) => e.from === edge.to && e.to === edge.from);
+
+export { isPaired, FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, GRID, snap, emptyFlow, parseFlow, boundaryPoint, edgeGeometry, flowBounds, wrapLabel };
