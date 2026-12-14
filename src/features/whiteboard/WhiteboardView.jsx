@@ -118,6 +118,11 @@ function WhiteboardView({ file, content, onChange, loading, handlers, allFiles }
       setDraft(null);
       return;
     }
+    if (editing) {
+      // Clicking the board while typing keeps the text instead of dropping it.
+      finishText(true);
+      return;
+    }
     const p = pz.toWorld(e.clientX, e.clientY);
     if (tool === 'pan') drag.current = { type: 'pan', sx: e.clientX, sy: e.clientY, view };
     else if (tool === 'pen' || tool === 'highlighter') {
