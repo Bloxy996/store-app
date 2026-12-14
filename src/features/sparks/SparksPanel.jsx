@@ -58,7 +58,7 @@ function SparkScreenshotThumb({ token, fileId, onOpen }) {
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
@@ -109,7 +109,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, categoryTre
         <span className="side-panel-title">Sparks</span>
         <span className="side-panel-count">{sparks.length}</span>
         {page && triage && (
-          <button className="ws-btn" title="Import a Word document as sparks" onClick={() => setImportOpen((v) => !v)}>
+          <button className="ws-btn" title="Import a Word document as sparks" disabled={!loaded} onClick={() => setImportOpen((v) => !v)}>
             <IconUpload size={14} /> Import
           </button>
         )}
