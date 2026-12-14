@@ -30,6 +30,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin: 22px 0 10px;
+  min-height: 30px;
+}
+.ws-section-row .ws-section {
+  margin: 0;
 }
 .ws-empty {
   margin: 4px 0 0;

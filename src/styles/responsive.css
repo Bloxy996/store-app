@@ -65,6 +65,28 @@
     padding-left: 18px;
     padding-right: 18px;
   }
+  .note-title-input {
+    padding: 20px 24px 0;
+    font-size: 24px;
+  }
+  /* One line only: keep backlinks and words, drop the rest. */
+  .status-bar {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    height: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+  .status-bar-left {
+    min-width: 0;
+    gap: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .status-bar-left > span:nth-child(2),
+  .status-bar-left > span:nth-child(4) {
+    display: none;
+  }
+  .status-bar-right {
+    flex-shrink: 0;
+  }
   .properties-row {
     grid-template-columns: 90px 1fr;
   }

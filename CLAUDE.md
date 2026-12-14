@@ -60,7 +60,12 @@ caching, or anything else that's a better fit there than in the browser.
   persistent host needed now that the Python service is gone (see the
   Backend bullet above).
 - **Styling:** plain CSS, one stylesheet per component/feature (section
-  5). Global tokens in `styles/theme.css`.
+  5). Global tokens in `styles/theme.css`. Neutral greys only, no
+  colour tint in chrome; the user's accent marks links and the active
+  thing. Floating surfaces use `--bg-float`, `--shadow-pop`/
+  `--shadow-modal`, `--scrim`; shared controls are `.ui-btn`, `.ui-input`,
+  `.ui-select`, `.ui-label`, `.ui-card`, `.ui-pop` (bottom of `theme.css`)
+  — use them for new UI instead of restating button/field CSS.
 - **Android companion:** `android/` — standalone Gradle project, three
   deep-link entry points (home-screen widget, Quick Settings tile,
   accessibility-button floating button) into the same PWA. Not a native

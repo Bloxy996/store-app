@@ -140,6 +140,15 @@ _(none)_
 
 ## Verify
 
+- **Restyle, vector tool rail, graph view.**
+  1. Open a vector file: tools are in a rail on the left, and the top bar shows Stroke and Canvas. Pick Circle or Text: that tool's settings appear in the bar and go away on another tool. Select a circle with the Select tool: Circle settings appear.
+  2. On a phone-width window the vector tools run along the bottom, the top bar scrolls sideways on one line, and Layers/Description slide over the canvas.
+  3. Open Graph view: the graph is centered and fills the pane. Zoom with the bottom-left buttons, press Fit. Hover a node: its links brighten, the rest dim. The sliders button opens a floating settings panel (a bottom sheet on a phone).
+  4. Switch theme to Light, then System: every screen stays grey with no tinted panels, and menus and modals share the same border, radius and shadow.
+  5. Tab through the app with the keyboard: the focused control shows a grey ring.
+  6. On a phone: the status bar is one line, and the note title lines up with the note text.
+  Not machine-checked: light theme; real touch gestures; database, canvas, sparks and tools screens were only spot-checked.
+
 - **Game projects, configurable Codex, nonlinear Timeline.**
   1. Click the house button in the left ribbon, then "New project": enter a name, pick an icon, save. The sidebar switches to the project with an empty file list, and no project folder appears under General.
   2. Create a note in the project, switch back to General with the switcher at the top of the sidebar: the note is not listed or found by search. In a General note type `[[Project name/Note]]`: the link opens the project note.
