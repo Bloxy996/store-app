@@ -276,10 +276,12 @@ export default function App() {
   // folder in localStorage and put back once that vault's file list is
   // known, minus tabs whose file is gone. Buffers load lazily below.
   const layoutRestoredFor = useRef(null);
+  const [layoutReadyFor, setLayoutReadyFor] = useState(null); // same value as the ref, for effects that must run after the restore
   useEffect(() => {
     if (!folder?.id || !sync.cacheLoaded || layoutRestoredFor.current === folder.id) return;
     if (sync.filesMeta.length === 0) return; // file list not known yet
     layoutRestoredFor.current = folder.id;
+    setLayoutReadyFor(folder.id);
     try {
       const saved = JSON.parse(localStorage.getItem(`${LAYOUT_STORAGE_PREFIX}${folder.id}`) || 'null');
       const ids = new Set(sync.filesMeta.map((f) => f.id));
@@ -1554,13 +1556,16 @@ export default function App() {
     }),
     [token, sparks.sparks, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
   );
-  // The `#/spark-quick-add` deep link (above) lands on the Sparks page.
+  // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
+  // waits for the saved layout to be put back, which would otherwise
+  // replace the tab it just opened.
   const quickSparkOpenedRef = useRef(false);
   useEffect(() => {
     if (!quickSparkRequested || quickSparkOpenedRef.current) return;
+    if (!folder?.id || layoutReadyFor !== folder.id) return;
     quickSparkOpenedRef.current = true;
     openFileInPane(activePaneId, SPARKS_FILE_ID);
-  }, [quickSparkRequested, openFileInPane, activePaneId]);
+  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor]);
 
   const handlers = useMemo(
     () => ({
