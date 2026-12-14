@@ -183,7 +183,7 @@ function classifyKind(name, mimeType) {
   if (DATABASE_EXTENSIONS.has(fileExtension(name))) return 'database';
   if (CANVAS_EXTENSIONS.has(fileExtension(name))) return 'canvas';
   if (VECTOR_EXTENSIONS.has(fileExtension(name))) return 'vector';
-  if (PAGE_KIND_BY_EXTENSION[fileExtension(name)]) return PAGE_KIND_BY_EXTENSION[fileExtension(name)];
+  if (Object.hasOwn(PAGE_KIND_BY_EXTENSION, fileExtension(name))) return PAGE_KIND_BY_EXTENSION[fileExtension(name)];
   if (NOTE_EXTENSIONS.has(fileExtension(name)) || mimeType === 'text/markdown' || mimeType === 'text/plain') return 'note';
   return 'file';
 }
