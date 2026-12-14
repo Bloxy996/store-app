@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import { IconEdit, IconPlus, IconTrash } from '../../components/icons.jsx';
 import { GENERAL_SCOPE } from '../../lib/workspace.js';
-import { ProjectForm, PROJECT_ICONS } from './ProjectForm.jsx';
+import { ProjectForm } from './ProjectForm.jsx';
+import { ProjectIcon } from './projectIcons.jsx';
 import './workspace.css';
 
 // Home screen: the General space plus one card per game project.
@@ -22,7 +23,7 @@ function HomeView({ handlers }) {
 
         <h2 className="ws-section">General</h2>
         <button className={`project-card general ${ws.scopeId === GENERAL_SCOPE ? 'current' : ''}`} onClick={() => ws.setScope(GENERAL_SCOPE)}>
-          <span className="project-card-icon">📚</span>
+          <span className="project-card-icon"><ProjectIcon icon="general" size={22} /></span>
           <span className="project-card-body">
             <span className="project-card-name">General</span>
             <span className="project-card-desc">Ideas, standards and process notes that apply to every game.</span>
@@ -55,7 +56,7 @@ function HomeView({ handlers }) {
             form === p.id ? (
               <ProjectForm
                 key={p.id}
-                initial={{ name: p.name, icon: ws.meta(p.id).icon || PROJECT_ICONS[0], description: ws.meta(p.id).description }}
+                initial={{ name: p.name, icon: ws.meta(p.id).icon, description: ws.meta(p.id).description }}
                 existingNames={names}
                 submitLabel="Save"
                 onCancel={() => setForm(null)}
@@ -67,7 +68,7 @@ function HomeView({ handlers }) {
             ) : (
               <div key={p.id} className={`project-card ${ws.scopeId === p.id ? 'current' : ''}`}>
                 <button className="project-card-open" onClick={() => ws.setScope(p.id)}>
-                  <span className="project-card-icon">{ws.meta(p.id).icon || PROJECT_ICONS[0]}</span>
+                  <span className="project-card-icon"><ProjectIcon icon={ws.meta(p.id).icon} size={22} /></span>
                   <span className="project-card-body">
                     <span className="project-card-name">{p.name}</span>
                     {ws.meta(p.id).description && <span className="project-card-desc">{ws.meta(p.id).description}</span>}
