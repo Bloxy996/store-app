@@ -192,6 +192,27 @@ on. (Before this was generalized, exactly one hardcoded category,
 fresh/upgraded install's toggled set to just `['statements']` so
 existing data keeps sorting the same way with no manual step.)
 
+### 3.11 General space, game projects, Codex, Timeline
+
+A game project is a first-class object in the UI (Home cards,
+`ScopeSwitcher` at the top of the side dock), never a folder in the tree.
+In Drive each project is a folder under the root-level, app-managed
+`.projects` folder; `lib/workspace.js`'s `buildScope` is the one place
+that splits `sync.foldersMeta`/`filesMeta` into General (everything
+outside `.projects`) or one project, and `App.jsx` feeds the result to
+the tree, search, tags, graph, Codex and asset library
+(`handlers.scopedLinkIndex`). Wikilink resolution stays whole-vault
+(`sync.linkIndex`); `linkGraph.js` drops `.projects` from paths so a
+project note is `[[Project name/Note]]`. Project icon/description and
+Codex kinds live in `.store/workspace.json` (`hooks/useWorkspace.js`,
+3.8), keyed by project folder id. A Codex entry is a note with a `codex:
+<kind id>` frontmatter property; kinds are shared with optional
+per-project overrides. `.timeline` files are JSON
+(`features/timeline/timelineState.js`): tracks (optionally branching
+`from` an event), events with free-text `when` and `after` ordering
+links; `layoutTimeline` turns that into columns. Home and Codex are
+pseudo-files (`__home__`, `__codex__`, 3.6).
+
 ### 3.10 Tools panel (local-disk + media utilities)
 
 `features/tools/ToolsPanel.jsx` — three utilities that operate outside the
@@ -263,6 +284,10 @@ src/
                      diagram.css — shared by flowchart/ and whiteboard/
     flowchart/      flowState.js (.flow schema, edge geometry), FlowchartView
     whiteboard/     boardState.js (.board schema, hit-testing), WhiteboardView
+    projects/       workspacePaneFiles.js, HomeView, ProjectForm, ScopeSwitcher,
+                     workspace.css (3.11)
+    codex/          CodexView (3.11)
+    timeline/       timelineState.js (.timeline schema + layout), TimelineView
     assetlib/       assetLibraryPaneFile.js (pseudo-file `__assets__`, 3.6),
                      AssetLibraryView — browses non-page files already in the vault
     canvas/         canvasState.js, CanvasToolbar, CanvasFilePickerModal,

@@ -162,10 +162,10 @@ function isAudioName(name) {
 // it should keep its extension for [[link]] matching/display, the way image
 // links always have). Notes (.md/.markdown/.txt/no extension) are the only
 // names this returns false for.
-// Flowcharts (.flow) and whiteboards (.board): JSON documents like the
-// kinds above. Schemas: features/flowchart/flowState.js and
-// features/whiteboard/boardState.js.
-const PAGE_KIND_BY_EXTENSION = { flow: 'flowchart', board: 'whiteboard' };
+// Flowcharts (.flow), whiteboards (.board) and timelines (.timeline): JSON
+// documents like the kinds above. Schemas: features/flowchart/flowState.js,
+// features/whiteboard/boardState.js, features/timeline/timelineState.js.
+const PAGE_KIND_BY_EXTENSION = { flow: 'flowchart', board: 'whiteboard', timeline: 'timeline' };
 
 function isAssetName(name) {
   return !NOTE_EXTENSIONS.has(fileExtension(name));
@@ -194,7 +194,7 @@ function classifyKind(name, mimeType) {
 // all "pages" — they get a tab, a title field, and live in the pane tree
 // like any note.
 function opensInEditorPane(kind) {
-  return kind === 'note' || kind === 'database' || kind === 'canvas' || kind === 'vector' || kind === 'flowchart' || kind === 'whiteboard';
+  return kind === 'note' || kind === 'database' || kind === 'canvas' || kind === 'vector' || kind === 'flowchart' || kind === 'whiteboard' || kind === 'timeline';
 }
 
 // File extension to use when a "page" kind is created or renamed without
@@ -205,6 +205,7 @@ function extensionForKind(kind) {
   if (kind === 'vector') return 'vec';
   if (kind === 'flowchart') return 'flow';
   if (kind === 'whiteboard') return 'board';
+  if (kind === 'timeline') return 'timeline';
   return 'md';
 }
 

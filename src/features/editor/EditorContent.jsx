@@ -18,6 +18,9 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
 const FlowchartView = lazy(() => import('../flowchart/FlowchartView.jsx').then((m) => ({ default: m.FlowchartView })));
 const WhiteboardView = lazy(() => import('../whiteboard/WhiteboardView.jsx').then((m) => ({ default: m.WhiteboardView })));
+const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
+const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
+const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
 const AssetLibraryView = lazy(() => import('../assetlib/AssetLibraryView.jsx').then((m) => ({ default: m.AssetLibraryView })));
 const CanvasView = lazy(() => import('../canvas/CanvasView.jsx').then((m) => ({ default: m.CanvasView })));
 const GraphView = lazy(() => import('../graph/GraphView.jsx').then((m) => ({ default: m.GraphView })));
@@ -190,10 +193,27 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     );
   }
 
+  if (file.kind === 'timeline') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <TimelineView key={file.id} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'home' || file.kind === 'codex') {
+    const View = file.kind === 'home' ? HomeView : CodexView;
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <View handlers={handlers} />
+      </Suspense>
+    );
+  }
+
   if (file.kind === 'assetlib') {
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
-        <AssetLibraryView linkIndex={linkIndex} handlers={handlers} />
+        <AssetLibraryView linkIndex={handlers.scopedLinkIndex || linkIndex} handlers={handlers} />
       </Suspense>
     );
   }
@@ -202,7 +222,7 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <GraphView
-          linkIndex={linkIndex}
+          linkIndex={handlers.scopedLinkIndex || linkIndex}
           linksByFileId={handlers.linksByFileId}
           tagsByFileId={handlers.tagsByFileId}
           onOpenFile={handlers.onOpenById}

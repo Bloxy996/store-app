@@ -134,17 +134,20 @@ _(none)_
   (node-and-edge diagrams), whiteboard (pen, highlighter, eraser, text,
   media, image export), and an asset library browsing the store's
   images, video and audio.
-- **Game projects, configurable Codex, nonlinear Timeline.** One store
-  holding general game-dev knowledge (ideas, standards, idea-to-game
-  process) alongside individual game projects, with a scope switcher and
-  home screen. Codex entry kinds, template properties and headings are
-  editable. Timeline supports parallel/branching tracks and undated
-  events ordered by before/after links.
 - **Whole-app restyle.** Cleaner styling throughout, keeping the current
   greys (no blue), with particular work on the vector editor and graph
   view; mobile layout must stay very good on every screen.
 
 ## Verify
+
+- **Game projects, configurable Codex, nonlinear Timeline.**
+  1. Click the house button in the left ribbon, then "New project": enter a name, pick an icon, save. The sidebar switches to the project with an empty file list, and no project folder appears under General.
+  2. Create a note in the project, switch back to General with the switcher at the top of the sidebar: the note is not listed or found by search. In a General note type `[[Project name/Note]]`: the link opens the project note.
+  3. Home → edit the project (rename, new icon), then delete it: Undo brings it back.
+  4. Click the book button: the Codex opens. "New entry" → Character → a name: a note opens with the character properties and headings, and is listed in the Codex. "Entry kinds": add a kind and a property, then create an entry of it.
+  5. Add menu → New timeline. Add events with and without a "When", add a track that branches from an event, set "Happens after" on an undated event: cards line up in order and arrows join them. Reload: it is all still there.
+  6. On a phone: the switcher, Home cards, Codex and the timeline inspector fit the screen and inputs don't zoom the page.
+  Not machine-checked: nothing here was run in a browser (build and the timeline layout function only); real Drive; the Apps Script proxy.
 
 - **Shell: details sidebar, tabs, undo delete, themes, ZIP and PNG export.**
   1. Click the panel button at the right of a pane header: a sidebar opens with Outline, Links, Graph and Info for the open note. On a phone it slides over from the right and closes by tapping outside.

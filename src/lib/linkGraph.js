@@ -1,4 +1,5 @@
 import { isAssetName, isImageName, opensInEditorPane } from './vaultConfig.js';
+import { PROJECTS_FOLDER_NAME } from './workspace.js';
 
 
 // ---------------------------------------------------------------------------
@@ -24,7 +25,10 @@ function buildLinkIndex(files, folders, rootId) {
     if (!f) return '';
     const parentId = (f.parents && f.parents[0]) || rootId;
     const parentPath = folderPath(parentId);
-    const full = parentPath ? `${parentPath}/${f.name}` : f.name;
+    // The app-managed projects folder is left out of paths, so a project's
+    // note links as [[Project name/Note]].
+    const hidden = parentId === rootId && f.name === PROJECTS_FOLDER_NAME;
+    const full = hidden ? '' : parentPath ? `${parentPath}/${f.name}` : f.name;
     pathCache.set(folderId, full);
     return full;
   }
