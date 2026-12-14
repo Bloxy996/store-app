@@ -657,6 +657,7 @@ export default function App() {
   }, []);
 
   const dailyNoteRef = useRef(null);
+  const dailyNoteBusy = useRef(false);
   useEffect(() => {
     const handler = (e) => {
       if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyD') {
@@ -919,6 +920,12 @@ export default function App() {
         openFileInPane(activePaneId, resolution.file.id);
         return;
       }
+      // A link to today's daily note that doesn't exist yet goes through
+      // openDailyNote, so it lands in the Daily Notes folder, not the root.
+      if (name.trim() === `${DAILY_NOTES_FOLDER}/${todayIso()}`) {
+        dailyNoteRef.current?.();
+        return;
+      }
       if (!folder || !token) return;
       const skeleton = `# ${name}\n\n`;
       const created = await driveCreateFile(token, folder.id, name, skeleton);
@@ -940,8 +947,10 @@ export default function App() {
   // Daily note: `Daily Notes/YYYY-MM-DD.md` at the vault root, created (with
   // its folder) on first use, then just reopened for the rest of the day.
   const openDailyNote = useCallback(async () => {
-    if (!folder || !token) return;
+    // In-flight guard: a held or repeated Alt D must not create two notes.
+    if (!folder || !token || dailyNoteBusy.current) return;
     const name = todayIso();
+    dailyNoteBusy.current = true;
     try {
       let dir = sync.foldersMeta.find((f) => f.name === DAILY_NOTES_FOLDER && (f.parents || []).includes(folder.id));
       if (!dir) {
@@ -968,6 +977,8 @@ export default function App() {
       openFileInPane(activePaneId, created.id);
     } catch (err) {
       window.alert(`Couldn't open today's note: ${err.message}`);
+    } finally {
+      dailyNoteBusy.current = false;
     }
   }, [folder, token, sync, activePaneId, openFileInPane, vaultIndex]);
 
