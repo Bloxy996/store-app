@@ -130,25 +130,42 @@ _(none)_
 
 ## Active
 
-- **Shell upgrades.** Right sidebar (outline, backlinks, local graph,
-  file info); tab pinning, dragging tabs between panes, pane layout
-  restored on next launch; undo for deletes; light / dark / follow-system
-  themes; ZIP export of the store; PNG export from the vector editor.
 - **New file kinds: flowchart, whiteboard, asset library.** Flowchart
   (node-and-edge diagrams), whiteboard (pen, highlighter, eraser, text,
   media, image export), and an asset library browsing the store's
   images, video and audio.
-- **Game projects, configurable Codex, nonlinear Timeline.** One store
-  holding general game-dev knowledge (ideas, standards, idea-to-game
-  process) alongside individual game projects, with a scope switcher and
-  home screen. Codex entry kinds, template properties and headings are
-  editable. Timeline supports parallel/branching tracks and undated
-  events ordered by before/after links.
 - **Whole-app restyle.** Cleaner styling throughout, keeping the current
   greys (no blue), with particular work on the vector editor and graph
   view; mobile layout must stay very good on every screen.
 
 ## Verify
+
+- **Game projects, configurable Codex, nonlinear Timeline.**
+  1. Click the house button in the left ribbon, then "New project": enter a name, pick an icon, save. The sidebar switches to the project with an empty file list, and no project folder appears under General.
+  2. Create a note in the project, switch back to General with the switcher at the top of the sidebar: the note is not listed or found by search. In a General note type `[[Project name/Note]]`: the link opens the project note.
+  3. Home → edit the project (rename, new icon), then delete it: Undo brings it back.
+  4. Click the book button: the Codex opens. "New entry" → Character → a name: a note opens with the character properties and headings, and is listed in the Codex. "Entry kinds": add a kind and a property, then create an entry of it.
+  5. Add menu → New timeline. Add events with and without a "When", add a track that branches from an event, set "Happens after" on an undated event: cards line up in order and arrows join them. Reload: it is all still there.
+  6. On a phone: the switcher, Home cards, Codex and the timeline inspector fit the screen and inputs don't zoom the page.
+  Not machine-checked: nothing here was run in a browser (build and the timeline layout function only); real Drive; the Apps Script proxy.
+
+- **Shell: details sidebar, tabs, undo delete, themes, ZIP and PNG export.**
+  1. Click the panel button at the right of a pane header: a sidebar opens with Outline, Links, Graph and Info for the open note. On a phone it slides over from the right and closes by tapping outside.
+  2. Open three notes, pin one from its ⋮ menu, run Close all: only the pinned tab stays. Drag a tab onto the right half of the pane: it splits right. Drag it back onto the first pane's tab strip: the split closes.
+  3. Reload the page: the same panes, tabs and pin come back.
+  4. Delete a note from the explorer: no confirm, a "Deleted … Undo" bar shows; click Undo and the note returns.
+  5. Palette button → Light, Dark, System: the whole app switches, staying grey (no blue), and the choice survives a reload.
+  6. Tools → Export ZIP: a ZIP downloads containing the store's folders and files.
+  7. Open a `.vec` file, click the image button beside the SVG download: a PNG downloads.
+  Not machine-checked: anything in a browser (built only; pane-tree moves and the ZIP writer were run in Node), real Google Drive, and the redeployed Apps Script `untrash` action (redeploy `google/appscript.gs` for undo to work in proxy mode).
+
+- **New file types: flowchart, whiteboard, asset library.**
+  1. Add menu → New flowchart. Add three shapes, drag them apart, drag the round handle of one onto another: an arrow appears. Double-click a shape and an arrow to label them. Reload: the chart is unchanged.
+  2. Add menu → New whiteboard. Draw with pen and highlighter, erase one stroke, add text, add an image from the store, move and resize it. Undo and redo a few steps.
+  3. On a phone: draw with one finger, pan and zoom with two; the page itself must not scroll or zoom.
+  4. Export both as SVG and PNG; the files open and match what was on screen (the PNG includes the whiteboard image).
+  5. Click the grid button in the left ribbon: the asset library lists the store's images and other files. Filter by type, folder and name, open one, and upload a file.
+  Not machine-checked: nothing here was run in a browser (build and pure-function checks only).
 
 - **Editor: slash commands, find and replace, KaTeX, Mermaid, daily notes.**
   1. In a note, type `/` at the start of a line: a menu lists blocks. Type `/tab`, press Enter: a table is inserted with the cursor in the first cell.

@@ -16,6 +16,9 @@
 .tab-bar-scroll {
   flex: 1;
   display: flex;
+  /* Full strip height even with no tabs, so an empty pane still takes drops. */
+  align-self: stretch;
+  align-items: center;
   overflow-x: auto;
   min-width: 0;
   scrollbar-width: none;
@@ -138,4 +141,19 @@
 .tab-new:hover {
   background: var(--bg-2);
   color: var(--text-normal);
+}
+
+/* Pinned tabs + drag-and-drop */
+.tab.pinned {
+  padding-left: 9px;
+}
+.tab-pin-icon {
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+.tab.drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.tab-bar-scroll.drop-end {
+  box-shadow: inset -2px 0 0 var(--accent);
 }

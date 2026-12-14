@@ -353,7 +353,7 @@
      per-file (VectorEditorView) — the canvas is just that color filling the
      whole surface, not a bounded box drawn inside it. The fallback below
      only matters before the doc has loaded. */
-  background-color: #1e1e1e;
+  background-color: var(--bg-1);
   /* --vector-dot-color is computed per-file too (contrastDotColor in
      vectorState.js) so the alignment dots stay legible against whatever
      color the canvas is set to, instead of a fixed theme color that could

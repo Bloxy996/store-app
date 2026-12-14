@@ -86,6 +86,8 @@ function doPost(e) {
         return json_(renameItem_(body.id, body.newName));
       case 'trash':
         return json_(trashItem_(body.id));
+      case 'untrash':
+        return json_(Drive.Files.update({ trashed: false }, body.id, null, { fields: 'id,trashed', supportsAllDrives: true }));
       default:
         return json_({ error: 'unknown action' });
     }

@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ACCENT_PRESETS, DEFAULT_ACCENT } from './accentColor.js';
+import { THEME_MODES } from '../theme/themeMode.js';
 
 
-function AccentColorPicker({ accent, onChange, onClose, anchorRef, pickerRef }) {
+function AccentColorPicker({ accent, onChange, onClose, anchorRef, pickerRef, themeMode, onThemeMode }) {
   const [pos, setPos] = useState(null);
   useLayoutEffect(() => {
     const anchor = anchorRef?.current;
@@ -32,6 +33,14 @@ function AccentColorPicker({ accent, onChange, onClose, anchorRef, pickerRef }) 
       style={{ left: pos.left, bottom: pos.bottom }}
       onClick={(e) => e.stopPropagation()}
     >
+      <div className="accent-picker-title">Theme</div>
+      <div className="segmented">
+        {THEME_MODES.map((m) => (
+          <button key={m} className={themeMode === m ? 'active' : ''} onClick={() => onThemeMode(m)}>
+            {m === 'system' ? 'System' : m === 'light' ? 'Light' : 'Dark'}
+          </button>
+        ))}
+      </div>
       <div className="accent-picker-title">Accent color</div>
       <div className="accent-picker-swatches">
         {ACCENT_PRESETS.map((hex) => (

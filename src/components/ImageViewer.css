@@ -12,7 +12,7 @@
   padding: 24px;
 }
 .image-viewer {
-  background: #1c1c1c;
+  background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   max-width: min(920px, 94vw);

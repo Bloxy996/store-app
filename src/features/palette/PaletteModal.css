@@ -8,7 +8,7 @@
 }
 .palette-modal {
   width: min(560px, 92vw);
-  background: #202020;
+  background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);

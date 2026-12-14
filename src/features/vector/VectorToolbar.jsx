@@ -143,7 +143,8 @@ function VectorToolbar(props) {
     onZoomOut,
     onZoomReset,
     onFitToContent,
-    onExportSvg
+    onExportSvg,
+    onExportPng
   } = props;
   return (
     <div className="vector-toolbar">
@@ -257,6 +258,9 @@ function VectorToolbar(props) {
         </button>
         <button className="icon-btn" title="Export as SVG" onClick={onExportSvg}>
           <IconDownload size={15} />
+        </button>
+        <button className="icon-btn" title="Export as PNG" onClick={onExportPng}>
+          <IconImage size={15} />
         </button>
       </div>
     </div>

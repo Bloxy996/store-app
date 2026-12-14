@@ -7,7 +7,8 @@ Task tracking lives in `TODO.md` (workflow: section 9), not here.
 ## 1. What this project is
 
 **store** (lowercase) — a note/file app that reads and writes `.md` notes
-(and `.base` database, `.canvas` board, `.vec` vector art files) to the
+(and `.base` database, `.canvas` board, `.vec` vector art, `.flow`
+flowchart, `.board` whiteboard files) to the
 user's Google Drive. React SPA + PWA, backed by a real Node/Express
 server (`server/`) — see section 2's "Hosting" bullet for where it
 deploys. The backend is not limited to being an OAuth relay — it's a
@@ -191,6 +192,27 @@ on. (Before this was generalized, exactly one hardcoded category,
 fresh/upgraded install's toggled set to just `['statements']` so
 existing data keeps sorting the same way with no manual step.)
 
+### 3.11 General space, game projects, Codex, Timeline
+
+A game project is a first-class object in the UI (Home cards,
+`ScopeSwitcher` at the top of the side dock), never a folder in the tree.
+In Drive each project is a folder under the root-level, app-managed
+`.projects` folder; `lib/workspace.js`'s `buildScope` is the one place
+that splits `sync.foldersMeta`/`filesMeta` into General (everything
+outside `.projects`) or one project, and `App.jsx` feeds the result to
+the tree, search, tags, graph, Codex and asset library
+(`handlers.scopedLinkIndex`). Wikilink resolution stays whole-vault
+(`sync.linkIndex`); `linkGraph.js` drops `.projects` from paths so a
+project note is `[[Project name/Note]]`. Project icon/description and
+Codex kinds live in `.store/workspace.json` (`hooks/useWorkspace.js`,
+3.8), keyed by project folder id. A Codex entry is a note with a `codex:
+<kind id>` frontmatter property; kinds are shared with optional
+per-project overrides. `.timeline` files are JSON
+(`features/timeline/timelineState.js`): tracks (optionally branching
+`from` an event), events with free-text `when` and `after` ordering
+links; `layoutTimeline` turns that into columns. Home and Codex are
+pseudo-files (`__home__`, `__codex__`, 3.6).
+
 ### 3.10 Tools panel (local-disk + media utilities)
 
 `features/tools/ToolsPanel.jsx` — three utilities that operate outside the
@@ -227,7 +249,7 @@ src/
   lib/                              — pure functions + driveApi.js (3.2, 3.3)
     vaultConfig.js, concurrency.js, indexedDb.js, driveApi.js,
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
-    search.js, paneTree.js, frontmatterSchema.js, offlineRules.js,
+    search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
     sparkStore.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, statementsApi.js,
     statementsEngine.js, statementsEmbeddings.js, spellcheck.js
@@ -247,7 +269,9 @@ src/
     sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
                      CategorySorterPanel.jsx — sorter-enabled categories (3.9)
     tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
-    panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx
+    panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
+                     layout saved per vault in localStorage `store_layout_<folderId>`)
+    rightbar/       RightSidebar.jsx — outline/links/local graph/info for the active file
     editor/         CodeMirrorNoteEditor, EditorContent (3.6), NoteTitleField,
                      inlinePreviewPlugin, wysiwygBlocks, wikilinkCompletion,
                      frontmatterCompletion, slashCommands, cmIndent, TaskCheckboxWidget
@@ -256,6 +280,16 @@ src/
     database/       dbState.js (3.4), DbCells.jsx, DbViews.jsx,
                      DbCalendarView/DbChartView/DbTimelineView, dbDateUtils,
                      DbViewPanel, DbModals, DatabaseView
+    diagram/        useDiagram.js (JSON doc + undo, pan/zoom/pinch), exportSvg.js,
+                     diagram.css — shared by flowchart/ and whiteboard/
+    flowchart/      flowState.js (.flow schema, edge geometry), FlowchartView
+    whiteboard/     boardState.js (.board schema, hit-testing), WhiteboardView
+    projects/       workspacePaneFiles.js, HomeView, ProjectForm, ScopeSwitcher,
+                     workspace.css (3.11)
+    codex/          CodexView (3.11)
+    timeline/       timelineState.js (.timeline schema + layout), TimelineView
+    assetlib/       assetLibraryPaneFile.js (pseudo-file `__assets__`, 3.6),
+                     AssetLibraryView — browses non-page files already in the vault
     canvas/         canvasState.js, CanvasToolbar, CanvasFilePickerModal,
                      CanvasNode, CanvasView
     vector/         vectorState.js, vectorTopology.js, vectorGeometry.jsx,
@@ -268,6 +302,8 @@ src/
     offline/        OfflineConflictsPanel.jsx
     settings/       FrontmatterSchemaSettings.jsx
     accent/         accentColor.js, AccentColorPicker.jsx
+    theme/          themeMode.js — system/light/dark; sets `data-theme` on <html>, light
+                     palette is `:root[data-theme='light']` in styles/theme.css
 
   styles/           index.css (import order matters), theme.css, layout.css,
                      modal.css, responsive.css

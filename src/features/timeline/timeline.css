@@ -1,0 +1,227 @@
+.tl-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.tl-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tl-grid {
+  position: relative;
+  display: flex;
+  min-width: 100%;
+  width: max-content;
+}
+.tl-labels {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex-shrink: 0;
+  width: 112px;
+  background: var(--bg-0);
+  border-right: 1px solid var(--border);
+}
+.tl-label {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-normal);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tl-label small {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+.tl-label:hover,
+.tl-label.selected {
+  background: var(--bg-3);
+}
+.tl-canvas {
+  position: relative;
+  flex-shrink: 0;
+  min-width: calc(100% - 112px);
+}
+.tl-lane {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-bottom: 1px solid var(--border);
+}
+.tl-lane:nth-child(even) {
+  background: var(--bg-0);
+}
+.tl-links {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.tl-link {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+}
+.tl-link.branch {
+  stroke-dasharray: 5 4;
+}
+.tl-link.on {
+  stroke: var(--text-normal);
+}
+.tl-card {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 11px;
+  border: 1px solid var(--bg-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+.tl-card.undated {
+  border-style: dashed;
+}
+.tl-card:hover {
+  background: var(--bg-3);
+}
+.tl-card.selected {
+  border-color: var(--text-normal);
+  border-style: solid;
+  background: var(--bg-3);
+}
+.tl-card-when {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tl-inspector {
+  flex-shrink: 0;
+  width: 290px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px;
+  border-left: 1px solid var(--border);
+  background: var(--bg-0);
+}
+.tl-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.tl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.tl-input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--text-normal);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+.tl-input:focus {
+  outline: none;
+  border-color: var(--text-faint);
+}
+.tl-chip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.tl-chip-name {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-link-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tl-actions .diagram-text-btn {
+  border: 1px solid var(--border);
+}
+.diagram-text-btn.tl-danger {
+  color: var(--danger);
+}
+.diagram-text-btn svg {
+  vertical-align: -2px;
+}
+
+@media (max-width: 720px) {
+  .tl-body {
+    flex-direction: column;
+  }
+  .tl-labels {
+    width: 84px;
+  }
+  .tl-canvas {
+    min-width: calc(100% - 84px);
+  }
+  .tl-inspector {
+    width: auto;
+    max-height: 48%;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+  .tl-input {
+    font-size: 16px; /* stops iOS zooming on focus */
+  }
+}

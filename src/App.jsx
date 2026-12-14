@@ -5,14 +5,20 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconZap } from './components/icons.jsx';
+import { IconBook, IconHome, IconTimeline, IconBoardKind, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
+import { useThemeMode } from './features/theme/themeMode.js';
 import { BookmarksPanel } from './features/bookmarks/BookmarksPanel.jsx';
 import { makeDefaultCanvasState, serializeCanvasState } from './features/canvas/canvasState.js';
 import { makeDefaultDatabaseState, serializeDatabaseState } from './features/database/dbState.js';
 import { makeDefaultVectorState, serializeVectorState } from './features/vector/vectorState.js';
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
+import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
+import { CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
+import { useWorkspace } from './hooks/useWorkspace.js';
+import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
 import { applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
 import { ProxyFolderBrowser } from './features/onboarding/ProxyFolderBrowser.jsx';
@@ -47,18 +53,29 @@ const PaletteModal = lazy(() => import('./features/palette/PaletteModal.jsx').th
 const FrontmatterSchemaSettings = lazy(() =>
   import('./features/settings/FrontmatterSchemaSettings.jsx').then((m) => ({ default: m.FrontmatterSchemaSettings }))
 );
+import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
+import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { todayIso } from './features/editor/slashCommands.js';
 import { extractTags } from './lib/markdownParse.js';
-import { collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
+import { moveTabInTree, moveTabToSplit, restorePaneTree, sortPinnedFirst, collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
 import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
 
+
+const LAYOUT_STORAGE_PREFIX = 'store_layout_';
+const SCOPE_STORAGE_PREFIX = 'store_scope_';
+// Tabs that aren't backed by a Drive file (CLAUDE.md 3.6).
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID]);
+const DIAGRAM_SKELETONS = {
+  flowchart: { version: 1, nodes: [], edges: [] },
+  whiteboard: { version: 1, items: [] },
+  timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] }
+};
 
 export default function App() {
   const { token: googleToken, authReady, signIn, signOut: signOutGoogle, hasEverSignedIn } = useBackendAuth();
@@ -70,7 +87,8 @@ export default function App() {
   }, [signOutGoogle, signOutProxy]);
 
   const [showProxyFolderPicker, setShowProxyFolderPicker] = useState(false);
-  const [accentColor, setAccentColor] = useAccentColor();
+  const [themeMode, setThemeMode] = useThemeMode();
+  const [accentColor, setAccentColor] = useAccentColor(themeMode);
   const [accentPickerOpen, setAccentPickerOpen] = useState(false);
   const accentPickerAnchorRef = useRef(null);
   // The picker itself now renders through a portal into <body> (see
@@ -98,6 +116,15 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
+  // General space vs. game projects (lib/workspace.js). The chosen scope is
+  // remembered per vault; everything scope-aware reads `scope`.
+  const workspaceStore = useWorkspace(token, folder, sync);
+  const [scopeId, setScopeId] = useState(GENERAL_SCOPE);
+  useEffect(() => {
+    setScopeId((folder?.id && localStorage.getItem(`${SCOPE_STORAGE_PREFIX}${folder.id}`)) || GENERAL_SCOPE);
+  }, [folder?.id]);
+  const scope = useMemo(() => buildScope(scopeId, folder, sync.foldersMeta, sync.filesMeta), [scopeId, folder, sync.foldersMeta, sync.filesMeta]);
+  const scopedLinkIndex = useMemo(() => ({ ...sync.linkIndex, records: sync.linkIndex.records.filter((r) => scope.fileIds.has(r.id)) }), [sync.linkIndex, scope.fileIds]);
   const [sparkFocusFileId, setSparkFocusFileId] = useState(null);
 
   // buffers: fileId -> { content, dirty, saving, loading, loadError,
@@ -111,6 +138,20 @@ export default function App() {
   const saveTimers = useRef({});
 
   const [paneTree, setPaneTree] = useState(() => makeLeaf(null));
+  const filesByIdRef = useRef(null);
+  const ensureLoadedRef = useRef(null);
+  const [detailsOpen, setDetailsOpen] = useState(() => localStorage.getItem('store_details_open') === '1' && window.innerWidth > 820);
+  const [detailsWidth, setDetailsWidth] = useState(260);
+  const toggleDetails = useCallback(() => {
+    setDetailsOpen((v) => {
+      try {
+        localStorage.setItem('store_details_open', v ? '0' : '1');
+      } catch {
+        // not persisted
+      }
+      return !v;
+    });
+  }, []);
   const [activePaneId, setActivePaneId] = useState(() => paneTree.id);
   // Notes currently displayed in their own detached browser window (see
   // features/panes/PopoutWindow.jsx) instead of a pane. Keyed by fileId,
@@ -120,6 +161,7 @@ export default function App() {
   // both editing the exact same shared `buffers` entry.
   const [poppedOutFileIds, setPoppedOutFileIds] = useState(() => new Set());
 
+  const [undoDelete, setUndoDelete] = useState(null); // { id, label, key } of the last deleted item, while its Undo toast shows
   const [activeSideView, setActiveSideView] = useState('explorer'); // explorer | search | tags | sparks | bookmarks
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
   const [quickSparkRequested, setQuickSparkRequested] = useState(false);
@@ -232,6 +274,44 @@ export default function App() {
     [applyPickedFolder]
   );
 
+  // Layout restore: the pane tree (splits, tabs, pins) is saved per vault
+  // folder in localStorage and put back once that vault's file list is
+  // known, minus tabs whose file is gone. Buffers load lazily below.
+  const layoutRestoredFor = useRef(null);
+  useEffect(() => {
+    if (!folder?.id || !sync.cacheLoaded || layoutRestoredFor.current === folder.id) return;
+    if (sync.filesMeta.length === 0) return; // file list not known yet
+    layoutRestoredFor.current = folder.id;
+    try {
+      const saved = JSON.parse(localStorage.getItem(`${LAYOUT_STORAGE_PREFIX}${folder.id}`) || 'null');
+      const ids = new Set(sync.filesMeta.map((f) => f.id));
+      const restored = saved && restorePaneTree(saved.tree, (id) => ids.has(id));
+      if (!restored) return;
+      setPaneTree(restored);
+      if (saved.activePaneId) setActivePaneId(saved.activePaneId);
+    } catch {
+      // Corrupt or unavailable storage: start with an empty layout.
+    }
+  }, [folder?.id, sync.cacheLoaded, sync.filesMeta]);
+  useEffect(() => {
+    if (!folder?.id || layoutRestoredFor.current !== folder.id) return undefined;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(`${LAYOUT_STORAGE_PREFIX}${folder.id}`, JSON.stringify({ tree: paneTree, activePaneId }));
+      } catch {
+        // Storage full/unavailable: layout just won't persist.
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [paneTree, activePaneId, folder?.id]);
+  // Restored (or otherwise visible) tabs whose content isn't loaded yet.
+  useEffect(() => {
+    collectLeaves(paneTree).forEach((leaf) => {
+      const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
+      if (tab?.fileId && !PSEUDO_FILE_IDS.has(tab.fileId) && !buffersRef.current[tab.fileId] && filesByIdRef.current?.has(tab.fileId)) ensureLoadedRef.current?.(tab.fileId);
+    });
+  }, [paneTree]);
+
   // Keep activePaneId valid whenever the pane tree changes shape (closing
   // the active pane, vault switch, etc.).
   useEffect(() => {
@@ -247,8 +327,12 @@ export default function App() {
     // still open as ordinary image tabs, so register just the images here.
     sync.internalFiles.forEach((f) => { if (f.kind === 'image') map.set(f.id, f); });
     map.set(GRAPH_PANE_FILE_ID, GRAPH_PANE_FILE);
+    map.set(ASSET_LIBRARY_FILE_ID, ASSET_LIBRARY_FILE);
+    map.set(HOME_FILE_ID, HOME_FILE);
+    map.set(CODEX_FILE_ID, CODEX_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
+  filesByIdRef.current = filesById;
 
   // Keeps lastNoteFileIdRef (declared above, with its own comment) pointed
   // at whatever real file was active last, skipping the Graph pane itself
@@ -257,7 +341,7 @@ export default function App() {
     const leaf = findLeaf(paneTree, activePaneId);
     const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId);
     const file = tab ? filesById.get(tab.fileId) : null;
-    if (file && file.kind !== 'graph') lastNoteFileIdRef.current = file.id;
+    if (file && !PSEUDO_FILE_IDS.has(file.id)) lastNoteFileIdRef.current = file.id;
   }, [paneTree, activePaneId, filesById]);
 
   // Wikilink targets that don't resolve to any real file yet ("phantom"
@@ -294,7 +378,7 @@ export default function App() {
     }
     return out;
   }, [sync.linksByFileId, sync.linkIndex]);
-  const tree = useMemo(() => buildVaultTree(folder?.id, sync.foldersMeta, sync.filesMeta), [folder?.id, sync.foldersMeta, sync.filesMeta]);
+  const tree = useMemo(() => buildVaultTree(scope.rootId, scope.folders, scope.files), [scope]);
   const tagsByFileId = useMemo(() => {
     const map = new Map();
     sync.filesMeta.forEach((f) => {
@@ -357,6 +441,7 @@ export default function App() {
     },
     [token, buffers, sync.filesMeta, vaultIndex, offline]
   );
+  ensureLoadedRef.current = ensureFileLoaded;
 
   // Reload button fix: syncNow() (ActivityBar's "Sync store" button, or the
   // auto-sync it's wired to elsewhere) refreshes sync.filesMeta/IndexedDB/
@@ -751,16 +836,39 @@ export default function App() {
 
   const closeOthers = useCallback(
     (paneId, tabId) => {
-      setPaneTree(updateLeaf(paneTree, paneId, (leaf) => ({ ...leaf, tabs: leaf.tabs.filter((t) => t.id === tabId), activeTabId: tabId })));
+      setPaneTree(updateLeaf(paneTree, paneId, (leaf) => ({ ...leaf, tabs: leaf.tabs.filter((t) => t.id === tabId || t.pinned), activeTabId: tabId })));
     },
     [paneTree]
   );
 
   const closeAllTabs = useCallback(
     (paneId) => {
-      let next = updateLeaf(paneTree, paneId, (leaf) => ({ ...leaf, tabs: [], activeTabId: null }));
-      if (collectLeaves(next).length > 1) next = removeLeafFromTree(next, paneId);
+      // Pinned tabs survive "Close all" / "Close others"; unpin to close them.
+      let next = updateLeaf(paneTree, paneId, (leaf) => {
+        const tabs = leaf.tabs.filter((t) => t.pinned);
+        return { ...leaf, tabs, activeTabId: tabs.some((t) => t.id === leaf.activeTabId) ? leaf.activeTabId : tabs[0]?.id || null };
+      });
+      if (!findLeaf(next, paneId).tabs.length && collectLeaves(next).length > 1) next = removeLeafFromTree(next, paneId);
       setPaneTree(next || makeLeaf(null));
+    },
+    [paneTree]
+  );
+
+  const togglePinTab = useCallback((paneId, tabId) => {
+    setPaneTree((prev) => updateLeaf(prev, paneId, (leaf) => ({ ...leaf, tabs: sortPinnedFirst(leaf.tabs.map((t) => (t.id === tabId ? { ...t, pinned: !t.pinned } : t))) })));
+  }, []);
+
+  const moveTab = useCallback((fromPaneId, tabId, toPaneId, beforeTabId) => {
+    setPaneTree((prev) => moveTabInTree(prev, fromPaneId, tabId, toPaneId, beforeTabId));
+    setActivePaneId(toPaneId);
+  }, []);
+
+  const moveTabToNewSplit = useCallback(
+    (fromPaneId, tabId, targetPaneId, direction) => {
+      const { tree: next, paneId } = moveTabToSplit(paneTree, fromPaneId, tabId, targetPaneId, direction);
+      if (!paneId) return;
+      setPaneTree(next);
+      setActivePaneId(paneId);
     },
     [paneTree]
   );
@@ -928,12 +1036,12 @@ export default function App() {
       }
       if (!folder || !token) return;
       const skeleton = `# ${name}\n\n`;
-      const created = await driveCreateFile(token, folder.id, name, skeleton);
+      const created = await driveCreateFile(token, scope.rootId, name, skeleton);
       const fileRecord = {
         id: created.id,
         name: created.name,
         modifiedTime: created.modifiedTime || new Date().toISOString(),
-        parents: [folder.id],
+        parents: [scope.rootId],
         kind: 'note'
       };
       sync.registerNewFile(fileRecord);
@@ -941,7 +1049,7 @@ export default function App() {
       vaultIndex.updateBody(created.id, skeleton);
       openFileInPane(activePaneId, created.id);
     },
-    [sync, folder, token, activePaneId, openFileInPane, vaultIndex]
+    [sync, folder, token, activePaneId, openFileInPane, vaultIndex, scope.rootId]
   );
 
   // Daily note: `Daily Notes/YYYY-MM-DD.md` at the vault root, created (with
@@ -1057,6 +1165,27 @@ export default function App() {
           openFileInPane(activePaneId, created.id);
         } catch (err) {
           window.alert(`Couldn't create canvas: ${err.message}`);
+        }
+      })();
+    },
+    [token, sync, activePaneId, openFileInPane]
+  );
+
+  // Flowcharts, whiteboards and timelines start as an empty JSON document.
+  const handleCreateDiagramIn = useCallback(
+    (parentId, kind) => {
+      const label = kind;
+      const name = window.prompt(`New ${label} name:`);
+      if (!name || !name.trim()) return;
+      (async () => {
+        try {
+          const skeleton = JSON.stringify(DIAGRAM_SKELETONS[kind]);
+          const created = await driveCreateFile(token, parentId, name.trim(), skeleton, extensionForKind(kind), 'application/json');
+          sync.registerNewFile({ id: created.id, name: created.name, modifiedTime: created.modifiedTime || new Date().toISOString(), parents: [parentId], kind });
+          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
+          openFileInPane(activePaneId, created.id);
+        } catch (err) {
+          window.alert(`Couldn't create ${label}: ${err.message}`);
         }
       })();
     },
@@ -1227,12 +1356,13 @@ export default function App() {
     async (node) => {
       const isPage = node.type === 'file' && opensInEditorPane(node.kind);
       const label = node.type === 'file' && isPage ? node.name.replace(/\.[^.]+$/i, '') : node.name;
-      const warning =
-        node.type === 'folder'
-          ? `Delete folder "${label}" and everything inside it? This moves it to Drive's trash.`
-          : `Delete "${label}"? This moves it to Drive's trash.`;
-      if (!window.confirm(warning)) return;
+      // Files delete straight away (the toast offers Undo); a folder takes
+      // everything inside with it, so that still asks first.
+      if (node.type === 'folder' && !window.confirm(node.confirmText || `Delete folder "${label}" and everything inside it? This moves it to Drive's trash.`)) return;
       try {
+        // Save pending edits first, so Undo brings back what was on screen.
+        const buf = node.type === 'file' ? buffersRef.current[node.id] : null;
+        if (buf?.dirty && !buf.conflict) await saveNow(node.id, buf.content);
         await driveTrashItem(token, node.id);
         if (node.type === 'file') {
           sync.removeFile(node.id);
@@ -1245,12 +1375,32 @@ export default function App() {
             if (bookmarks.has(id)) toggleBookmark(id);
           });
         }
+        setUndoDelete({ id: node.id, label, key: Date.now() });
       } catch (err) {
         window.alert(`Couldn't delete: ${err.message}`);
       }
     },
-    [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark]
+    [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark, saveNow]
   );
+
+  // Undo for the last delete: untrash on Drive, then a full sync brings the
+  // item (and a folder's contents) back into the tree.
+  const handleUndoDelete = useCallback(async () => {
+    const pending = undoDelete;
+    if (!pending) return;
+    setUndoDelete(null);
+    try {
+      await driveUntrashItem(token, pending.id);
+      await sync.syncNow();
+    } catch (err) {
+      window.alert(`Couldn't restore "${pending.label}": ${err.message}`);
+    }
+  }, [undoDelete, token, sync]);
+  useEffect(() => {
+    if (!undoDelete) return undefined;
+    const t = setTimeout(() => setUndoDelete(null), 10000);
+    return () => clearTimeout(t);
+  }, [undoDelete]);
 
   const handleMoveNode = useCallback(
     async (id, type, targetFolderId) => {
@@ -1301,6 +1451,91 @@ export default function App() {
   // focus / mode toggle and doesn't need to trigger a re-render itself.
   const activeEditorNavRef = useRef(null);
 
+  // --- General space + game projects, Codex --------------------------------
+  // Finds a folder by name under `parentId`, creating it if needed.
+  const ensureFolder = useCallback(
+    async (parentId, name) => {
+      const existing = sync.foldersMeta.find((f) => f.name === name && ((f.parents && f.parents[0]) || folder.id) === parentId);
+      if (existing) return existing.id;
+      const made = await driveCreateFolder(token, parentId, name);
+      sync.registerNewFolder({ id: made.id, name: made.name, parents: [parentId] });
+      return made.id;
+    },
+    [sync, token, folder]
+  );
+  const setScope = useCallback(
+    (id) => {
+      setScopeId(id);
+      if (folder?.id) localStorage.setItem(`${SCOPE_STORAGE_PREFIX}${folder.id}`, id);
+      setActiveSideView('explorer');
+    },
+    [folder?.id]
+  );
+  const workspaceApi = useMemo(() => {
+    const { workspace, update } = workspaceStore;
+    return {
+      scopeId: scope.id,
+      scopeName: scope.name,
+      fileIds: scope.fileIds,
+      projects: scope.projects,
+      countFiles: scope.countFiles,
+      canEdit: !!token && !!folder && workspaceStore.loaded,
+      meta: (id) => workspace.projects[id] || { icon: '', description: '' },
+      setScope,
+      createProject: async ({ name, icon, description }) => {
+        const projectsRootId = scope.projectsRootId || (await ensureFolder(folder.id, PROJECTS_FOLDER_NAME));
+        const made = await driveCreateFolder(token, projectsRootId, name);
+        sync.registerNewFolder({ id: made.id, name: made.name, parents: [projectsRootId] });
+        update((w) => ({ ...w, projects: { ...w.projects, [made.id]: { icon, description } } }));
+        setScope(made.id);
+      },
+      updateProject: async (id, { name, icon, description }) => {
+        const current = scope.projects.find((p) => p.id === id);
+        if (current && current.name !== name) {
+          await driveRenameItem(token, id, name);
+          sync.renameFolder(id, name);
+        }
+        update((w) => ({ ...w, projects: { ...w.projects, [id]: { icon, description } } }));
+      },
+      deleteProject: async (id) => {
+        const project = scope.projects.find((p) => p.id === id);
+        if (!project) return;
+        if (scope.id === id) setScope(GENERAL_SCOPE);
+        await handleDeleteNode({ type: 'folder', id, name: project.name, confirmText: `Delete the project "${project.name}" and everything in it? This moves it to Drive's trash.` });
+      },
+      codexKinds: codexKindsFor(workspace, scope.id),
+      codexKindsOverridden: !!workspace.codex.byProject[scope.id],
+      // `kinds` null (in a project) goes back to the shared list.
+      setCodexKinds: (kinds) =>
+        update((w) => {
+          if (scope.id === GENERAL_SCOPE) return { ...w, codex: { ...w.codex, kinds: kinds || w.codex.kinds } };
+          const byProject = { ...w.codex.byProject };
+          if (kinds) byProject[scope.id] = kinds;
+          else delete byProject[scope.id];
+          return { ...w, codex: { ...w.codex, byProject } };
+        }),
+      createCodexEntry: async (kind, name) => {
+        try {
+          const codexId = await ensureFolder(scope.rootId, CODEX_FOLDER_NAME);
+          const parentId = await ensureFolder(codexId, kind.plural);
+          const existing = sync.filesMeta.find((f) => f.name.toLowerCase() === `${name.toLowerCase()}.md` && (f.parents || []).includes(parentId));
+          if (existing) {
+            openFileInPane(activePaneId, existing.id);
+            return;
+          }
+          const content = codexEntryTemplate(kind, name);
+          const created = await driveCreateFile(token, parentId, name, content);
+          sync.registerNewFile({ id: created.id, name: created.name, modifiedTime: created.modifiedTime || new Date().toISOString(), parents: [parentId], kind: 'note' });
+          setBuffers((prev) => ({ ...prev, [created.id]: { content, dirty: false, saving: false, loading: false } }));
+          vaultIndex.updateBody(created.id, content);
+          openFileInPane(activePaneId, created.id);
+        } catch (err) {
+          window.alert(`Couldn't create the entry: ${err.message}`);
+        }
+      }
+    };
+  }, [workspaceStore, scope, token, folder, setScope, ensureFolder, sync, handleDeleteNode, openFileInPane, activePaneId, vaultIndex]);
+
   const handlers = useMemo(
     () => ({
       token,
@@ -1326,12 +1561,15 @@ export default function App() {
         setMobileDockOpen(false);
       },
       uploadAttachment: uploadAttachmentFile,
+      uploadFiles: token && !isProxy(token) && folder ? (parentId, files) => handleUploadFiles(parentId || scope.rootId, files) : null,
       allTags,
       tagsByFileId,
       linksByFileId: sync.linksByFileId,
       frontmatterSchema,
       getGraphCenterFileId: () => lastNoteFileIdRef.current,
       pagesIndex,
+      workspace: workspaceApi,
+      scopedLinkIndex,
       ensureVaultIndexed: vaultIndex.ensureIndexed,
       vaultIndexReady: vaultIndex.ready,
       vaultIndexProgress: vaultIndex.progress,
@@ -1352,6 +1590,8 @@ export default function App() {
       openNoteByName,
       handleInlineRenameFile,
       uploadAttachmentFile,
+      handleUploadFiles,
+      folder,
       allTags,
       tagsByFileId,
       frontmatterSchema,
@@ -1361,7 +1601,10 @@ export default function App() {
       vaultIndex.ready,
       vaultIndex.progress,
       vaultIndex.getBody,
-      sparks.sparksByFileId
+      sparks.sparksByFileId,
+      workspaceApi,
+      scopedLinkIndex,
+      scope.rootId
     ]
   );
 
@@ -1377,13 +1620,19 @@ export default function App() {
   const commands = useMemo(() => {
     if (!folder) return [];
     return [
-      { id: 'new-note', label: 'Create new note', icon: <IconFilePlus size={15} />, run: () => handleCreateNoteIn(folder.id) },
+      { id: 'new-note', label: 'Create new note', icon: <IconFilePlus size={15} />, run: () => handleCreateNoteIn(scope.rootId) },
       { id: 'daily-note', label: "Open today's daily note", icon: <IconFilePlus size={15} />, hint: 'Alt D', run: openDailyNote },
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
-      { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(folder.id) },
-      { id: 'new-vector', label: 'Create new vector art', icon: <IconVectorKind size={15} />, run: () => handleCreateVectorIn(folder.id) },
-      { id: 'new-database', label: 'Create new database', icon: <IconDatabase size={15} />, run: () => handleCreateDatabaseIn(folder.id) },
-      { id: 'new-folder', label: 'Create new folder', icon: <IconFolderPlus size={15} />, run: () => handleCreateFolderIn(folder.id) },
+      { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
+      { id: 'new-flowchart', label: 'Create new flowchart', icon: <IconFlowKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'flowchart') },
+      { id: 'new-whiteboard', label: 'Create new whiteboard', icon: <IconBoardKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'whiteboard') },
+      { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
+      { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
+      { id: 'open-codex', label: 'Open Codex', icon: <IconBook size={15} />, run: () => openFileInPane(activePaneId, CODEX_FILE_ID) },
+      { id: 'asset-library', label: 'Open asset library', icon: <IconLibrary size={15} />, run: () => openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID) },
+      { id: 'new-vector', label: 'Create new vector art', icon: <IconVectorKind size={15} />, run: () => handleCreateVectorIn(scope.rootId) },
+      { id: 'new-database', label: 'Create new database', icon: <IconDatabase size={15} />, run: () => handleCreateDatabaseIn(scope.rootId) },
+      { id: 'new-folder', label: 'Create new folder', icon: <IconFolderPlus size={15} />, run: () => handleCreateFolderIn(scope.rootId) },
       { id: 'toggle-sidebar', label: 'Toggle left sidebar', icon: <IconPanelLeft size={15} />, run: () => setMobileDockOpen((v) => !v) },
       { id: 'split-right', label: 'Split pane right', icon: <IconSplitVertical size={15} />, run: () => splitPane(activePaneId, 'row') },
       { id: 'split-down', label: 'Split pane down', icon: <IconSplitHorizontal size={15} />, run: () => splitPane(activePaneId, 'column') },
@@ -1439,7 +1688,7 @@ export default function App() {
       { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
       { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
     ];
-  }, [folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote]);
+  }, [scope.rootId, folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote]);
 
   const handlePaletteCommand = useCallback((cmd) => {
     setPaletteMode(null);
@@ -1478,6 +1727,10 @@ export default function App() {
   const activeFileForStatus = activeTabForStatus ? filesById.get(activeTabForStatus.fileId) : null;
   const activeContentForStatus = activeTabForStatus ? buffers[activeTabForStatus.fileId]?.content || '' : '';
   const activeBacklinkCount = activeFileForStatus ? (sync.backlinkIndex.get(activeFileForStatus.id) || new Set()).size : 0;
+  const activeIncomingIds = activeFileForStatus ? Array.from(sync.backlinkIndex.get(activeFileForStatus.id) || []) : [];
+  const activeOutgoingIds = activeFileForStatus
+    ? Array.from(new Set((sync.linksByFileId.get(activeFileForStatus.id) || []).map((l) => resolveLinkTarget(l.target, sync.linkIndex)).filter((r) => r.status === 'resolved').map((r) => r.file.id)))
+    : [];
   const currentOpenIds = new Set(collectLeaves(paneTree).flatMap((l) => l.tabs.map((t) => t.fileId)));
 
   return (
@@ -1496,6 +1749,18 @@ export default function App() {
           }}
           onOpenCommandPalette={() => setPaletteMode('commands')}
           onOpenGraph={() => openGraphInPane()}
+          onOpenAssetLibrary={() => {
+            openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenHome={() => {
+            openFileInPane(activePaneId, HOME_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenCodex={() => {
+            openFileInPane(activePaneId, CODEX_FILE_ID);
+            setMobileDockOpen(false);
+          }}
           onSync={() => sync.syncNow()}
           syncing={sync.syncing}
           onChangeFolder={handlePickFolder}
@@ -1503,17 +1768,26 @@ export default function App() {
           folderName={folder.name}
         />
         <div className="side-dock" style={{ width: sideDockWidth }}>
+          <ScopeSwitcher
+            ws={workspaceApi}
+            onOpenHome={() => {
+              openFileInPane(activePaneId, HOME_FILE_ID);
+              setMobileDockOpen(false);
+            }}
+          />
           <div className="side-dock-panels">
             {activeSideView === 'explorer' && (
               <ExplorerPanel
                 tree={tree}
-                vaultRootId={folder.id}
+                title={scope.id === GENERAL_SCOPE ? 'General' : scope.name}
+                vaultRootId={scope.rootId}
                 currentIds={currentOpenIds}
                 onOpenFile={handleSidebarOpenFile}
                 onOpenImage={handleSidebarOpenImage}
                 onCreateNote={handleCreateNoteIn}
                 onCreateDatabase={handleCreateDatabaseIn}
                 onCreateCanvas={handleCreateCanvasIn}
+                onCreateDiagram={handleCreateDiagramIn}
                 onCreateVector={handleCreateVectorIn}
                 onCreateFolder={handleCreateFolderIn}
                 onUploadFiles={handleUploadFiles}
@@ -1533,8 +1807,8 @@ export default function App() {
               <SearchPanel
                 query={searchQuery}
                 setQuery={setSearchQuery}
-                filesMeta={sync.filesMeta}
-                linkIndex={sync.linkIndex}
+                filesMeta={scope.files}
+                linkIndex={scopedLinkIndex}
                 getBody={vaultIndex.getBody}
                 tagsByFileId={tagsByFileId}
                 onOpenNote={(id) => openFileInPane(activePaneId, id)}
@@ -1545,7 +1819,7 @@ export default function App() {
             )}
             {activeSideView === 'tags' && (
               <TagsPanel
-                filesMeta={sync.filesMeta}
+                filesMeta={scope.files}
                 getBody={vaultIndex.getBody}
                 onOpenTag={(tag) => {
                   setActiveSideView('search');
@@ -1608,6 +1882,7 @@ export default function App() {
                   activeNoteName={activeFileForStatus?.name}
                   activeNoteContent={activeContentForStatus}
                   uploadBinary={driveUploadBinary}
+                  records={sync.linkIndex.records}
                 />
               </Suspense>
             )}
@@ -1621,7 +1896,7 @@ export default function App() {
               <div className="accent-picker-anchor" ref={accentPickerAnchorRef}>
                 <button
                   className="icon-btn"
-                  title="Accent color"
+                  title="Theme and accent color"
                   onClick={() => setAccentPickerOpen((v) => !v)}
                 >
                   <IconPalette size={15} />
@@ -1630,6 +1905,8 @@ export default function App() {
                   <AccentColorPicker
                     accent={accentColor}
                     onChange={setAccentColor}
+                    themeMode={themeMode}
+                    onThemeMode={setThemeMode}
                     onClose={() => setAccentPickerOpen(false)}
                     anchorRef={accentPickerAnchorRef}
                     pickerRef={accentPickerPortalRef}
@@ -1670,6 +1947,10 @@ export default function App() {
             onPopOutTab={popOutTab}
             onCloseOthers={closeOthers}
             onCloseAll={closeAllTabs}
+            onTogglePin={togglePinTab}
+            onMoveTab={moveTab}
+            onMoveTabToSplit={moveTabToNewSplit}
+            onToggleDetails={toggleDetails}
             onSplit={splitPane}
             onClosePane={closePane}
             canClosePane={collectLeaves(paneTree).length > 1}
@@ -1689,6 +1970,24 @@ export default function App() {
             onConsumeRowOpen={() => setPendingRowOpen(null)}
           />
         </div>
+        {detailsOpen && (
+          <>
+            <ResizeHandle direction="row" onResize={(dx) => setDetailsWidth((w) => Math.min(480, Math.max(200, w - dx)))} />
+            <div className="right-scrim" onClick={toggleDetails} />
+            <RightSidebar
+              file={activeFileForStatus}
+              content={activeContentForStatus}
+              linkIndex={sync.linkIndex}
+              outgoingIds={activeOutgoingIds}
+              incomingIds={activeIncomingIds}
+              filesById={filesById}
+              onOpenFile={(id) => openFileInPane(activePaneId, id)}
+              onNavigate={handlers.onNavigateToHeading}
+              onClose={toggleDetails}
+              width={detailsWidth}
+            />
+          </>
+        )}
       </div>
       {Array.from(poppedOutFileIds).map((fileId) => {
         const file = filesById.get(fileId);
@@ -1735,6 +2034,17 @@ export default function App() {
         offlineChanges={offline.hasUnsyncedOfflineEdits}
         onSyncOffline={offline.reconcileNow}
       />
+      {undoDelete && (
+        <div className="toast" role="status" key={undoDelete.key}>
+          <span className="toast-text">Deleted "{undoDelete.label}"</span>
+          <button className="toast-action" onClick={handleUndoDelete}>
+            Undo
+          </button>
+          <button className="icon-btn" onClick={() => setUndoDelete(null)} aria-label="Dismiss">
+            <IconX size={13} />
+          </button>
+        </div>
+      )}
       <OfflineConflictsPanel conflicts={offline.pendingConflicts} onResolve={offline.resolveConflict} />
       {paletteMode && (
         <Suspense fallback={null}>

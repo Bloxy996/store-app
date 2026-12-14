@@ -68,3 +68,26 @@
 .pane-leaf.active {
   box-shadow: inset 0 0 0 1px transparent;
 }
+
+/* Where a dragged tab will land if dropped on this pane's content. */
+.pane-content {
+  position: relative;
+}
+.pane-drop-hint {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+.pane-drop-row {
+  inset: 6px 6px 6px 50%;
+}
+.pane-drop-column {
+  inset: 50% 6px 6px 6px;
+}
+/* Embedded frames/editors would swallow dragover; let the pane see it. */
+body.tab-dragging .pane-content > *:not(.pane-drop-hint) {
+  pointer-events: none;
+}

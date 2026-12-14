@@ -251,7 +251,7 @@
   z-index: 0;
 }
 .canvas-group .canvas-node-inner {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--border-soft);
   border-style: dashed;
   border-color: var(--border-soft);
   box-shadow: none;
@@ -371,7 +371,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  border: 1.5px solid var(--bg-4);
   cursor: pointer;
   padding: 0;
 }

@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveUpdateFileContent } from '../lib/driveApi.js';
+import { SPARK_FOLDER_NAME } from '../lib/sparkStore.js';
+import { WORKSPACE_FILE_NAME, parseWorkspace } from '../lib/workspace.js';
+
+// ---------------------------------------------------------------------------
+// Loads and saves `.store/workspace.json` (project metadata + Codex kinds,
+// see lib/workspace.js). Same shape as useSparks: outside the main sync
+// loop, file created lazily on the first change.
+// ---------------------------------------------------------------------------
+function useWorkspace(token, folder, sync) {
+  const [workspace, setWorkspace] = useState(() => parseWorkspace(''));
+  const [loaded, setLoaded] = useState(false);
+  const ids = useRef({ folderId: null, fileId: null });
+  const latest = useRef(workspace);
+  const saveChain = useRef(Promise.resolve());
+
+  useEffect(() => {
+    ids.current = { folderId: null, fileId: null };
+    latest.current = parseWorkspace('');
+    setWorkspace(latest.current);
+    setLoaded(false);
+  }, [folder?.id]);
+
+  useEffect(() => {
+    if (!token || !folder?.id || loaded) return undefined;
+    if (!sync.internalFolder) {
+      if (sync.lastSyncedAt) setLoaded(true);
+      return undefined;
+    }
+    ids.current.folderId = sync.internalFolder.id;
+    const file = sync.internalFiles.filter((f) => f.name === WORKSPACE_FILE_NAME).sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''))[0];
+    if (!file) {
+      // Cached listing may predate the file; only a finished sync settles it.
+      if (sync.lastSyncedAt) setLoaded(true);
+      return undefined;
+    }
+    ids.current = { folderId: file.parents?.[0] || sync.internalFolder.id, fileId: file.id };
+    let cancelled = false;
+    driveGetFileContent(token, file.id)
+      .then((text) => {
+        if (cancelled) return;
+        latest.current = parseWorkspace(text);
+        setWorkspace(latest.current);
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, folder?.id, loaded, sync.internalFolder, sync.internalFiles, sync.lastSyncedAt]);
+
+  // update(fn): fn(current) -> next. Saves are chained so two quick
+  // changes can't create the file twice or land out of order.
+  const update = useCallback(
+    (fn) => {
+      const next = fn(latest.current);
+      latest.current = next;
+      setWorkspace(next);
+      if (!token || !folder?.id) return Promise.resolve();
+      saveChain.current = saveChain.current
+        .catch(() => {})
+        .then(async () => {
+          const text = JSON.stringify(latest.current, null, 1);
+          if (ids.current.fileId) {
+            await driveUpdateFileContent(token, ids.current.fileId, text);
+            return;
+          }
+          let createdFolder = false;
+          if (!ids.current.folderId) {
+            ids.current.folderId = (await driveCreateFolder(token, folder.id, SPARK_FOLDER_NAME)).id;
+            createdFolder = true;
+          }
+          ids.current.fileId = (await driveCreateFile(token, ids.current.folderId, WORKSPACE_FILE_NAME, text, 'json', 'application/json')).id;
+          // Let the sync (and useSparks) learn about the new `.store` folder.
+          if (createdFolder) sync.syncNow();
+        });
+      return saveChain.current;
+    },
+    [token, folder?.id, sync]
+  );
+
+  return { workspace, loaded, update };
+}
+
+export { useWorkspace };

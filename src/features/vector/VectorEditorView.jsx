@@ -1692,6 +1692,36 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     URL.revokeObjectURL(url);
   };
 
+  // PNG export rasterizes the same compiled SVG at 2x (capped so the
+  // longest side stays within canvas limits on phones).
+  const exportPng = () => {
+    const svg = compileVectorSvg(doc);
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(2, 4096 / Math.max(img.width, img.height, 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const pngUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `${(doc.title || file.name || 'vector-art').replace(/\.vec$/i, '')}.png`;
+        a.click();
+        URL.revokeObjectURL(pngUrl);
+      }, 'image/png');
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      window.alert("Couldn't render this drawing to PNG.");
+    };
+    img.src = url;
+  };
+
   // An edge has no position of its own — only its endpoints do — so a
   // selected edge contributes its two vertices to the shared transform
   // target even when those vertices aren't independently selected.
@@ -1866,6 +1896,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         onZoomReset={() => setViewport((v) => ({ ...v, zoom: 1 }))}
         onFitToContent={fitToContent}
         onExportSvg={exportSvg}
+        onExportPng={exportPng}
       />
       {imagePickerOpen && <CanvasFilePickerModal files={imageFiles} onPick={handlePickImage} onClose={() => setImagePickerOpen(false)} />}
       {selectedImageId && (
