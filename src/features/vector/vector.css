@@ -774,6 +774,15 @@
   /* Both panels open: Layers takes the top half, Description the bottom. */
   .vector-body:has(.vector-description-panel) .vector-layers-panel {
     bottom: calc(50% + 26px);
+    /* Too short for header + list + snapping toggle: scroll the whole
+       panel so at least two layer rows stay reachable. */
+    overflow-y: auto;
+  }
+  .vector-body:has(.vector-description-panel) .vector-layers-panel > * {
+    flex-shrink: 0;
+  }
+  .vector-body:has(.vector-description-panel) .vector-layers-list {
+    min-height: 84px;
   }
   .vector-body:has(.vector-layers-panel) .vector-description-panel {
     top: calc(50% - 26px);
