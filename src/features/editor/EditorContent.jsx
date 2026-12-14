@@ -16,6 +16,9 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 // kind is actually opened keeps them out of the note-editing hot path's
 // bundle. See CLAUDE.md "Mobile performance & bundle size".
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
+const FlowchartView = lazy(() => import('../flowchart/FlowchartView.jsx').then((m) => ({ default: m.FlowchartView })));
+const WhiteboardView = lazy(() => import('../whiteboard/WhiteboardView.jsx').then((m) => ({ default: m.WhiteboardView })));
+const AssetLibraryView = lazy(() => import('../assetlib/AssetLibraryView.jsx').then((m) => ({ default: m.AssetLibraryView })));
 const CanvasView = lazy(() => import('../canvas/CanvasView.jsx').then((m) => ({ default: m.CanvasView })));
 const GraphView = lazy(() => import('../graph/GraphView.jsx').then((m) => ({ default: m.GraphView })));
 const VectorEditorView = lazy(() => import('../vector/VectorEditorView.jsx').then((m) => ({ default: m.VectorEditorView })));
@@ -167,6 +170,30 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <VectorEditorView file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} linkIndex={linkIndex} allFiles={allFiles} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'flowchart') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <FlowchartView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'whiteboard') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <WhiteboardView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} allFiles={allFiles} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'assetlib') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <AssetLibraryView linkIndex={linkIndex} handlers={handlers} />
       </Suspense>
     );
   }

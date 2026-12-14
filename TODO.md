@@ -156,6 +156,14 @@ _(none)_
   7. Open a `.vec` file, click the image button beside the SVG download: a PNG downloads.
   Not machine-checked: anything in a browser (built only; pane-tree moves and the ZIP writer were run in Node), real Google Drive, and the redeployed Apps Script `untrash` action (redeploy `google/appscript.gs` for undo to work in proxy mode).
 
+- **New file types: flowchart, whiteboard, asset library.**
+  1. Add menu → New flowchart. Add three shapes, drag them apart, drag the round handle of one onto another: an arrow appears. Double-click a shape and an arrow to label them. Reload: the chart is unchanged.
+  2. Add menu → New whiteboard. Draw with pen and highlighter, erase one stroke, add text, add an image from the store, move and resize it. Undo and redo a few steps.
+  3. On a phone: draw with one finger, pan and zoom with two; the page itself must not scroll or zoom.
+  4. Export both as SVG and PNG; the files open and match what was on screen (the PNG includes the whiteboard image).
+  5. Click the grid button in the left ribbon: the asset library lists the store's images and other files. Filter by type, folder and name, open one, and upload a file.
+  Not machine-checked: nothing here was run in a browser (build and pure-function checks only).
+
 - **Editor: slash commands, find and replace, KaTeX, Mermaid, daily notes.**
   1. In a note, type `/` at the start of a line: a menu lists blocks. Type `/tab`, press Enter: a table is inserted with the cursor in the first cell.
   2. Press Ctrl/⌘ F: a find bar opens at the top of the note. Search a word, then replace one and replace all. On a phone, run "Find and replace in note" from the command palette instead.

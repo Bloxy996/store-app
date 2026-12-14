@@ -1,13 +1,13 @@
 import React from 'react';
 
-import { IconBraces, IconCommand, IconFilePlus, IconFolder, IconGraph, IconListTree, IconLoader, IconLogOut, IconRefresh, IconSearch, IconStar, IconTag, IconWrench, IconZap } from './icons.jsx';
+import { IconLibrary, IconBraces, IconCommand, IconFilePlus, IconFolder, IconGraph, IconListTree, IconLoader, IconLogOut, IconRefresh, IconSearch, IconStar, IconTag, IconWrench, IconZap } from './icons.jsx';
 
 
 // ---------------------------------------------------------------------------
 // Activity bar — the thin left-most icon ribbon, mirroring Obsidian's icon
 // strip. Switches which panel the side dock shows.
 // ---------------------------------------------------------------------------
-const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenCommandPalette, onSync, syncing, onChangeFolder, onSignOut, folderName }) {
+const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenCommandPalette, onSync, syncing, onChangeFolder, onSignOut, folderName }) {
   const item = (view, Icon, label, extra) => (
     <button
       className={`activity-btn ${activeView === view ? 'active' : ''}`}
@@ -30,6 +30,9 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         {item('bookmarks', IconStar, 'Bookmarks')}
         {item('compile', IconBraces, 'Compile to XML')}
         {item('tools', IconWrench, 'Tools')}
+        <button className="activity-btn" onClick={onOpenAssetLibrary} title="Asset library" aria-label="Asset library">
+          <IconLibrary size={19} />
+        </button>
         <button className="activity-btn" onClick={onOpenGraph} title="Graph view" aria-label="Graph view">
           <IconGraph size={19} />
         </button>

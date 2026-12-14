@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { driveCreateFile, driveGetFileBlob, driveGetFileContent, driveGetFileMetadata, driveUpdateFileContent } from '../lib/driveApi.js';
 import { idbDeleteMany, idbGet, idbGetAll, idbPut } from '../lib/indexedDb.js';
 import { buildConflictCopyName, resolveOfflineIds } from '../lib/offlineRules.js';
-import { STORE_META, STORE_OFFLINE_ASSETS, STORE_OFFLINE_NOTES, extensionForKind } from '../lib/vaultConfig.js';
+import { STORE_META, STORE_OFFLINE_ASSETS, STORE_OFFLINE_NOTES, extensionForKind, opensInEditorPane } from '../lib/vaultConfig.js';
 
 const subscribeOnline = (notify) => { window.addEventListener('online', notify); window.addEventListener('offline', notify); return () => { window.removeEventListener('online', notify); window.removeEventListener('offline', notify); }; };
 const getOnline = () => navigator.onLine;
-const assetKind = (kind) => !['note', 'database', 'canvas', 'vector'].includes(kind);
+const assetKind = (kind) => !opensInEditorPane(kind);
 
 function useOfflineSync(token, folder, sync) {
   const isOnline = useSyncExternalStore(subscribeOnline, getOnline, () => true);

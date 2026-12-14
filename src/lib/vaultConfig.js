@@ -162,6 +162,11 @@ function isAudioName(name) {
 // it should keep its extension for [[link]] matching/display, the way image
 // links always have). Notes (.md/.markdown/.txt/no extension) are the only
 // names this returns false for.
+// Flowcharts (.flow) and whiteboards (.board): JSON documents like the
+// kinds above. Schemas: features/flowchart/flowState.js and
+// features/whiteboard/boardState.js.
+const PAGE_KIND_BY_EXTENSION = { flow: 'flowchart', board: 'whiteboard' };
+
 function isAssetName(name) {
   return !NOTE_EXTENSIONS.has(fileExtension(name));
 }
@@ -178,6 +183,7 @@ function classifyKind(name, mimeType) {
   if (DATABASE_EXTENSIONS.has(fileExtension(name))) return 'database';
   if (CANVAS_EXTENSIONS.has(fileExtension(name))) return 'canvas';
   if (VECTOR_EXTENSIONS.has(fileExtension(name))) return 'vector';
+  if (PAGE_KIND_BY_EXTENSION[fileExtension(name)]) return PAGE_KIND_BY_EXTENSION[fileExtension(name)];
   if (NOTE_EXTENSIONS.has(fileExtension(name)) || mimeType === 'text/markdown' || mimeType === 'text/plain') return 'note';
   return 'file';
 }
@@ -188,7 +194,7 @@ function classifyKind(name, mimeType) {
 // all "pages" — they get a tab, a title field, and live in the pane tree
 // like any note.
 function opensInEditorPane(kind) {
-  return kind === 'note' || kind === 'database' || kind === 'canvas' || kind === 'vector';
+  return kind === 'note' || kind === 'database' || kind === 'canvas' || kind === 'vector' || kind === 'flowchart' || kind === 'whiteboard';
 }
 
 // File extension to use when a "page" kind is created or renamed without
@@ -197,6 +203,8 @@ function extensionForKind(kind) {
   if (kind === 'database') return 'base';
   if (kind === 'canvas') return 'canvas';
   if (kind === 'vector') return 'vec';
+  if (kind === 'flowchart') return 'flow';
+  if (kind === 'whiteboard') return 'board';
   return 'md';
 }
 

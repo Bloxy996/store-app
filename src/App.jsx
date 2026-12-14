@@ -5,7 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
+import { IconBoardKind, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
@@ -14,6 +14,7 @@ import { makeDefaultCanvasState, serializeCanvasState } from './features/canvas/
 import { makeDefaultDatabaseState, serializeDatabaseState } from './features/database/dbState.js';
 import { makeDefaultVectorState, serializeVectorState } from './features/vector/vectorState.js';
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
+import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
 import { applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
 import { ProxyFolderBrowser } from './features/onboarding/ProxyFolderBrowser.jsx';
@@ -286,7 +287,7 @@ export default function App() {
   useEffect(() => {
     collectLeaves(paneTree).forEach((leaf) => {
       const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
-      if (tab?.fileId && tab.fileId !== GRAPH_PANE_FILE_ID && !buffersRef.current[tab.fileId] && filesByIdRef.current?.has(tab.fileId)) ensureLoadedRef.current?.(tab.fileId);
+      if (tab?.fileId && tab.fileId !== GRAPH_PANE_FILE_ID && tab.fileId !== ASSET_LIBRARY_FILE_ID && !buffersRef.current[tab.fileId] && filesByIdRef.current?.has(tab.fileId)) ensureLoadedRef.current?.(tab.fileId);
     });
   }, [paneTree]);
 
@@ -305,6 +306,7 @@ export default function App() {
     // still open as ordinary image tabs, so register just the images here.
     sync.internalFiles.forEach((f) => { if (f.kind === 'image') map.set(f.id, f); });
     map.set(GRAPH_PANE_FILE_ID, GRAPH_PANE_FILE);
+    map.set(ASSET_LIBRARY_FILE_ID, ASSET_LIBRARY_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -316,7 +318,7 @@ export default function App() {
     const leaf = findLeaf(paneTree, activePaneId);
     const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId);
     const file = tab ? filesById.get(tab.fileId) : null;
-    if (file && file.kind !== 'graph') lastNoteFileIdRef.current = file.id;
+    if (file && file.kind !== 'graph' && file.kind !== 'assetlib') lastNoteFileIdRef.current = file.id;
   }, [paneTree, activePaneId, filesById]);
 
   // Wikilink targets that don't resolve to any real file yet ("phantom"
@@ -1146,6 +1148,27 @@ export default function App() {
     [token, sync, activePaneId, openFileInPane]
   );
 
+  // Flowcharts and whiteboards start as an empty JSON document.
+  const handleCreateDiagramIn = useCallback(
+    (parentId, kind) => {
+      const label = kind === 'flowchart' ? 'flowchart' : 'whiteboard';
+      const name = window.prompt(`New ${label} name:`);
+      if (!name || !name.trim()) return;
+      (async () => {
+        try {
+          const skeleton = JSON.stringify(kind === 'flowchart' ? { version: 1, nodes: [], edges: [] } : { version: 1, items: [] });
+          const created = await driveCreateFile(token, parentId, name.trim(), skeleton, extensionForKind(kind), 'application/json');
+          sync.registerNewFile({ id: created.id, name: created.name, modifiedTime: created.modifiedTime || new Date().toISOString(), parents: [parentId], kind });
+          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
+          openFileInPane(activePaneId, created.id);
+        } catch (err) {
+          window.alert(`Couldn't create ${label}: ${err.message}`);
+        }
+      })();
+    },
+    [token, sync, activePaneId, openFileInPane]
+  );
+
   const handleCreateVectorIn = useCallback(
     (parentId) => {
       const name = window.prompt('New vector art name:');
@@ -1430,6 +1453,7 @@ export default function App() {
         setMobileDockOpen(false);
       },
       uploadAttachment: uploadAttachmentFile,
+      uploadFiles: token && !isProxy(token) && folder ? (parentId, files) => handleUploadFiles(parentId || folder.id, files) : null,
       allTags,
       tagsByFileId,
       linksByFileId: sync.linksByFileId,
@@ -1456,6 +1480,8 @@ export default function App() {
       openNoteByName,
       handleInlineRenameFile,
       uploadAttachmentFile,
+      handleUploadFiles,
+      folder,
       allTags,
       tagsByFileId,
       frontmatterSchema,
@@ -1485,6 +1511,9 @@ export default function App() {
       { id: 'daily-note', label: "Open today's daily note", icon: <IconFilePlus size={15} />, hint: 'Alt D', run: openDailyNote },
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(folder.id) },
+      { id: 'new-flowchart', label: 'Create new flowchart', icon: <IconFlowKind size={15} />, run: () => handleCreateDiagramIn(folder.id, 'flowchart') },
+      { id: 'new-whiteboard', label: 'Create new whiteboard', icon: <IconBoardKind size={15} />, run: () => handleCreateDiagramIn(folder.id, 'whiteboard') },
+      { id: 'asset-library', label: 'Open asset library', icon: <IconLibrary size={15} />, run: () => openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID) },
       { id: 'new-vector', label: 'Create new vector art', icon: <IconVectorKind size={15} />, run: () => handleCreateVectorIn(folder.id) },
       { id: 'new-database', label: 'Create new database', icon: <IconDatabase size={15} />, run: () => handleCreateDatabaseIn(folder.id) },
       { id: 'new-folder', label: 'Create new folder', icon: <IconFolderPlus size={15} />, run: () => handleCreateFolderIn(folder.id) },
@@ -1543,7 +1572,7 @@ export default function App() {
       { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
       { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
     ];
-  }, [folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote]);
+  }, [folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote]);
 
   const handlePaletteCommand = useCallback((cmd) => {
     setPaletteMode(null);
@@ -1604,6 +1633,10 @@ export default function App() {
           }}
           onOpenCommandPalette={() => setPaletteMode('commands')}
           onOpenGraph={() => openGraphInPane()}
+          onOpenAssetLibrary={() => {
+            openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID);
+            setMobileDockOpen(false);
+          }}
           onSync={() => sync.syncNow()}
           syncing={sync.syncing}
           onChangeFolder={handlePickFolder}
@@ -1622,6 +1655,7 @@ export default function App() {
                 onCreateNote={handleCreateNoteIn}
                 onCreateDatabase={handleCreateDatabaseIn}
                 onCreateCanvas={handleCreateCanvasIn}
+                onCreateDiagram={handleCreateDiagramIn}
                 onCreateVector={handleCreateVectorIn}
                 onCreateFolder={handleCreateFolderIn}
                 onUploadFiles={handleUploadFiles}
