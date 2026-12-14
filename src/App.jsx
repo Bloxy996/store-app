@@ -1562,10 +1562,12 @@ export default function App() {
   const quickSparkOpenedRef = useRef(false);
   useEffect(() => {
     if (!quickSparkRequested || quickSparkOpenedRef.current) return;
-    if (!folder?.id || layoutReadyFor !== folder.id) return;
+    // A vault with no files has no layout to restore; a finished sync says so.
+    const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
+    if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
     quickSparkOpenedRef.current = true;
     openFileInPane(activePaneId, SPARKS_FILE_ID);
-  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor]);
+  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
 
   const handlers = useMemo(
     () => ({
