@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { IconEdit, IconPlus, IconTrash } from '../../components/icons.jsx';
+import { IconEdit, IconPlus, IconTrash, IconZap } from '../../components/icons.jsx';
 import { GENERAL_SCOPE } from '../../lib/workspace.js';
 import { ProjectForm } from './ProjectForm.jsx';
 import { ProjectIcon } from './projectIcons.jsx';
@@ -10,6 +10,7 @@ import './workspace.css';
 function HomeView({ handlers }) {
   const ws = handlers.workspace;
   const [form, setForm] = useState(null); // null | 'new' | project id
+  const sparkCount = handlers.sparksPage?.sparks.length || 0;
   const names = ws.projects.map((p) => p.name);
   const count = (id) => {
     const n = ws.countFiles(id);
@@ -22,6 +23,7 @@ function HomeView({ handlers }) {
         <h1 className="ws-title">Home</h1>
 
         <h2 className="ws-section">General</h2>
+        <div className="project-grid">
         <button className={`project-card general ${ws.scopeId === GENERAL_SCOPE ? 'current' : ''}`} onClick={() => ws.setScope(GENERAL_SCOPE)}>
           <span className="project-card-icon"><ProjectIcon icon="general" size={22} /></span>
           <span className="project-card-body">
@@ -30,6 +32,15 @@ function HomeView({ handlers }) {
             <span className="project-card-meta">{count(GENERAL_SCOPE)}</span>
           </span>
         </button>
+        <button className="project-card general" onClick={handlers.onOpenSparks}>
+          <span className="project-card-icon"><IconZap size={22} /></span>
+          <span className="project-card-body">
+            <span className="project-card-name">Sparks</span>
+            <span className="project-card-desc">Quick one-line captures and screenshots, filed by category.</span>
+            <span className="project-card-meta">{sparkCount} spark{sparkCount === 1 ? '' : 's'}</span>
+          </span>
+        </button>
+        </div>
 
         <div className="ws-section-row">
           <h2 className="ws-section">Game projects</h2>

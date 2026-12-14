@@ -15,7 +15,7 @@ import { makeDefaultDatabaseState, serializeDatabaseState } from './features/dat
 import { makeDefaultVectorState, serializeVectorState } from './features/vector/vectorState.js';
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
-import { CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -29,7 +29,6 @@ import { PopoutWindow } from './features/panes/PopoutWindow.jsx';
 import { SearchPanel } from './features/search/SearchPanel.jsx';
 import { ExplorerPanel } from './features/sidebar/ExplorerPanel.jsx';
 import { SparkQuickCapture, EMBED_SPARK } from './features/sparks/SparkQuickCapture.jsx';
-import { SparksPanel } from './features/sparks/SparksPanel.jsx';
 import { useSparks } from './hooks/useSparks.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
 import { TocPanel } from './features/toc/TocPanel.jsx';
@@ -70,7 +69,7 @@ import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExt
 const LAYOUT_STORAGE_PREFIX = 'store_layout_';
 const SCOPE_STORAGE_PREFIX = 'store_scope_';
 // Tabs that aren't backed by a Drive file (CLAUDE.md 3.6).
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   flowchart: { version: 1, nodes: [], edges: [] },
   whiteboard: { version: 1, items: [] },
@@ -162,20 +161,19 @@ export default function App() {
   const [poppedOutFileIds, setPoppedOutFileIds] = useState(() => new Set());
 
   const [undoDelete, setUndoDelete] = useState(null); // { id, label, key } of the last deleted item, while its Undo toast shows
-  const [activeSideView, setActiveSideView] = useState('explorer'); // explorer | search | tags | sparks | bookmarks
+  const [activeSideView, setActiveSideView] = useState('explorer'); // explorer | search | tags | bookmarks
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
   const [quickSparkRequested, setQuickSparkRequested] = useState(false);
 
   // Deep link for the Android home-screen widget's quick-capture button
   // (see android/README.md): opening `#/spark-quick-add` jumps straight to
-  // the Sparks panel with the capture form already open and focused. Runs
-  // once folder/sync are ready so the panel it's opening into actually
-  // exists; clears the hash so a later in-app reload doesn't re-trigger it.
+  // the Sparks page with the capture form already open and focused. Runs
+  // once folder/sync are ready so the page it's opening actually exists
+  // (see the effect below `openSparksPage`); clears the hash so a later
+  // in-app reload doesn't re-trigger it.
   useEffect(() => {
     if (!folder || folderRestoring) return;
     if (window.location.hash !== '#/spark-quick-add') return;
-    setActiveSideView('sparks');
-    setMobileDockOpen(true);
     setQuickSparkRequested(true);
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }, [folder, folderRestoring]);
@@ -278,10 +276,12 @@ export default function App() {
   // folder in localStorage and put back once that vault's file list is
   // known, minus tabs whose file is gone. Buffers load lazily below.
   const layoutRestoredFor = useRef(null);
+  const [layoutReadyFor, setLayoutReadyFor] = useState(null); // same value as the ref, for effects that must run after the restore
   useEffect(() => {
     if (!folder?.id || !sync.cacheLoaded || layoutRestoredFor.current === folder.id) return;
     if (sync.filesMeta.length === 0) return; // file list not known yet
     layoutRestoredFor.current = folder.id;
+    setLayoutReadyFor(folder.id);
     try {
       const saved = JSON.parse(localStorage.getItem(`${LAYOUT_STORAGE_PREFIX}${folder.id}`) || 'null');
       const ids = new Set(sync.filesMeta.map((f) => f.id));
@@ -330,6 +330,7 @@ export default function App() {
     map.set(ASSET_LIBRARY_FILE_ID, ASSET_LIBRARY_FILE);
     map.set(HOME_FILE_ID, HOME_FILE);
     map.set(CODEX_FILE_ID, CODEX_FILE);
+    map.set(SPARKS_FILE_ID, SPARKS_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -1536,6 +1537,38 @@ export default function App() {
     };
   }, [workspaceStore, scope, token, folder, setScope, ensureFolder, sync, handleDeleteNode, openFileInPane, activePaneId, vaultIndex]);
 
+  // Props for the Sparks page (a pseudo-file tab, CLAUDE.md 3.6).
+  const sparksPage = useMemo(
+    () => ({
+      token,
+      sparks: sparks.sparks,
+      categoryTree: sparks.categoryTree,
+      busy: sparks.busy,
+      addSparkCapture: sparks.addSparkCapture,
+      deleteSpark: sparks.deleteSpark,
+      saveSparks: sparks.saveSparks,
+      filesMeta: sync.filesMeta,
+      getBody: vaultIndex.getBody,
+      onOpenNote: (id) => openFileInPane(activePaneId, id),
+      focusFileId: sparkFocusFileId,
+      onClearFocusFile: () => setSparkFocusFileId(null),
+      autoOpenCapture: quickSparkRequested
+    }),
+    [token, sparks.sparks, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
+  );
+  // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
+  // waits for the saved layout to be put back, which would otherwise
+  // replace the tab it just opened.
+  const quickSparkOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!quickSparkRequested || quickSparkOpenedRef.current) return;
+    // A vault with no files has no layout to restore; a finished sync says so.
+    const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
+    if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
+    quickSparkOpenedRef.current = true;
+    openFileInPane(activePaneId, SPARKS_FILE_ID);
+  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
+
   const handlers = useMemo(
     () => ({
       token,
@@ -1577,9 +1610,10 @@ export default function App() {
       sparksByFileId: sparks.sparksByFileId,
       onOpenSparksForFile: (fileId) => {
         setSparkFocusFileId(fileId);
-        setActiveSideView('sparks');
-        setMobileDockOpen(true);
+        openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
+      sparksPage,
+      onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID),
       onResolveConflict: resolveConflict
     }),
     [
@@ -1602,6 +1636,7 @@ export default function App() {
       vaultIndex.progress,
       vaultIndex.getBody,
       sparks.sparksByFileId,
+      sparksPage,
       workspaceApi,
       scopedLinkIndex,
       scope.rootId
@@ -1628,6 +1663,7 @@ export default function App() {
       { id: 'new-whiteboard', label: 'Create new whiteboard', icon: <IconBoardKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'whiteboard') },
       { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
+      { id: 'open-sparks', label: 'Open Sparks', icon: <IconZap size={15} />, run: () => openFileInPane(activePaneId, SPARKS_FILE_ID) },
       { id: 'open-codex', label: 'Open Codex', icon: <IconBook size={15} />, run: () => openFileInPane(activePaneId, CODEX_FILE_ID) },
       { id: 'asset-library', label: 'Open asset library', icon: <IconLibrary size={15} />, run: () => openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID) },
       { id: 'new-vector', label: 'Create new vector art', icon: <IconVectorKind size={15} />, run: () => handleCreateVectorIn(scope.rootId) },
@@ -1761,6 +1797,10 @@ export default function App() {
             openFileInPane(activePaneId, CODEX_FILE_ID);
             setMobileDockOpen(false);
           }}
+          onOpenSparks={() => {
+            openFileInPane(activePaneId, SPARKS_FILE_ID);
+            setMobileDockOpen(false);
+          }}
           onSync={() => sync.syncNow()}
           syncing={sync.syncing}
           onChangeFolder={handlePickFolder}
@@ -1828,23 +1868,6 @@ export default function App() {
                 indexing={vaultIndex}
                 ensureIndexed={vaultIndex.ensureIndexed}
                 indexVersion={vaultIndex.version}
-              />
-            )}
-            {activeSideView === 'sparks' && (
-              <SparksPanel
-                token={token}
-                sparks={sparks.sparks}
-                categoryTree={sparks.categoryTree}
-                busy={sparks.busy}
-                addSparkCapture={sparks.addSparkCapture}
-                deleteSpark={sparks.deleteSpark}
-                saveSparks={sparks.saveSparks}
-                filesMeta={sync.filesMeta}
-                getBody={vaultIndex.getBody}
-                onOpenNote={(id) => openFileInPane(activePaneId, id)}
-                focusFileId={sparkFocusFileId}
-                onClearFocusFile={() => setSparkFocusFileId(null)}
-                autoOpenCapture={quickSparkRequested}
               />
             )}
             {activeSideView === 'toc' && (

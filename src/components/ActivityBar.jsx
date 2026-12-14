@@ -7,7 +7,7 @@ import { IconBook, IconHome, IconLibrary, IconBraces, IconCommand, IconFilePlus,
 // Activity bar — the thin left-most icon ribbon, mirroring Obsidian's icon
 // strip. Switches which panel the side dock shows.
 // ---------------------------------------------------------------------------
-const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenCommandPalette, onSync, syncing, onChangeFolder, onSignOut, folderName }) {
+const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenSparks, onOpenCommandPalette, onSync, syncing, onChangeFolder, onSignOut, folderName }) {
   const item = (view, Icon, label, extra) => (
     <button
       className={`activity-btn ${activeView === view ? 'active' : ''}`}
@@ -29,10 +29,12 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         {item('search', IconSearch, 'Search')}
         {item('toc', IconListTree, 'Outline')}
         {item('tags', IconTag, 'Tags')}
-        {item('sparks', IconZap, 'Sparks')}
         {item('bookmarks', IconStar, 'Bookmarks')}
         {item('compile', IconBraces, 'Compile to XML')}
         {item('tools', IconWrench, 'Tools')}
+        <button className="activity-btn" onClick={onOpenSparks} title="Sparks" aria-label="Sparks">
+          <IconZap size={19} />
+        </button>
         <button className="activity-btn" onClick={onOpenCodex} title="Codex" aria-label="Codex">
           <IconBook size={19} />
         </button>

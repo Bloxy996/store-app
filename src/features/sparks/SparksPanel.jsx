@@ -38,7 +38,7 @@ function SparkScreenshotThumb({ token, fileId, onOpen }) {
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   // Which categories the user has toggled into "sorter" mode (lib/
@@ -65,12 +65,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, categoryTre
   }, [sparks, activeCategory, focusFileId]);
 
   return (
-    <div className="side-panel">
+    <div className={page ? 'side-panel sparks-page' : 'side-panel'}>
       <div className="side-panel-header">
         <span className="side-panel-title">Sparks</span>
         <span className="side-panel-count">{sparks.length}</span>
-        <button className="icon-btn" title="New spark" onClick={() => setCaptureOpen((v) => !v)}>
-          <IconPlus size={14} />
+        <button className={page ? 'ws-btn' : 'icon-btn'} title="New spark" onClick={() => setCaptureOpen((v) => !v)}>
+          <IconPlus size={14} />{page && ' New spark'}
         </button>
       </div>
       {captureOpen && (
@@ -154,6 +154,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, categoryTre
               </div>
             ))}
           </div>
+        )}
+        {page && !activeCategory && !focusFileId && categoryTree.length > 0 && (
+          <p className="muted small empty-hint spark-list">Pick a category to see its sparks.</p>
         )}
         {activeIsSorted && (
           <Suspense fallback={null}>
