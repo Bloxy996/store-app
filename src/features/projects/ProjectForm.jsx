@@ -1,11 +1,11 @@
 import { useState } from 'react';
 
-const PROJECT_ICONS = ['🎮', '🕹️', '👾', '🗺️', '⚔️', '🛡️', '🏰', '🐉', '🚀', '🪐', '🌌', '🤖', '🧩', '🎲', '🃏', '🏁', '🏎️', '⚽', '🌲', '🏝️', '🌋', '🏙️', '👻', '💀', '🔮', '🧪', '💎', '👑', '🔫', '🎵', '🐾', '🌱'];
+import { DEFAULT_PROJECT_ICON, PROJECT_ICONS, ProjectIcon } from './projectIcons.jsx';
 
 // Create/edit form for a game project (name, icon, description).
 function ProjectForm({ initial, existingNames, submitLabel, onSubmit, onCancel }) {
   const [name, setName] = useState(initial?.name || '');
-  const [icon, setIcon] = useState(initial?.icon || PROJECT_ICONS[0]);
+  const [icon, setIcon] = useState(PROJECT_ICONS.includes(initial?.icon) ? initial.icon : DEFAULT_PROJECT_ICON);
   const [description, setDescription] = useState(initial?.description || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,8 +38,8 @@ function ProjectForm({ initial, existingNames, submitLabel, onSubmit, onCancel }
         <span>Icon</span>
         <div className="project-icon-grid">
           {PROJECT_ICONS.map((i) => (
-            <button type="button" key={i} className={`project-icon-option ${i === icon ? 'active' : ''}`} onClick={() => setIcon(i)} aria-label={`Icon ${i}`}>
-              {i}
+            <button type="button" key={i} className={`project-icon-option ${i === icon ? 'active' : ''}`} onClick={() => setIcon(i)} aria-label={`Icon ${i}`} title={i}>
+              <ProjectIcon icon={i} size={18} />
             </button>
           ))}
         </div>
@@ -61,4 +61,4 @@ function ProjectForm({ initial, existingNames, submitLabel, onSubmit, onCancel }
   );
 }
 
-export { ProjectForm, PROJECT_ICONS };
+export { ProjectForm };
