@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconDownload, IconEdit, IconImage, IconMaximize, IconRedo, IconTrash, IconUndo, IconZoomIn, IconZoomOut } from '../../components/icons.jsx';
 import { exportDiagram } from '../diagram/exportSvg.js';
 import { newId, useDiagramDoc, usePanZoom } from '../diagram/useDiagram.js';
-import { FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, edgeGeometry, flowBounds, isPaired, parseFlow, snap, wrapLabel } from './flowState.js';
+import { FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, edgeGeometry, flowBounds, isPaired, labelHalfWidth, parseFlow, snap, wrapLabel } from './flowState.js';
 import '../diagram/diagram.css';
 
 // ---------------------------------------------------------------------------
@@ -285,7 +285,7 @@ function FlowchartView({ file, content, onChange, loading }) {
                   <line x1={g.p1.x} y1={g.p1.y} x2={g.p2.x} y2={g.p2.y} stroke={on ? 'var(--accent)' : 'var(--text-muted)'} strokeWidth={on ? 2 : 1.5} markerEnd="url(#flow-arrow)" />
                   {edge.label && (
                     <>
-                      <rect x={g.mid.x - edge.label.length * 3.4 - 5} y={g.mid.y - 9} width={edge.label.length * 6.8 + 10} height="18" rx="4" fill="var(--bg-1)" />
+                      <rect x={g.mid.x - labelHalfWidth(edge.label)} y={g.mid.y - 9} width={labelHalfWidth(edge.label) * 2} height="18" rx="4" fill="var(--bg-1)" />
                       <text x={g.mid.x} y={g.mid.y + 4} textAnchor="middle" fontSize="12" fontFamily="system-ui, sans-serif" fill="var(--text-muted)">
                         {edge.label}
                       </text>

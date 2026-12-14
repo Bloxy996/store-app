@@ -63,6 +63,8 @@ function boundaryPoint(n, tx, ty) {
   return { x: cx + dx * t, y: cy + dy * t };
 }
 
+const isPaired = (edge, edges) => edges.some((e) => e.from === edge.to && e.to === edge.from);
+
 // `paired`: an arrow also runs the other way between the same two shapes.
 // Each is then shifted to its own side so both stay visible and clickable.
 function edgeGeometry(edge, nodesById, paired = false) {
@@ -83,14 +85,29 @@ function edgeGeometry(edge, nodesById, paired = false) {
   return { p1, p2, mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 } };
 }
 
+// Half-width of an arrow label's background box (12px text).
+const labelHalfWidth = (label) => label.length * 3.4 + 5;
+
+// Shapes plus arrow labels, which can stick out past the shapes.
 function flowBounds(doc) {
   if (!doc.nodes.length) return null;
-  return {
+  const box = {
     minX: Math.min(...doc.nodes.map((n) => n.x)),
     minY: Math.min(...doc.nodes.map((n) => n.y)),
     maxX: Math.max(...doc.nodes.map((n) => n.x + n.w)),
     maxY: Math.max(...doc.nodes.map((n) => n.y + n.h))
   };
+  const nodesById = new Map(doc.nodes.map((n) => [n.id, n]));
+  doc.edges.forEach((edge) => {
+    const g = edge.label && edgeGeometry(edge, nodesById, isPaired(edge, doc.edges));
+    if (!g) return;
+    const half = labelHalfWidth(edge.label);
+    box.minX = Math.min(box.minX, g.mid.x - half);
+    box.maxX = Math.max(box.maxX, g.mid.x + half);
+    box.minY = Math.min(box.minY, g.mid.y - 9);
+    box.maxY = Math.max(box.maxY, g.mid.y + 9);
+  });
+  return box;
 }
 
 // SVG <text> has no wrapping; break on words using an average glyph width.
@@ -112,6 +129,4 @@ function wrapLabel(text, maxWidth, fontSize = 13) {
   return out;
 }
 
-const isPaired = (edge, edges) => edges.some((e) => e.from === edge.to && e.to === edge.from);
-
-export { isPaired, FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, GRID, snap, emptyFlow, parseFlow, boundaryPoint, edgeGeometry, flowBounds, wrapLabel };
+export { labelHalfWidth, isPaired, FLOW_SHAPES, FLOW_SHAPE_LABELS, FLOW_TONES, GRID, snap, emptyFlow, parseFlow, boundaryPoint, edgeGeometry, flowBounds, wrapLabel };
