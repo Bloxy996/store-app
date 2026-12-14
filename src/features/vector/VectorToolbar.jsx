@@ -46,15 +46,15 @@ const IconLockRatio = (p) => (
 );
 
 const TOOLS = [
-  { id: 'select', label: 'Select (V)', Icon: IconCursorTool },
-  { id: 'vertex', label: 'Vertex — click to place, click an edge to subdivide it (P)', Icon: IconVertexTool },
-  { id: 'edge', label: 'Edge — click two vertices in turn (E)', Icon: IconEdgeTool },
-  { id: 'polyline', label: 'Polyline — click to chain vertices, click the start point or press Enter/Escape to finish (L)', Icon: IconPolylineTool },
-  { id: 'circle', label: 'Circle — click to place, drag to set radius (C)', Icon: IconCircleTool },
-  { id: 'text', label: 'Text — click to place, drag to size the box (T)', Icon: IconType },
-  { id: 'axis', label: 'Snap axis — draw a persistent reference/snap line, always visible in Edit mode (X)', Icon: IconAxisTool },
-  { id: 'eyedropper', label: 'Eyedropper — sample an edge, fill, circle, or text\u2019s style (I)', Icon: IconEyedropperTool },
-  { id: 'fill', label: 'Flood fill — click an enclosed region; click a filled region again to recolor it (F)', Icon: IconFillTool }
+  { id: 'select', name: 'Select', label: 'Select (V)', Icon: IconCursorTool },
+  { id: 'vertex', name: 'Vertex', label: 'Vertex — click to place, click an edge to subdivide it (P)', Icon: IconVertexTool },
+  { id: 'edge', name: 'Edge', label: 'Edge — click two vertices in turn (E)', Icon: IconEdgeTool },
+  { id: 'polyline', name: 'Polyline', label: 'Polyline — click to chain vertices, click the start point or press Enter/Escape to finish (L)', Icon: IconPolylineTool },
+  { id: 'circle', name: 'Circle', label: 'Circle — click to place, drag to set radius (C)', Icon: IconCircleTool },
+  { id: 'text', name: 'Text', label: 'Text — click to place, drag to size the box (T)', Icon: IconType },
+  { id: 'axis', name: 'Snap axis', label: 'Snap axis — draw a persistent reference/snap line, always visible in Edit mode (X)', Icon: IconAxisTool },
+  { id: 'eyedropper', name: 'Eyedropper', label: 'Eyedropper — sample an edge, fill, circle, or text\u2019s style (I)', Icon: IconEyedropperTool },
+  { id: 'fill', name: 'Flood fill', label: 'Flood fill — click an enclosed region; click a filled region again to recolor it (F)', Icon: IconFillTool }
 ];
 
 const SNAP_TOGGLES = [
@@ -106,7 +106,8 @@ function ColorAlphaField({ color, onChange, title, noneValue }) {
 function VectorToolbar(props) {
   const {
     tool,
-    onSetTool,
+    hasCircleSelection,
+    hasTextSelection,
     activeStyle,
     onSetColor,
     onSetThickness,
@@ -146,6 +147,10 @@ function VectorToolbar(props) {
     onExportSvg,
     onExportPng
   } = props;
+  // Circle and text settings only show while they apply: with their own
+  // tool, or with one of them selected.
+  const showCircle = tool === 'circle' || hasCircleSelection;
+  const showText = tool === 'text' || hasTextSelection;
   return (
     <div className="vector-toolbar">
       {/* Everything inside this fieldset is inert while View mode is on —
@@ -154,21 +159,51 @@ function VectorToolbar(props) {
           stay live outside of it. */}
       <fieldset className="vector-toolbar-fieldset" disabled={viewMode}>
         <div className="vector-toolbar-group">
-          {TOOLS.map(({ id, label, Icon }) => (
-            <button key={id} className={`icon-btn ${tool === id ? 'active' : ''}`} title={label} aria-pressed={tool === id} onClick={() => onSetTool(id)}>
-              <Icon size={15} />
-            </button>
-          ))}
-        </div>
-        <div className="vector-toolbar-group">
+          <span className="vector-toolbar-label">Stroke</span>
           <ColorAlphaField color={activeStyle.color} onChange={onSetColor} title="Edge/outline color for the next edge or circle you draw — drag the opacity slider to 0 for a transparent color" />
           <SliderNumber value={activeStyle.thickness} onChange={onSetThickness} min={0} max={40} title="Edge/outline weight for the next edge or circle you draw — 0 draws no ink at all, but stays visible/selectable as a dashed guide in Edit mode" />
+        </div>
+        {showCircle && (
+          <div className="vector-toolbar-group">
+            <span className="vector-toolbar-label">Circle</span>
+            <ColorAlphaField color={circleFill} onChange={onSetCircleFill} title="Circle fill color" noneValue="none" />
+            <SliderNumber value={activeRadius} onChange={onSetRadius} min={1} max={400} title="Radius for the next circle you draw" numberWidth={52} />
+          </div>
+        )}
+        {showText && (
+          <div className="vector-toolbar-group">
+            <span className="vector-toolbar-label">Text</span>
+            <ColorAlphaField color={activeTextStyle.color} onChange={onSetTextColor} title="Text color for the next text box you draw" />
+            <SliderNumber value={activeTextStyle.fontSize} onChange={onSetTextFontSize} min={6} max={200} title="Font size for the next text box you draw" numberWidth={50} />
+            <select className="vector-thickness-select" value={activeTextStyle.align} onChange={(e) => onSetTextAlign(e.target.value)} title="Horizontal text alignment">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+            <select className="vector-thickness-select" value={activeTextStyle.valign} onChange={(e) => onSetTextValign(e.target.value)} title="Vertical text alignment">
+              <option value="top">Top</option>
+              <option value="middle">Middle</option>
+              <option value="bottom">Bottom</option>
+            </select>
+          </div>
+        )}
+        <div className="vector-toolbar-group">
+          <span className="vector-toolbar-label">Canvas</span>
+          <ColorAlphaField
+            color={canvasBackground}
+            onChange={onSetCanvasBackground}
+            title="Canvas background color — drag the opacity slider to 0 for a transparent background (exported SVG's background rect follows too)"
+          />
+          <button className="icon-btn" title="Load a reference image from the vault — placed faded, always behind every layer, for tracing over" onClick={onOpenImagePicker}>
+            <IconImage size={15} />
+          </button>
           <div className="vector-snap-menu-anchor">
             <button className={`icon-btn ${snapMenuOpen ? 'active' : ''}`} title="Snapping & editing settings" aria-pressed={snapMenuOpen} onClick={onToggleSnapMenu}>
               <IconGrid size={15} />
             </button>
             {snapMenuOpen && (
               <div className="vector-snap-menu">
+                <div className="vector-snap-menu-title">Snap to</div>
                 {SNAP_TOGGLES.map(({ key, onKey, label }) => (
                   <label key={key} className="vector-snap-menu-row">
                     <input type="checkbox" checked={props[key]} onChange={() => props[onKey]()} />
@@ -192,49 +227,8 @@ function VectorToolbar(props) {
             <IconLockRatio size={15} />
           </button>
         </div>
-        <div className="vector-toolbar-group">
-          <SliderNumber value={activeRadius} onChange={onSetRadius} min={1} max={400} title="Radius for the next circle you draw" numberWidth={52} />
-          <ColorAlphaField color={circleFill} onChange={onSetCircleFill} title="Circle fill color" noneValue="none" />
-        </div>
-        <div className="vector-toolbar-group">
-          <ColorAlphaField color={activeTextStyle.color} onChange={onSetTextColor} title="Text color for the next text box you draw" />
-          <SliderNumber value={activeTextStyle.fontSize} onChange={onSetTextFontSize} min={6} max={200} title="Font size for the next text box you draw" numberWidth={50} />
-          <select className="vector-thickness-select" value={activeTextStyle.align} onChange={(e) => onSetTextAlign(e.target.value)} title="Horizontal text alignment">
-            <option value="left">Left</option>
-            <option value="center">Center</option>
-            <option value="right">Right</option>
-          </select>
-          <select className="vector-thickness-select" value={activeTextStyle.valign} onChange={(e) => onSetTextValign(e.target.value)} title="Vertical text alignment">
-            <option value="top">Top</option>
-            <option value="middle">Middle</option>
-            <option value="bottom">Bottom</option>
-          </select>
-        </div>
-        <div className="vector-toolbar-group">
-          <ColorAlphaField
-            color={canvasBackground}
-            onChange={onSetCanvasBackground}
-            title="Canvas background color — drag the opacity slider to 0 for a transparent background (exported SVG's background rect follows too)"
-          />
-          <span className="vector-canvas-bg-label">Canvas</span>
-          <button className="icon-btn" title="Load a reference image from the vault — placed faded, always behind every layer, for tracing over" onClick={onOpenImagePicker}>
-            <IconImage size={15} />
-          </button>
-        </div>
       </fieldset>
-      <div className="vector-toolbar-group">
-        <button className={`icon-btn ${layersPanelOpen ? 'active' : ''}`} title="Layers" aria-pressed={layersPanelOpen} onClick={onToggleLayersPanel}>
-          <IconLayoutGrid size={15} />
-        </button>
-        <button className={`icon-btn ${descriptionPanelOpen ? 'active' : ''}`} title="Description" aria-pressed={descriptionPanelOpen} onClick={onToggleDescriptionPanel}>
-          <IconStickyNote size={15} />
-        </button>
-      </div>
-      <div className="vector-toolbar-group">
-        <button className={`icon-btn ${viewMode ? 'active' : ''}`} title={viewMode ? 'View mode — vertexes and 0px guides are hidden. Click to switch to Edit mode' : 'Edit mode — click to preview in View mode'} aria-pressed={viewMode} onClick={onToggleViewMode}>
-          <IconEye size={15} />
-        </button>
-      </div>
+      <div className="vector-toolbar-spacer" />
       <div className="vector-toolbar-group">
         <button className="icon-btn" title="Undo" disabled={!canUndo} onClick={onUndo}>
           <IconUndo size={15} />
@@ -256,15 +250,42 @@ function VectorToolbar(props) {
         <button className="icon-btn" title="Zoom to fit" onClick={onFitToContent}>
           <IconMaximize size={15} />
         </button>
-        <button className="icon-btn" title="Export as SVG" onClick={onExportSvg}>
-          <IconDownload size={15} />
+      </div>
+      <div className="vector-toolbar-group">
+        <button className={`icon-btn ${viewMode ? 'active' : ''}`} title={viewMode ? 'View mode — vertexes and 0px guides are hidden. Click to switch to Edit mode' : 'Edit mode — click to preview in View mode'} aria-pressed={viewMode} onClick={onToggleViewMode}>
+          <IconEye size={15} />
         </button>
-        <button className="icon-btn" title="Export as PNG" onClick={onExportPng}>
-          <IconImage size={15} />
+        <button className={`icon-btn ${layersPanelOpen ? 'active' : ''}`} title="Layers" aria-pressed={layersPanelOpen} onClick={onToggleLayersPanel}>
+          <IconLayoutGrid size={15} />
+        </button>
+        <button className={`icon-btn ${descriptionPanelOpen ? 'active' : ''}`} title="Description" aria-pressed={descriptionPanelOpen} onClick={onToggleDescriptionPanel}>
+          <IconStickyNote size={15} />
+        </button>
+      </div>
+      <div className="vector-toolbar-group">
+        <button className="vector-export-btn" title="Export as SVG" onClick={onExportSvg}>
+          <IconDownload size={14} /> SVG
+        </button>
+        <button className="vector-export-btn" title="Export as PNG" onClick={onExportPng}>
+          <IconDownload size={14} /> PNG
         </button>
       </div>
     </div>
   );
 }
 
-export { VectorToolbar };
+// The drawing tools, as a rail down the left edge of the canvas (a strip
+// along the bottom on a phone — see vector.css).
+function VectorToolRail({ tool, onSetTool, disabled }) {
+  return (
+    <div className="vector-tool-rail" role="toolbar" aria-label="Drawing tools">
+      {TOOLS.map(({ id, label, name, Icon }, i) => (
+        <button key={id} className={`vector-tool ${tool === id ? 'active' : ''} ${i === 1 || i === 6 ? 'gap-before' : ''}`} title={label} aria-label={name} aria-pressed={tool === id} disabled={disabled} onClick={() => onSetTool(id)}>
+          <Icon size={17} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export { VectorToolbar, VectorToolRail };

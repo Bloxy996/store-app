@@ -55,7 +55,7 @@
   background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 10px 30px var(--shadow-color);
+  box-shadow: var(--shadow-pop);
   font-size: 13px;
 }
 .toast-text {

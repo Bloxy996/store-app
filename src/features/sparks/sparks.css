@@ -64,7 +64,7 @@
   background: var(--bg-2);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-pop);
   padding: 4px;
 }
 

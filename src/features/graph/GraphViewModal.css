@@ -13,78 +13,118 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-0);
+  background: var(--bg-1);
 }
 .graph-pane-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-soft);
+  gap: 8px;
+  min-height: 40px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-0);
   flex-shrink: 0;
-  flex-wrap: wrap;
 }
 .graph-search {
-  background: var(--bg-2);
+  height: 28px;
+  background: var(--bg-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-normal);
   font-size: 12.5px;
-  padding: 5px 9px;
-  width: 160px;
+  padding: 0 9px;
+  width: 200px;
+  min-width: 0;
+}
+.graph-search:focus {
+  border-color: var(--text-faint);
+}
+.graph-count {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.graph-toolbar-spacer {
+  flex: 1;
 }
 .graph-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-normal);
   cursor: pointer;
 }
-.graph-pane-toolbar .icon-btn.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.graph-canvas-wrap {
-  flex: 1;
-  position: relative;
-  min-height: 0;
-  background: var(--bg-0);
+.graph-toggle input,
+.graph-slider-row input {
+  accent-color: var(--text-muted);
 }
 .graph-modal-body {
   flex: 1;
   display: flex;
   min-height: 0;
+  position: relative;
 }
+.graph-canvas-wrap {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  /* faint dot grid: gives panning something to move against */
+  background-image: radial-gradient(var(--bg-3) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+/* Settings float over the top-right of the graph instead of taking a column
+   from it. */
 .graph-sidebar {
-  flex-shrink: 0;
-  width: 220px;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  width: 248px;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 20px);
   overflow-y: auto;
-  padding: 12px;
-  border-right: 1px solid var(--border-soft);
-  background: var(--bg-1);
+  padding: 10px 12px 14px;
+  background: var(--bg-float);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+}
+.graph-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  margin-bottom: -4px;
 }
 .graph-sidebar-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 .graph-sidebar-title {
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.05em;
   color: var(--text-faint);
 }
 .graph-slider-row {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 .graph-slider-row input[type='range'] {
@@ -104,12 +144,13 @@
 .graph-group-input {
   flex: 1;
   min-width: 0;
-  background: var(--bg-2);
+  height: 26px;
+  background: var(--bg-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-normal);
   font-size: 12px;
-  padding: 4px 7px;
+  padding: 0 7px;
 }
 .graph-add-group-btn {
   display: flex;
@@ -119,7 +160,7 @@
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 5px 8px;
   cursor: pointer;
   align-self: flex-start;
@@ -139,62 +180,151 @@
   cursor: grabbing;
 }
 .graph-edge {
-  stroke: var(--border);
+  stroke: var(--bg-4);
   stroke-width: 1;
+  vector-effect: non-scaling-stroke;
   transition: opacity 0.12s ease;
 }
 .graph-edge.dim {
-  opacity: 0.12;
+  opacity: 0.15;
+}
+.graph-edge.lit {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
 }
 .graph-node {
   cursor: pointer;
   transition: opacity 0.12s ease;
 }
 .graph-node.dim {
-  opacity: 0.25;
+  opacity: 0.22;
 }
-.graph-node circle {
+.graph-node-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+/* Nodes are neutral grey; colour comes only from a group, and the accent
+   marks the note that is open. */
+.graph-node-dot {
+  fill: var(--graph-node-color, var(--text-muted));
+  stroke: var(--bg-1);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.graph-node:hover .graph-node-dot,
+.graph-node.hover .graph-node-dot {
+  fill: var(--graph-node-color, var(--text-normal));
+}
+.graph-node.attachment .graph-node-dot {
+  fill: var(--bg-4);
+}
+.graph-node.tag .graph-node-dot {
+  fill: var(--bg-1);
+  stroke: var(--text-muted);
+}
+.graph-node.current .graph-node-dot {
   fill: var(--graph-node-color, var(--accent));
-}
-.graph-node.attachment circle {
-  fill: var(--text-faint);
-}
-.graph-node.tag circle {
-  fill: none;
-}
-.graph-node.tag .graph-node-label {
-  color: var(--text-muted);
-  font-style: italic;
-}
-.graph-node.current circle {
+  stroke: var(--text-normal);
+  stroke-width: 2;
 }
 .graph-node-label {
   fill: var(--text-muted);
-  font-size: 10px;
   pointer-events: none;
   user-select: none;
+  /* a halo in the pane colour keeps labels readable over edges */
+  paint-order: stroke;
+  stroke: var(--bg-1);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
-.graph-pane-footer {
-  padding: 6px 12px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 11.5px;
+.graph-node:hover .graph-node-label,
+.graph-node.hover .graph-node-label,
+.graph-node.current .graph-node-label {
+  fill: var(--text-normal);
+}
+.graph-node.tag .graph-node-label {
+  font-style: italic;
+}
+.graph-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 13px;
   color: var(--text-faint);
-  flex-shrink: 0;
+  pointer-events: none;
 }
-@media (max-width: 720px) {
+.graph-zoom {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bg-float);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+.graph-zoom-pct {
+  min-width: 46px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.graph-zoom-pct:hover {
+  background: var(--bg-2);
+  color: var(--text-normal);
+}
+/* Phones: settings become a sheet along the bottom, controls grow to touch
+   size, and the zoom cluster moves clear of the sheet. */
+@media (max-width: 820px) {
   .graph-search {
-    width: 120px;
+    flex: 1;
+    width: auto;
+    height: 34px;
+    font-size: 16px;
   }
-  .graph-modal-body {
-    flex-direction: column;
+  .graph-count {
+    display: none;
+  }
+  .graph-toolbar-spacer {
+    display: none;
+  }
+  .graph-pane-toolbar .icon-btn,
+  .graph-zoom .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .graph-zoom-pct {
+    height: 34px;
   }
   .graph-sidebar {
-    width: 100%;
-    max-height: 40vh;
-    border-right: none;
-    border-bottom: 1px solid var(--border-soft);
-    flex-direction: row;
-    flex-wrap: wrap;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    max-height: 60%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-width: 1px 0 0;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .graph-toggle {
+    min-height: 32px;
+    font-size: 14px;
+  }
+  .graph-group-input {
+    height: 34px;
+    font-size: 16px;
   }
 }
 @media (max-width: 640px) {
@@ -421,7 +551,7 @@
   background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-pop);
   padding: 4px;
   display: flex;
   flex-direction: column;

@@ -199,7 +199,7 @@
   background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-pop);
   overflow: hidden;
 }
 .cm-tooltip-autocomplete ul {
@@ -233,7 +233,7 @@
   background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-pop);
   max-height: 240px;
   overflow-y: auto;
 }

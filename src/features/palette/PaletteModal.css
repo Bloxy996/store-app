@@ -4,14 +4,14 @@
 .palette-overlay {
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--scrim);
 }
 .palette-modal {
   width: min(560px, 92vw);
   background: var(--bg-float);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
 .palette-input-row {

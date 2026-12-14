@@ -30,6 +30,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin: 22px 0 10px;
+  min-height: 30px;
+}
+.ws-section-row .ws-section {
+  margin: 0;
 }
 .ws-empty {
   margin: 4px 0 0;
@@ -271,7 +276,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-float);
-  box-shadow: 0 8px 24px var(--shadow-color);
+  box-shadow: var(--shadow-pop);
 }
 .scope-item {
   width: 100%;
