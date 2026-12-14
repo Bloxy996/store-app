@@ -7,9 +7,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--border-soft);
-  min-height: 34px;
+  min-height: var(--bar-h);
 }
 .pane-header-nav {
   display: flex;

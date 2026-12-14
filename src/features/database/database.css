@@ -7,7 +7,7 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  padding: 22px 28px 0;
+  padding: 8px 12px 0;
 }
 
 .db-loading {
@@ -41,7 +41,7 @@
   background: transparent;
   border: none;
   outline: none;
-  font-size: 26px;
+  font-size: 17px;
   font-weight: 700;
   color: var(--text-normal);
   padding: 2px 4px;
@@ -81,7 +81,7 @@
   border: none;
   color: var(--text-muted);
   font-size: 13px;
-  padding: 8px 6px 8px 10px;
+  padding: 4px 4px 4px 8px;
   cursor: pointer;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
@@ -97,7 +97,7 @@
   background: transparent;
   border: none;
   color: var(--text-faint);
-  padding: 8px 8px 8px 0;
+  padding: 4px 6px 4px 0;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -118,7 +118,7 @@
   background: transparent;
   border: none;
   color: var(--text-faint);
-  padding: 8px 8px;
+  padding: 4px 6px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -466,8 +466,8 @@
 .db-attachment-trigger {
   display: flex;
   align-items: center;
-  min-height: 30px;
-  padding: 5px 10px;
+  min-height: 24px;
+  padding: 2px 8px;
   width: 100%;
   box-sizing: border-box;
   cursor: text;
@@ -494,8 +494,8 @@
 .db-cell-input {
   width: 100%;
   box-sizing: border-box;
-  min-height: 30px;
-  padding: 5px 10px;
+  min-height: 24px;
+  padding: 2px 8px;
   background: var(--bg-1);
   border: 1px solid var(--accent);
   border-radius: 0;

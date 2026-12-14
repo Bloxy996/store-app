@@ -20,7 +20,7 @@
     position: fixed;
     top: 0;
     bottom: 24px;
-    left: 46px;
+    left: 40px;
     z-index: 120;
     width: min(84vw, 320px) !important;
     max-width: none;
@@ -66,7 +66,7 @@
     padding-right: 18px;
   }
   .note-title-input {
-    padding: 20px 24px 0;
+    padding: 10px 24px 0;
     font-size: 24px;
   }
   /* One line only: keep backlinks and words, drop the rest. */

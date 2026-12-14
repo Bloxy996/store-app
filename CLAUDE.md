@@ -177,6 +177,13 @@ games reference them with wikilinks. Imported images go to
 library filtered to that folder. The Drive-touching parts come from
 `App.jsx`'s `sparkTriage` (`handlers.sparksPage.triage`).
 
+The Sparks list is built for thousands of rows: `SparkRow` is memoized,
+rows mount `PAGE_SIZE` (200) at a time via an `IntersectionObserver`
+sentinel, and `.spark-row` uses `content-visibility: auto`. Density
+tokens for the whole app (`--radius-*`, `--ctl-h`, `--icon-btn`,
+`--bar-h`, `--row-py`) live in `styles/theme.css`, with larger touch
+values under its 720px breakpoint — size new controls from them.
+
 A "spark" is a one-line quick-capture (optional screenshot + caption),
 filed under a nested category, optionally linked to vault files — not a
 full vault note. Stored tab-separated in `.store/spark.txt`

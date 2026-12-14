@@ -130,7 +130,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px 6px;
+  padding: 4px 8px 2px;
 }
 .side-panel-title {
   font-size: 12.5px;
@@ -151,7 +151,7 @@
 .side-panel-body {
   flex: 1;
   overflow-y: auto;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
 }
 .toc-panel-body {
   display: flex;
@@ -167,7 +167,7 @@
   color: var(--text-muted);
   font-size: 12.5px;
   line-height: 1.5;
-  padding: 4px 10px;
+  padding: var(--row-py) 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
@@ -180,8 +180,8 @@
 }
 
 .icon-btn {
-  width: 26px;
-  height: 26px;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
   display: flex;
   align-items: center;
   justify-content: center;

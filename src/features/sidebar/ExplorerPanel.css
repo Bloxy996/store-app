@@ -18,7 +18,7 @@
      are ignored (no-op, not a regression) on browsers that don't support
      them yet. */
   content-visibility: auto;
-  contain-intrinsic-size: 0 28px;
+  contain-intrinsic-size: auto 22px;
 }
 .tree-row.drag-over {
   outline: 1.5px dashed var(--accent);
@@ -38,11 +38,12 @@
   align-items: center;
   gap: 4px;
   text-align: left;
-  padding: 5px 6px;
+  padding: var(--row-py) 6px;
   border-radius: var(--radius-sm);
   color: var(--text-normal);
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 13px;
+  line-height: 18px;
 }
 .tree-item.active {
   background: var(--bg-3);

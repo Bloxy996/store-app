@@ -130,7 +130,7 @@
   font-size: 11px;
   color: var(--text-faint);
   background: var(--bg-2);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 1px 6px;
 }
 .search-result-snippets {

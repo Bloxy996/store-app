@@ -140,6 +140,12 @@ _(none)_
 
 ## Verify
 
+- **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
+  1. Sparks page → All sparks: rows are one or two lines, 200 load first and more appear on scrolling to the end.
+  2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
+  3. Click a long spark's text: it expands; click again: it clamps to two lines.
+  4. On a phone: category rows, tab bar, icon buttons and menu items are still easy to tap; nothing scrolls sideways.
+  5. Walk the rest of the app (file tree, tabs, database table, Codex, Home, modals, menus) in both themes for anything cramped or clipped.
 - **Sparks import and triage.** Checked in a browser against a stub backend with a real 23-heading Word file: import (text only), Inbox, mark as, merge, Make note, Send to game. Image import, the topic image board and real Drive are unverified (uploads need Google sign-in).
   1. Sparks page → Import → choose a .docx. Each heading shows as an editable category with its line and image counts. Import: the lines appear under Inbox and under their categories.
   2. With Google sign-in, leave "Import images" on: images land in `Spark images/<category>/` in General, and a category's list shows "N images", which opens the asset library on that folder.

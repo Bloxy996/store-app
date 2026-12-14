@@ -8,8 +8,8 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: 6px;
+  padding: var(--row-py) 8px;
   border-radius: var(--radius-sm);
   font-size: 13px;
   color: var(--text-normal);
@@ -32,8 +32,8 @@
   font-size: 11px;
   color: var(--text-faint);
   background: var(--bg-2);
-  border-radius: 8px;
-  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
 }
 
 .tag-chip {
@@ -41,7 +41,7 @@
   align-items: center;
   background: var(--tag-bg);
   color: var(--tag-color);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 1px 7px;
   font-size: 12.5px;
   cursor: pointer;
