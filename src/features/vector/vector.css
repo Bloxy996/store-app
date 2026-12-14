@@ -491,7 +491,7 @@
 .vector-reference-image-toolbar {
   position: absolute;
   top: 52px;
-  left: 12px;
+  left: 56px; /* clear of the tool rail */
   z-index: 6;
 }
 /* Two classes for higher specificity than .vector-selection-toolbar's own
@@ -499,7 +499,7 @@
    .vector-surface) and needs a different anchor corner. */
 .vector-selection-toolbar.vector-reference-image-toolbar {
   top: 52px;
-  left: 12px;
+  left: 56px;
   right: auto;
 }
 
@@ -766,5 +766,17 @@
     z-index: 8;
     width: min(280px, 86vw);
     box-shadow: -8px 0 24px var(--shadow-color);
+  }
+  /* The rail is along the bottom here, so nothing to clear on the left. */
+  .vector-selection-toolbar.vector-reference-image-toolbar {
+    left: 12px;
+  }
+  /* Both panels open: Layers takes the top half, Description the bottom. */
+  .vector-body:has(.vector-description-panel) .vector-layers-panel {
+    bottom: calc(50% + 26px);
+  }
+  .vector-body:has(.vector-layers-panel) .vector-description-panel {
+    top: calc(50% - 26px);
+    border-top: 1px solid var(--border);
   }
 }
