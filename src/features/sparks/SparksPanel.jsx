@@ -70,7 +70,12 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
       {s.screenshotFileId && <SparkScreenshotThumb token={token} fileId={s.screenshotFileId} onOpen={() => onOpenNote(s.screenshotFileId)} />}
       <div className="spark-row-body">
         {s.text && (
-          <div className="spark-row-text" onClick={(e) => e.target.tagName !== 'A' && e.currentTarget.classList.toggle('open')}>
+          <div
+            className="spark-row-text"
+            tabIndex={0}
+            onClick={(e) => e.target.tagName !== 'A' && e.currentTarget.classList.toggle('open')}
+            onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && e.currentTarget.classList.toggle('open')}
+          >
             {linkify(s.text)}
           </div>
         )}
@@ -146,10 +151,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   // Ticking with Shift held selects everything between this and the last tick.
-  const lastTicked = useRef(-1);
+  // Id (not row number) of the last ticked spark, so the range anchor
+  // survives filtering and deletes.
+  const lastTicked = useRef(null);
   const toggleSelected = useCallback((id, index, range) => {
-    const from = lastTicked.current;
-    lastTicked.current = index;
+    const from = lastTicked.current ? visibleRef.current.findIndex((s) => s.id === lastTicked.current) : -1;
+    lastTicked.current = id;
     setSelected((prev) => {
       const next = new Set(prev);
       if (range && from >= 0 && from !== index) {
