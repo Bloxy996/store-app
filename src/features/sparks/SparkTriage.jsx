@@ -21,8 +21,12 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   const project = triage.projects.find((p) => p.id === projectId) || triage.projects[0];
   const codexKind = project?.kinds.find((k) => k.id === kindId) || project?.kinds[0];
   const locked = busy || !!working;
+  // Promoting waits on Drive; save against the list as it is afterwards, not
+  // as it was at the click, so sparks added or deleted meanwhile survive.
+  const latest = useRef(sparks);
+  latest.current = sparks;
 
-  const patch = (change) => saveSparks(sparks.map((s) => (selectedIds.has(s.id) ? { ...s, ...change(s) } : s)));
+  const patch = (change) => saveSparks(latest.current.map((s) => (selectedIds.has(s.id) ? { ...s, ...change(s) } : s)));
   const run = async (label, fn) => {
     setWorking(label);
     try {
@@ -132,7 +136,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
                 // One Codex entry per spark, saved together at the end.
                 const noteIds = new Map();
                 for (const s of picked) noteIds.set(s.id, await triage.sendToGame(project.id, codexKind, s));
-                await saveSparks(sparks.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), kind: s.kind || 'rule' } : s)));
+                await saveSparks(latest.current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), kind: s.kind || 'rule' } : s)));
                 setGameOpen(false);
               })
             }
