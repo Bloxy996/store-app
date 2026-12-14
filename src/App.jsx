@@ -1314,6 +1314,9 @@ export default function App() {
       // everything inside with it, so that still asks first.
       if (node.type === 'folder' && !window.confirm(`Delete folder "${label}" and everything inside it? This moves it to Drive's trash.`)) return;
       try {
+        // Save pending edits first, so Undo brings back what was on screen.
+        const buf = node.type === 'file' ? buffersRef.current[node.id] : null;
+        if (buf?.dirty && !buf.conflict) await saveNow(node.id, buf.content);
         await driveTrashItem(token, node.id);
         if (node.type === 'file') {
           sync.removeFile(node.id);
@@ -1331,7 +1334,7 @@ export default function App() {
         window.alert(`Couldn't delete: ${err.message}`);
       }
     },
-    [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark]
+    [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark, saveNow]
   );
 
   // Undo for the last delete: untrash on Drive, then a full sync brings the
