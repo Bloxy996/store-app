@@ -35,7 +35,7 @@ const SLASH_COMMANDS = [
   { label: 'Link to note', keys: 'wikilink', text: '[[‸', inline: true },
   { label: 'Highlight', keys: 'mark', text: '==‸==', inline: true },
   { label: "Today's date", keys: 'date now', text: () => `${todayIso()}‸`, inline: true },
-  { label: "Link to today's daily note", keys: 'daily date', text: () => `[[${DAILY_NOTES_FOLDER}/${todayIso()}|${todayIso()}]]‸`, inline: true }
+  { label: "Link to today's daily note", keys: 'daily date', text: () => `[[${DAILY_NOTES_FOLDER}/${todayIso()}]]‸`, inline: true }
 ];
 
 function slashCommandSource() {
