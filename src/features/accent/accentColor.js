@@ -39,7 +39,10 @@ function lightenRgb(rgb, amount) {
 function applyAccentColor(hex) {
   const rgb = hexToRgbArr(hex);
   const hoverHex = rgbArrToHex(lightenRgb(rgb, 0.12));
-  const linkHex = rgbArrToHex(lightenRgb(rgb, 0.3));
+  // Links/tags need contrast against the page: lighter than the accent on
+  // the dark theme, darker on the light one.
+  const light = document.documentElement.dataset.theme === 'light';
+  const linkHex = rgbArrToHex(light ? rgb.map((v) => v * 0.72) : lightenRgb(rgb, 0.3));
   const root = document.documentElement.style;
   root.setProperty('--accent', hex);
   root.setProperty('--accent-hover', hoverHex);
@@ -50,7 +53,7 @@ function applyAccentColor(hex) {
 }
 
 
-function useAccentColor() {
+function useAccentColor(theme) {
   const [accent, setAccentState] = useState(() => {
     try {
       return localStorage.getItem(ACCENT_STORAGE_KEY) || DEFAULT_ACCENT;
@@ -60,7 +63,7 @@ function useAccentColor() {
   });
   useEffect(() => {
     applyAccentColor(accent);
-  }, [accent]);
+  }, [accent, theme]);
   const setAccent = useCallback((hex) => {
     setAccentState(hex);
     try {

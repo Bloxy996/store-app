@@ -185,4 +185,13 @@ router.patch('/api/drive/item/:id/trash', requireAuth, async (req, res) => {
   }
 });
 
+router.patch('/api/drive/item/:id/untrash', requireAuth, async (req, res) => {
+  try {
+    const result = await drive.untrashItem(req.accessToken, req.params.id);
+    res.json(result);
+  } catch (err) {
+    handleDriveError(res, err, 'Drive restore failed');
+  }
+});
+
 export { router as driveRouter, requireAuth };

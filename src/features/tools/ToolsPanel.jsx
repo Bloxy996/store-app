@@ -4,6 +4,9 @@ import { IconBraces, IconCheck, IconDownload, IconFolder, IconImage, IconRefresh
 import { APPLY_FORMAT_PROMPT, applyFileChanges, buildCompiledXml, parseApplyXml } from '../compile/compileVault.js';
 import { extractEmbeddedImages } from '../../lib/embeddedImages.js';
 import { buildPdfFromImages } from '../../lib/imagesToPdf.js';
+import { mapWithConcurrency } from '../../lib/concurrency.js';
+import { driveGetFileBlob } from '../../lib/driveApi.js';
+import { buildZip, uniquePath } from '../../lib/zipExport.js';
 import { applyLocalChanges, DEFAULT_TEXT_EXTS, isLocalFsSupported, pickLocalDirectory, readLocalFiles } from '../../lib/localFs.js';
 
 function downloadBlob(blob, filename) {
@@ -264,9 +267,61 @@ function EmbeddedImagesSection({ token, folder, activeNoteName, activeNoteConten
 // embedded-image extraction — the app's integrations of temp/processing's
 // standalone .py scripts (CLAUDE.md section 3 notes where each one's own
 // logic lives now).
-function ToolsPanel({ folder, token, activeNoteName, activeNoteContent, uploadBinary }) {
+// --- 4. Whole-store ZIP export ----------------------------------------------
+// Downloads every file as it is saved in Drive (so wait for "Saved" first)
+// and zips it in the browser, keeping the folder structure.
+function ZipExportSection({ token, folder, records }) {
+  const [progress, setProgress] = useState(null); // { done, total }
+  const [result, setResult] = useState(null);
+
+  const handleExport = async () => {
+    setResult(null);
+    setProgress({ done: 0, total: records.length });
+    let done = 0;
+    const fetched = await mapWithConcurrency(records, 4, async (rec) => {
+      const blob = await driveGetFileBlob(token, rec.id);
+      done += 1;
+      setProgress({ done, total: records.length });
+      return new Uint8Array(await blob.arrayBuffer());
+    });
+    const used = new Set();
+    const entries = [];
+    const failed = [];
+    fetched.forEach((r, i) => {
+      const rec = records[i];
+      const path = rec.dir ? `${rec.dir}/${rec.name}` : rec.name;
+      if (r.ok) entries.push({ path: uniquePath(path, used), bytes: r.value, modified: new Date(rec.modifiedTime) });
+      else failed.push(path);
+    });
+    downloadBlob(buildZip(entries), `${folder.name || 'store'}.zip`);
+    setProgress(null);
+    setResult({ count: entries.length, failed });
+  };
+
+  return (
+    <div className="compile-panel-section">
+      <div className="compile-panel-title">
+        <IconDownload size={14} /> Export as ZIP
+      </div>
+      <p className="muted compile-panel-hint">Download the whole store ({records.length} files) as one ZIP, folders included.</p>
+      <button className="btn-secondary compile-run-btn" onClick={handleExport} disabled={!!progress || !token || records.length === 0}>
+        {progress ? `Downloading ${progress.done} / ${progress.total}…` : 'Export ZIP'}
+      </button>
+      {!token && <p className="muted compile-panel-hint">Needs a connection to Drive.</p>}
+      {result && (
+        <p className="muted compile-panel-hint">
+          Exported {result.count} files.
+          {result.failed.length > 0 && ` ${result.failed.length} could not be downloaded: ${result.failed.slice(0, 5).join(', ')}${result.failed.length > 5 ? '…' : ''}`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ToolsPanel({ folder, token, activeNoteName, activeNoteContent, uploadBinary, records }) {
   return (
     <div className="compile-panel">
+      <ZipExportSection token={token} folder={folder} records={records} />
       <LocalFolderSection />
       <ImagesToPdfSection />
       <EmbeddedImagesSection

@@ -192,15 +192,20 @@ async function moveItem(accessToken, id, newParentId, oldParentId) {
   return res.json();
 }
 
-async function trashItem(accessToken, id) {
+async function setTrashed(accessToken, id, trashed) {
   const res = await fetch(`${DRIVE_FILES_URL}/${id}?${DRIVE_ALL_DRIVES}`, {
     method: 'PATCH',
     headers: authHeaders(accessToken, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ trashed: true })
+    body: JSON.stringify({ trashed })
   });
-  if (!res.ok) throw driveError(res, 'Drive delete failed');
+  if (!res.ok) throw driveError(res, trashed ? 'Drive delete failed' : 'Drive restore failed');
   return res.json();
 }
+
+const trashItem = (accessToken, id) => setTrashed(accessToken, id, true);
+// Undo for a delete: takes the item (and, for a folder, its contents) back
+// out of Drive's trash.
+const untrashItem = (accessToken, id) => setTrashed(accessToken, id, false);
 
 export {
   listFolderTree,
@@ -214,5 +219,6 @@ export {
   createFolder,
   renameItem,
   moveItem,
-  trashItem
+  trashItem,
+  untrashItem
 };

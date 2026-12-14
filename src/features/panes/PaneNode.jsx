@@ -1,9 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 
 import { ResizeHandle } from '../../components/ResizeHandle.jsx';
 import { EditorContent } from '../editor/EditorContent.jsx';
 import { ConflictBanner } from './ConflictBanner.jsx';
-import { PaneHeader, TabBar } from './TabBar.jsx';
+import { PaneHeader, TabBar, isTabDrag, readTabDrag } from './TabBar.jsx';
 import { equalSizes } from '../../lib/paneTree.js';
 
 
@@ -78,6 +78,10 @@ function LeafPane({
   onPopOutTab,
   onCloseOthers,
   onCloseAll,
+  onTogglePin,
+  onMoveTab,
+  onMoveTabToSplit,
+  onToggleDetails,
   onSplit,
   onClosePane,
   canClosePane,
@@ -99,6 +103,13 @@ function LeafPane({
   const file = activeTab ? filesById.get(activeTab.fileId) : null;
   const buf = activeTab ? buffers[activeTab.fileId] : null;
   const isActivePane = leaf.id === activePaneId;
+  // Which edge of the content a dragged tab is over: 'row' (right half
+  // -> split right), 'column' (bottom strip -> split down), or null.
+  const [dropEdge, setDropEdge] = useState(null);
+  const edgeFor = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientY - r.top > r.height * 0.65 ? 'column' : 'row';
+  };
 
   return (
     <div className={`pane-leaf ${isActivePane ? 'active' : ''}`} onMouseDown={() => onFocusPane(leaf.id)}>
@@ -114,6 +125,8 @@ function LeafPane({
         onPopOutTab={(tabId) => onPopOutTab(leaf.id, tabId)}
         onCloseOthers={(tabId) => onCloseOthers(leaf.id, tabId)}
         onCloseAll={() => onCloseAll(leaf.id)}
+        onTogglePin={(tabId) => onTogglePin(leaf.id, tabId)}
+        onMoveTab={(fromPaneId, tabId, beforeTabId) => onMoveTab(fromPaneId, tabId, leaf.id, beforeTabId)}
       />
       <PaneHeader
         leaf={leaf}
@@ -129,8 +142,30 @@ function LeafPane({
         isBookmarked={file ? bookmarks.has(file.id) : false}
         onToggleBookmark={() => file && onToggleBookmark(file.id)}
         onToggleDock={onToggleDock}
+        onToggleDetails={onToggleDetails}
       />
-      <div className="pane-content">
+      <div
+        className="pane-content"
+        onDragOver={(e) => {
+          if (!isTabDrag(e)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const edge = edgeFor(e);
+          if (edge !== dropEdge) setDropEdge(edge);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setDropEdge(null);
+        }}
+        onDrop={(e) => {
+          if (!isTabDrag(e)) return;
+          e.preventDefault();
+          const drag = readTabDrag(e);
+          const edge = edgeFor(e);
+          setDropEdge(null);
+          if (drag) onMoveTabToSplit(drag.paneId, drag.tabId, leaf.id, edge);
+        }}
+      >
+        {dropEdge && <div className={`pane-drop-hint pane-drop-${dropEdge}`} aria-hidden="true" />}
         {buf?.conflict && activeTab && <ConflictBanner conflict={buf.conflict} isNote={file?.kind === 'note'} onResolve={(choice) => handlers.onResolveConflict(activeTab.fileId, choice)} />}
         <EditorContent
           key={file ? file.id : 'empty'}

@@ -39,3 +39,36 @@
 .dock-scrim {
   display: none;
 }
+
+/* Transient bottom toast (undo for deletes). */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 8px 8px 14px;
+  background: var(--bg-float);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 10px 30px var(--shadow-color);
+  font-size: 13px;
+}
+.toast-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast-action {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  font-weight: 600;
+}
+.toast-action:hover {
+  background: var(--bg-4);
+}

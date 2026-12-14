@@ -5,9 +5,10 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconZap } from './components/icons.jsx';
+import { IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
+import { useThemeMode } from './features/theme/themeMode.js';
 import { BookmarksPanel } from './features/bookmarks/BookmarksPanel.jsx';
 import { makeDefaultCanvasState, serializeCanvasState } from './features/canvas/canvasState.js';
 import { makeDefaultDatabaseState, serializeDatabaseState } from './features/database/dbState.js';
@@ -47,18 +48,21 @@ const PaletteModal = lazy(() => import('./features/palette/PaletteModal.jsx').th
 const FrontmatterSchemaSettings = lazy(() =>
   import('./features/settings/FrontmatterSchemaSettings.jsx').then((m) => ({ default: m.FrontmatterSchemaSettings }))
 );
+import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
+import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { todayIso } from './features/editor/slashCommands.js';
 import { extractTags } from './lib/markdownParse.js';
-import { collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
+import { moveTabInTree, moveTabToSplit, restorePaneTree, sortPinnedFirst, collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
 import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
 
+
+const LAYOUT_STORAGE_PREFIX = 'store_layout_';
 
 export default function App() {
   const { token: googleToken, authReady, signIn, signOut: signOutGoogle, hasEverSignedIn } = useBackendAuth();
@@ -70,7 +74,8 @@ export default function App() {
   }, [signOutGoogle, signOutProxy]);
 
   const [showProxyFolderPicker, setShowProxyFolderPicker] = useState(false);
-  const [accentColor, setAccentColor] = useAccentColor();
+  const [themeMode, setThemeMode] = useThemeMode();
+  const [accentColor, setAccentColor] = useAccentColor(themeMode);
   const [accentPickerOpen, setAccentPickerOpen] = useState(false);
   const accentPickerAnchorRef = useRef(null);
   // The picker itself now renders through a portal into <body> (see
@@ -111,6 +116,20 @@ export default function App() {
   const saveTimers = useRef({});
 
   const [paneTree, setPaneTree] = useState(() => makeLeaf(null));
+  const filesByIdRef = useRef(null);
+  const ensureLoadedRef = useRef(null);
+  const [detailsOpen, setDetailsOpen] = useState(() => localStorage.getItem('store_details_open') === '1' && window.innerWidth > 820);
+  const [detailsWidth, setDetailsWidth] = useState(260);
+  const toggleDetails = useCallback(() => {
+    setDetailsOpen((v) => {
+      try {
+        localStorage.setItem('store_details_open', v ? '0' : '1');
+      } catch {
+        // not persisted
+      }
+      return !v;
+    });
+  }, []);
   const [activePaneId, setActivePaneId] = useState(() => paneTree.id);
   // Notes currently displayed in their own detached browser window (see
   // features/panes/PopoutWindow.jsx) instead of a pane. Keyed by fileId,
@@ -120,6 +139,7 @@ export default function App() {
   // both editing the exact same shared `buffers` entry.
   const [poppedOutFileIds, setPoppedOutFileIds] = useState(() => new Set());
 
+  const [undoDelete, setUndoDelete] = useState(null); // { id, label, key } of the last deleted item, while its Undo toast shows
   const [activeSideView, setActiveSideView] = useState('explorer'); // explorer | search | tags | sparks | bookmarks
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
   const [quickSparkRequested, setQuickSparkRequested] = useState(false);
@@ -232,6 +252,44 @@ export default function App() {
     [applyPickedFolder]
   );
 
+  // Layout restore: the pane tree (splits, tabs, pins) is saved per vault
+  // folder in localStorage and put back once that vault's file list is
+  // known, minus tabs whose file is gone. Buffers load lazily below.
+  const layoutRestoredFor = useRef(null);
+  useEffect(() => {
+    if (!folder?.id || !sync.cacheLoaded || layoutRestoredFor.current === folder.id) return;
+    if (sync.filesMeta.length === 0) return; // file list not known yet
+    layoutRestoredFor.current = folder.id;
+    try {
+      const saved = JSON.parse(localStorage.getItem(`${LAYOUT_STORAGE_PREFIX}${folder.id}`) || 'null');
+      const ids = new Set(sync.filesMeta.map((f) => f.id));
+      const restored = saved && restorePaneTree(saved.tree, (id) => ids.has(id));
+      if (!restored) return;
+      setPaneTree(restored);
+      if (saved.activePaneId) setActivePaneId(saved.activePaneId);
+    } catch {
+      // Corrupt or unavailable storage: start with an empty layout.
+    }
+  }, [folder?.id, sync.cacheLoaded, sync.filesMeta]);
+  useEffect(() => {
+    if (!folder?.id || layoutRestoredFor.current !== folder.id) return undefined;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(`${LAYOUT_STORAGE_PREFIX}${folder.id}`, JSON.stringify({ tree: paneTree, activePaneId }));
+      } catch {
+        // Storage full/unavailable: layout just won't persist.
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [paneTree, activePaneId, folder?.id]);
+  // Restored (or otherwise visible) tabs whose content isn't loaded yet.
+  useEffect(() => {
+    collectLeaves(paneTree).forEach((leaf) => {
+      const tab = leaf.tabs.find((t) => t.id === leaf.activeTabId);
+      if (tab?.fileId && tab.fileId !== GRAPH_PANE_FILE_ID && !buffersRef.current[tab.fileId] && filesByIdRef.current?.has(tab.fileId)) ensureLoadedRef.current?.(tab.fileId);
+    });
+  }, [paneTree]);
+
   // Keep activePaneId valid whenever the pane tree changes shape (closing
   // the active pane, vault switch, etc.).
   useEffect(() => {
@@ -249,6 +307,7 @@ export default function App() {
     map.set(GRAPH_PANE_FILE_ID, GRAPH_PANE_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
+  filesByIdRef.current = filesById;
 
   // Keeps lastNoteFileIdRef (declared above, with its own comment) pointed
   // at whatever real file was active last, skipping the Graph pane itself
@@ -357,6 +416,7 @@ export default function App() {
     },
     [token, buffers, sync.filesMeta, vaultIndex, offline]
   );
+  ensureLoadedRef.current = ensureFileLoaded;
 
   // Reload button fix: syncNow() (ActivityBar's "Sync store" button, or the
   // auto-sync it's wired to elsewhere) refreshes sync.filesMeta/IndexedDB/
@@ -751,16 +811,39 @@ export default function App() {
 
   const closeOthers = useCallback(
     (paneId, tabId) => {
-      setPaneTree(updateLeaf(paneTree, paneId, (leaf) => ({ ...leaf, tabs: leaf.tabs.filter((t) => t.id === tabId), activeTabId: tabId })));
+      setPaneTree(updateLeaf(paneTree, paneId, (leaf) => ({ ...leaf, tabs: leaf.tabs.filter((t) => t.id === tabId || t.pinned), activeTabId: tabId })));
     },
     [paneTree]
   );
 
   const closeAllTabs = useCallback(
     (paneId) => {
-      let next = updateLeaf(paneTree, paneId, (leaf) => ({ ...leaf, tabs: [], activeTabId: null }));
-      if (collectLeaves(next).length > 1) next = removeLeafFromTree(next, paneId);
+      // Pinned tabs survive "Close all" / "Close others"; unpin to close them.
+      let next = updateLeaf(paneTree, paneId, (leaf) => {
+        const tabs = leaf.tabs.filter((t) => t.pinned);
+        return { ...leaf, tabs, activeTabId: tabs.some((t) => t.id === leaf.activeTabId) ? leaf.activeTabId : tabs[0]?.id || null };
+      });
+      if (!findLeaf(next, paneId).tabs.length && collectLeaves(next).length > 1) next = removeLeafFromTree(next, paneId);
       setPaneTree(next || makeLeaf(null));
+    },
+    [paneTree]
+  );
+
+  const togglePinTab = useCallback((paneId, tabId) => {
+    setPaneTree((prev) => updateLeaf(prev, paneId, (leaf) => ({ ...leaf, tabs: sortPinnedFirst(leaf.tabs.map((t) => (t.id === tabId ? { ...t, pinned: !t.pinned } : t))) })));
+  }, []);
+
+  const moveTab = useCallback((fromPaneId, tabId, toPaneId, beforeTabId) => {
+    setPaneTree((prev) => moveTabInTree(prev, fromPaneId, tabId, toPaneId, beforeTabId));
+    setActivePaneId(toPaneId);
+  }, []);
+
+  const moveTabToNewSplit = useCallback(
+    (fromPaneId, tabId, targetPaneId, direction) => {
+      const { tree: next, paneId } = moveTabToSplit(paneTree, fromPaneId, tabId, targetPaneId, direction);
+      if (!paneId) return;
+      setPaneTree(next);
+      setActivePaneId(paneId);
     },
     [paneTree]
   );
@@ -1227,11 +1310,9 @@ export default function App() {
     async (node) => {
       const isPage = node.type === 'file' && opensInEditorPane(node.kind);
       const label = node.type === 'file' && isPage ? node.name.replace(/\.[^.]+$/i, '') : node.name;
-      const warning =
-        node.type === 'folder'
-          ? `Delete folder "${label}" and everything inside it? This moves it to Drive's trash.`
-          : `Delete "${label}"? This moves it to Drive's trash.`;
-      if (!window.confirm(warning)) return;
+      // Files delete straight away (the toast offers Undo); a folder takes
+      // everything inside with it, so that still asks first.
+      if (node.type === 'folder' && !window.confirm(`Delete folder "${label}" and everything inside it? This moves it to Drive's trash.`)) return;
       try {
         await driveTrashItem(token, node.id);
         if (node.type === 'file') {
@@ -1245,12 +1326,32 @@ export default function App() {
             if (bookmarks.has(id)) toggleBookmark(id);
           });
         }
+        setUndoDelete({ id: node.id, label, key: Date.now() });
       } catch (err) {
         window.alert(`Couldn't delete: ${err.message}`);
       }
     },
     [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark]
   );
+
+  // Undo for the last delete: untrash on Drive, then a full sync brings the
+  // item (and a folder's contents) back into the tree.
+  const handleUndoDelete = useCallback(async () => {
+    const pending = undoDelete;
+    if (!pending) return;
+    setUndoDelete(null);
+    try {
+      await driveUntrashItem(token, pending.id);
+      await sync.syncNow();
+    } catch (err) {
+      window.alert(`Couldn't restore "${pending.label}": ${err.message}`);
+    }
+  }, [undoDelete, token, sync]);
+  useEffect(() => {
+    if (!undoDelete) return undefined;
+    const t = setTimeout(() => setUndoDelete(null), 10000);
+    return () => clearTimeout(t);
+  }, [undoDelete]);
 
   const handleMoveNode = useCallback(
     async (id, type, targetFolderId) => {
@@ -1478,6 +1579,10 @@ export default function App() {
   const activeFileForStatus = activeTabForStatus ? filesById.get(activeTabForStatus.fileId) : null;
   const activeContentForStatus = activeTabForStatus ? buffers[activeTabForStatus.fileId]?.content || '' : '';
   const activeBacklinkCount = activeFileForStatus ? (sync.backlinkIndex.get(activeFileForStatus.id) || new Set()).size : 0;
+  const activeIncomingIds = activeFileForStatus ? Array.from(sync.backlinkIndex.get(activeFileForStatus.id) || []) : [];
+  const activeOutgoingIds = activeFileForStatus
+    ? Array.from(new Set((sync.linksByFileId.get(activeFileForStatus.id) || []).map((l) => resolveLinkTarget(l.target, sync.linkIndex)).filter((r) => r.status === 'resolved').map((r) => r.file.id)))
+    : [];
   const currentOpenIds = new Set(collectLeaves(paneTree).flatMap((l) => l.tabs.map((t) => t.fileId)));
 
   return (
@@ -1608,6 +1713,7 @@ export default function App() {
                   activeNoteName={activeFileForStatus?.name}
                   activeNoteContent={activeContentForStatus}
                   uploadBinary={driveUploadBinary}
+                  records={sync.linkIndex.records}
                 />
               </Suspense>
             )}
@@ -1621,7 +1727,7 @@ export default function App() {
               <div className="accent-picker-anchor" ref={accentPickerAnchorRef}>
                 <button
                   className="icon-btn"
-                  title="Accent color"
+                  title="Theme and accent color"
                   onClick={() => setAccentPickerOpen((v) => !v)}
                 >
                   <IconPalette size={15} />
@@ -1630,6 +1736,8 @@ export default function App() {
                   <AccentColorPicker
                     accent={accentColor}
                     onChange={setAccentColor}
+                    themeMode={themeMode}
+                    onThemeMode={setThemeMode}
                     onClose={() => setAccentPickerOpen(false)}
                     anchorRef={accentPickerAnchorRef}
                     pickerRef={accentPickerPortalRef}
@@ -1670,6 +1778,10 @@ export default function App() {
             onPopOutTab={popOutTab}
             onCloseOthers={closeOthers}
             onCloseAll={closeAllTabs}
+            onTogglePin={togglePinTab}
+            onMoveTab={moveTab}
+            onMoveTabToSplit={moveTabToNewSplit}
+            onToggleDetails={toggleDetails}
             onSplit={splitPane}
             onClosePane={closePane}
             canClosePane={collectLeaves(paneTree).length > 1}
@@ -1689,6 +1801,24 @@ export default function App() {
             onConsumeRowOpen={() => setPendingRowOpen(null)}
           />
         </div>
+        {detailsOpen && (
+          <>
+            <ResizeHandle direction="row" onResize={(dx) => setDetailsWidth((w) => Math.min(480, Math.max(200, w - dx)))} />
+            <div className="right-scrim" onClick={toggleDetails} />
+            <RightSidebar
+              file={activeFileForStatus}
+              content={activeContentForStatus}
+              linkIndex={sync.linkIndex}
+              outgoingIds={activeOutgoingIds}
+              incomingIds={activeIncomingIds}
+              filesById={filesById}
+              onOpenFile={(id) => openFileInPane(activePaneId, id)}
+              onNavigate={handlers.onNavigateToHeading}
+              onClose={toggleDetails}
+              width={detailsWidth}
+            />
+          </>
+        )}
       </div>
       {Array.from(poppedOutFileIds).map((fileId) => {
         const file = filesById.get(fileId);
@@ -1735,6 +1865,17 @@ export default function App() {
         offlineChanges={offline.hasUnsyncedOfflineEdits}
         onSyncOffline={offline.reconcileNow}
       />
+      {undoDelete && (
+        <div className="toast" role="status" key={undoDelete.key}>
+          <span className="toast-text">Deleted "{undoDelete.label}"</span>
+          <button className="toast-action" onClick={handleUndoDelete}>
+            Undo
+          </button>
+          <button className="icon-btn" onClick={() => setUndoDelete(null)} aria-label="Dismiss">
+            <IconX size={13} />
+          </button>
+        </div>
+      )}
       <OfflineConflictsPanel conflicts={offline.pendingConflicts} onResolve={offline.resolveConflict} />
       {paletteMode && (
         <Suspense fallback={null}>

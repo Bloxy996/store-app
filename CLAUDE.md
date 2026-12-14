@@ -227,7 +227,7 @@ src/
   lib/                              — pure functions + driveApi.js (3.2, 3.3)
     vaultConfig.js, concurrency.js, indexedDb.js, driveApi.js,
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
-    search.js, paneTree.js, frontmatterSchema.js, offlineRules.js,
+    search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
     sparkStore.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, statementsApi.js,
     statementsEngine.js, statementsEmbeddings.js, spellcheck.js
@@ -247,7 +247,9 @@ src/
     sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
                      CategorySorterPanel.jsx — sorter-enabled categories (3.9)
     tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
-    panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx
+    panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
+                     layout saved per vault in localStorage `store_layout_<folderId>`)
+    rightbar/       RightSidebar.jsx — outline/links/local graph/info for the active file
     editor/         CodeMirrorNoteEditor, EditorContent (3.6), NoteTitleField,
                      inlinePreviewPlugin, wysiwygBlocks, wikilinkCompletion,
                      frontmatterCompletion, slashCommands, cmIndent, TaskCheckboxWidget
@@ -268,6 +270,8 @@ src/
     offline/        OfflineConflictsPanel.jsx
     settings/       FrontmatterSchemaSettings.jsx
     accent/         accentColor.js, AccentColorPicker.jsx
+    theme/          themeMode.js — system/light/dark; sets `data-theme` on <html>, light
+                     palette is `:root[data-theme='light']` in styles/theme.css
 
   styles/           index.css (import order matters), theme.css, layout.css,
                      modal.css, responsive.css

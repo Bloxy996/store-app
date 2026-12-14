@@ -130,10 +130,6 @@ _(none)_
 
 ## Active
 
-- **Shell upgrades.** Right sidebar (outline, backlinks, local graph,
-  file info); tab pinning, dragging tabs between panes, pane layout
-  restored on next launch; undo for deletes; light / dark / follow-system
-  themes; ZIP export of the store; PNG export from the vector editor.
 - **New file kinds: flowchart, whiteboard, asset library.** Flowchart
   (node-and-edge diagrams), whiteboard (pen, highlighter, eraser, text,
   media, image export), and an asset library browsing the store's
@@ -149,6 +145,16 @@ _(none)_
   view; mobile layout must stay very good on every screen.
 
 ## Verify
+
+- **Shell: details sidebar, tabs, undo delete, themes, ZIP and PNG export.**
+  1. Click the panel button at the right of a pane header: a sidebar opens with Outline, Links, Graph and Info for the open note. On a phone it slides over from the right and closes by tapping outside.
+  2. Open three notes, pin one from its ⋮ menu, run Close all: only the pinned tab stays. Drag a tab onto the right half of the pane: it splits right. Drag it back onto the first pane's tab strip: the split closes.
+  3. Reload the page: the same panes, tabs and pin come back.
+  4. Delete a note from the explorer: no confirm, a "Deleted … Undo" bar shows; click Undo and the note returns.
+  5. Palette button → Light, Dark, System: the whole app switches, staying grey (no blue), and the choice survives a reload.
+  6. Tools → Export ZIP: a ZIP downloads containing the store's folders and files.
+  7. Open a `.vec` file, click the image button beside the SVG download: a PNG downloads.
+  Not machine-checked: anything in a browser (built only; pane-tree moves and the ZIP writer were run in Node), real Google Drive, and the redeployed Apps Script `untrash` action (redeploy `google/appscript.gs` for undo to work in proxy mode).
 
 - **Editor: slash commands, find and replace, KaTeX, Mermaid, daily notes.**
   1. In a note, type `/` at the start of a line: a menu lists blocks. Type `/tab`, press Enter: a table is inserted with the cursor in the first cell.

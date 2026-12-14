@@ -338,6 +338,21 @@ async function driveTrashItem(token, id) {
 }
 
 
+// Undo for driveTrashItem. In proxy mode this needs the `untrash` action
+// from the current google/appscript.gs; an older deployed script answers
+// "unknown action", surfaced here as an error.
+async function driveUntrashItem(token, id) {
+  if (isProxy(token)) {
+    return proxyPost(token, { action: 'untrash', id });
+  }
+  const res = await fetch(`${BACKEND_DRIVE_URL}/item/${id}/untrash`, {
+    method: 'PATCH',
+    credentials: 'include'
+  });
+  if (!res.ok) throw driveError(res, 'Drive restore failed');
+  return res.json();
+}
+
 // ---------------------------------------------------------------------------
 // Google Picker (vault folder selection)
 // ---------------------------------------------------------------------------
@@ -399,4 +414,4 @@ async function openFolderPicker(token) {
   });
 }
 
-export { isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };
+export { isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };
