@@ -185,4 +185,4 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   );
 }
 
-export { SparkCaptureForm };
+export { CategoryField, SparkCaptureForm };

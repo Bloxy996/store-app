@@ -17,7 +17,12 @@
 // something outside this app (e.g. a future minimal native writer) without
 // needing a JSON parser.
 //
-//   id \t createdAt \t category \t linkedFileIds(comma) \t screenshotFileId \t text
+//   id \t createdAt \t category \t linkedFileIds(comma) \t screenshotFileId [\t ~meta] \t text
+//
+// `~meta` is an optional extra field, written only when a spark has triage
+// data: `~k=<kind>;u=1;n=<noteFileId>` (kind: see SPARK_KINDS; u: waiting in
+// the triage inbox; n: the note this spark was promoted to). Lines without
+// it are exactly the old format.
 //
 // Screenshot bytes are never inlined here — they're uploaded as their own
 // image file (via driveUploadBinary, same as any other vault image) into
@@ -28,6 +33,15 @@
 const SPARK_FOLDER_NAME = '.store';
 const SPARK_ATTACHMENTS_FOLDER_NAME = 'spark-attachments';
 const SPARK_FILE_NAME = 'spark.txt';
+
+// What a spark turned out to be, set while triaging.
+const SPARK_KINDS = [
+  ['idea', 'Idea'],
+  ['reference', 'Reference'],
+  ['resource', 'Resource'],
+  ['rule', 'Setting rule']
+];
+const SPARK_KIND_LABELS = Object.fromEntries(SPARK_KINDS);
 
 const FIELD_SEP = '\t';
 const LINE_SEP = '\n';
@@ -52,7 +66,21 @@ function parseSparkFile(raw) {
     .filter(Boolean)
     .map((line) => {
       const [id, createdAt, category, linkedIds, screenshotFileId, ...rest] = line.split(FIELD_SEP);
+      const meta = {};
+      if (rest.length > 1 && rest[0].startsWith('~')) {
+        rest
+          .shift()
+          .slice(1)
+          .split(';')
+          .forEach((pair) => {
+            const at = pair.indexOf('=');
+            if (at > 0) meta[pair.slice(0, at)] = pair.slice(at + 1);
+          });
+      }
       return {
+        kind: SPARK_KIND_LABELS[meta.k] ? meta.k : '',
+        untriaged: meta.u === '1',
+        noteId: meta.n || '',
         id: id || makeSparkId(),
         createdAt: Number(createdAt) || Date.now(),
         category: category || '',
@@ -65,6 +93,14 @@ function parseSparkFile(raw) {
     });
 }
 
+function sparkMetaField(s) {
+  const parts = [];
+  if (s.kind) parts.push(`k=${s.kind}`);
+  if (s.untriaged) parts.push('u=1');
+  if (s.noteId) parts.push(`n=${s.noteId}`);
+  return parts.length ? [`~${parts.join(';')}`] : [];
+}
+
 function serializeSparkFile(sparks) {
   return sparks
     .map((s) =>
@@ -74,6 +110,7 @@ function serializeSparkFile(sparks) {
         sanitizeSparkField(s.category),
         (s.linkedFileIds || []).join(','),
         s.screenshotFileId || '',
+        ...sparkMetaField(s),
         sanitizeSparkField(s.text)
       ].join(FIELD_SEP)
     )
@@ -97,6 +134,7 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshot
         category: cleanCategory,
         linkedFileIds: linkedFileIds || [],
         screenshotFileId,
+        untriaged: true,
         text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
       }
     ];
@@ -111,8 +149,71 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshot
       category: cleanCategory,
       linkedFileIds: linkedFileIds || [],
       screenshotFileId: '',
+      untriaged: true,
       text
     }));
+}
+
+// Merges sparks into the first one: its category and kind win, texts that
+// differ are joined, links are pooled. Returns the next sparks array.
+function mergeSparks(sparks, ids) {
+  const picked = sparks.filter((s) => ids.includes(s.id));
+  if (picked.length < 2) return sparks;
+  const [first, ...others] = picked;
+  const texts = [];
+  picked.forEach((s) => {
+    if (s.text && !texts.some((t) => t.toLowerCase() === s.text.toLowerCase())) texts.push(s.text);
+  });
+  const merged = {
+    ...first,
+    text: texts.join(' / '),
+    kind: first.kind || others.find((s) => s.kind)?.kind || '',
+    noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
+    screenshotFileId: first.screenshotFileId || others.find((s) => s.screenshotFileId)?.screenshotFileId || '',
+    linkedFileIds: Array.from(new Set(picked.flatMap((s) => s.linkedFileIds || [])))
+  };
+  const drop = new Set(others.map((s) => s.id));
+  return sparks.filter((s) => !drop.has(s.id)).map((s) => (s.id === first.id ? merged : s));
+}
+
+const URL_RE = /https?:\/\/[^\s<>"')\]]+/g;
+const safeFileName = (text) => String(text || '').replace(/[\\/:*?"<>|#^[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// File name for the note a spark is promoted to: its text without links,
+// cut at a word boundary.
+function sparkNoteName(spark) {
+  const base = safeFileName(String(spark.text || '').replace(URL_RE, '')) || safeFileName(spark.category.split('/').pop()) || 'Idea';
+  if (base.length <= 60) return base;
+  const cut = base.slice(0, 60);
+  return cut.slice(0, cut.lastIndexOf(' ') > 30 ? cut.lastIndexOf(' ') : 60).trim();
+}
+
+// The idea note made from one or more sparks (the first names it).
+function ideaNoteTemplate(name, sparks) {
+  const topics = Array.from(new Set(sparks.map((s) => s.category).filter(Boolean)));
+  const links = Array.from(new Set(sparks.flatMap((s) => String(s.text || '').match(URL_RE) || [])));
+  const lines = sparks.map((s) => s.text).filter(Boolean);
+  const body = lines.length > 1 ? lines.map((l) => `- ${l}`).join('\n') : lines[0] || '';
+  return [
+    '---',
+    'kind: idea',
+    'status: raw',
+    `topics: [${topics.join(', ')}]`,
+    '---',
+    `# ${name}`,
+    '',
+    body,
+    '',
+    '## What it is',
+    '',
+    '## How it works',
+    '',
+    '## Use in games',
+    '',
+    '## Sources',
+    ...links.map((l) => `- ${l}`),
+    ''
+  ].join('\n');
 }
 
 // Nested-category tree, same shape/behavior as useVaultIndex.js's
@@ -211,7 +312,14 @@ export {
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,
+  SPARK_KINDS,
+  SPARK_KIND_LABELS,
   makeSparkId,
+  sanitizeSparkField,
+  safeFileName,
+  mergeSparks,
+  sparkNoteName,
+  ideaNoteTemplate,
   parseSparkFile,
   serializeSparkFile,
   buildSparksFromCapture,

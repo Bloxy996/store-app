@@ -58,7 +58,11 @@ function AssetCard({ asset, token, onOpen }) {
 
 function AssetLibraryView({ linkIndex, handlers }) {
   const [kind, setKind] = useState('all');
-  const [dir, setDir] = useState('');
+  // `handlers.assetLibraryDir` ({ dir }) opens the page on one folder, e.g. a spark topic's images.
+  const [dir, setDir] = useState(handlers.assetLibraryDir?.dir || '');
+  useEffect(() => {
+    if (handlers.assetLibraryDir) setDir(handlers.assetLibraryDir.dir);
+  }, [handlers.assetLibraryDir]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('recent');
   const [limit, setLimit] = useState(PAGE);

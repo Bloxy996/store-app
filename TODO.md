@@ -140,6 +140,13 @@ _(none)_
 
 ## Verify
 
+- **Sparks import and triage.** Checked in a browser against a stub backend with a real 23-heading Word file: import (text only), Inbox, mark as, merge, Make note, Send to game. Image import, the topic image board and real Drive are unverified (uploads need Google sign-in).
+  1. Sparks page → Import → choose a .docx. Each heading shows as an editable category with its line and image counts. Import: the lines appear under Inbox and under their categories.
+  2. With Google sign-in, leave "Import images" on: images land in `Spark images/<category>/` in General, and a category's list shows "N images", which opens the asset library on that folder.
+  3. In Inbox, tick sparks: "Mark as" sets a kind badge and removes them from Inbox; Move changes the category; Merge combines them into the first.
+  4. Make note creates `Ideas/<text>.md` in General (frontmatter kind/status/topics) plus `Ideas/Ideas index.md` on first use; the spark gets a chip that opens the note.
+  5. Send to game → pick a project and Codex kind: a Codex entry appears in that project with the spark text.
+  6. Open an old `.store/spark.txt` vault: existing sparks load unchanged and are not in Inbox.
 - **Sparks page.**
   1. Open Home: a Sparks card sits next to General and shows the spark count. Click it: Sparks opens as a tab with categories on the left and the picked category's sparks on the right.
   2. The lightning icon in the left bar and "Open Sparks" in the command palette open the same tab; the sidebar no longer has a Sparks panel.
