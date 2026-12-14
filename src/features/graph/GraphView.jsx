@@ -317,6 +317,7 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
     });
   };
 
+  const nodeRadius = (id) => clamp(4.5 + Math.sqrt(degree.get(id) || 0) * 2.4, 4.5, 16);
   // Labels keep a readable on-screen size at any zoom.
   const labelSize = clamp(11 / view.k, 7, 15);
 
@@ -437,11 +438,30 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
                 const dim = neighborSet && !lit;
                 return <line key={i} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} className={`graph-edge ${dim ? 'dim' : ''} ${lit ? 'lit' : ''}`} />;
               })}
+              {/* Invisible, larger hit areas so small nodes are easy to grab on
+                  touch. They sit in their own layer under every dot, so one
+                  node's hit area never covers another node's visible dot. */}
+              {visibleNodes.map((n) => {
+                const p = pos.get(n.id);
+                if (!p) return null;
+                return (
+                  <circle
+                    key={n.id}
+                    cx={p.x}
+                    cy={p.y}
+                    r={Math.max(nodeRadius(n.id) + 6, 14 / view.k)}
+                    className="graph-node-hit"
+                    onPointerDown={(e) => onNodePointerDown(e, n)}
+                    onPointerEnter={() => setHoveredId(n.id)}
+                    onPointerLeave={() => setHoveredId((h) => (h === n.id ? null : h))}
+                  />
+                );
+              })}
               {visibleNodes.map((n) => {
                 const p = pos.get(n.id);
                 if (!p) return null;
                 const deg = degree.get(n.id) || 0;
-                const r = clamp(4.5 + Math.sqrt(deg) * 2.4, 4.5, 16);
+                const r = nodeRadius(n.id);
                 const dim = (neighborSet && !neighborSet.has(n.id)) || (matchSet && !matchSet.has(n.id));
                 const showLabel =
                   visibleNodes.length <= 60 ||
@@ -455,15 +475,13 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
                 return (
                   <g
                     key={n.id}
-                    className={`graph-node ${dim ? 'dim' : ''} ${n.id === activeFileId ? 'current' : ''} ${n.isAsset ? 'attachment' : ''} ${n.isTag ? 'tag' : ''}`}
+                    className={`graph-node ${dim ? 'dim' : ''} ${hoveredId === n.id ? 'hover' : ''} ${n.id === activeFileId ? 'current' : ''} ${n.isAsset ? 'attachment' : ''} ${n.isTag ? 'tag' : ''}`}
                     style={groupColor ? { '--graph-node-color': groupColor } : undefined}
                     transform={`translate(${p.x},${p.y})`}
                     onPointerDown={(e) => onNodePointerDown(e, n)}
                     onPointerEnter={() => setHoveredId(n.id)}
                     onPointerLeave={() => setHoveredId((h) => (h === n.id ? null : h))}
                   >
-                    {/* invisible, larger hit area so small nodes are easy to grab on touch */}
-                    <circle r={Math.max(r + 6, 14 / view.k)} className="graph-node-hit" />
                     <circle r={r} className="graph-node-dot" />
                     {showLabel && (
                       <text y={r + labelSize + 2} textAnchor="middle" fontSize={labelSize} className="graph-node-label">

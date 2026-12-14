@@ -85,6 +85,7 @@
   right: 10px;
   z-index: 3;
   width: 248px;
+  max-width: calc(100% - 20px);
   max-height: calc(100% - 20px);
   overflow-y: auto;
   padding: 10px 12px 14px;
@@ -200,6 +201,7 @@
 }
 .graph-node-hit {
   fill: transparent;
+  cursor: pointer;
 }
 /* Nodes are neutral grey; colour comes only from a group, and the accent
    marks the note that is open. */
@@ -209,7 +211,8 @@
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
-.graph-node:hover .graph-node-dot {
+.graph-node:hover .graph-node-dot,
+.graph-node.hover .graph-node-dot {
   fill: var(--graph-node-color, var(--text-normal));
 }
 .graph-node.attachment .graph-node-dot {
@@ -235,6 +238,7 @@
   stroke-linejoin: round;
 }
 .graph-node:hover .graph-node-label,
+.graph-node.hover .graph-node-label,
 .graph-node.current .graph-node-label {
   fill: var(--text-normal);
 }
@@ -308,6 +312,7 @@
     right: 0;
     bottom: 0;
     width: auto;
+    max-width: none;
     max-height: 60%;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     border-width: 1px 0 0;
