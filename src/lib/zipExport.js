@@ -75,7 +75,20 @@ function buildZip(entries) {
 }
 
 // Two files can share a path in Drive; a ZIP reader would keep only one.
-function uniquePath(path, used) {
+// Drive names are free text: drop empty, "." and ".." segments and
+// backslashes so an entry can never extract outside the chosen folder.
+function safeZipPath(path) {
+  const parts = String(path)
+    .replace(/\\/g, '_')
+    .split('/')
+    .map((part) => part.trim())
+    .filter((part) => part && part !== '.' && part !== '..');
+  if (parts[0]) parts[0] = parts[0].replace(/^[a-zA-Z]:/, '_');
+  return parts.join('/') || 'untitled';
+}
+
+function uniquePath(rawPath, used) {
+  const path = safeZipPath(rawPath);
   if (!used.has(path.toLowerCase())) {
     used.add(path.toLowerCase());
     return path;
