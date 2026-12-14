@@ -130,9 +130,33 @@ _(none)_
 
 ## Active
 
-_(none)_
+- **Shell upgrades.** Right sidebar (outline, backlinks, local graph,
+  file info); tab pinning, dragging tabs between panes, pane layout
+  restored on next launch; undo for deletes; light / dark / follow-system
+  themes; ZIP export of the store; PNG export from the vector editor.
+- **New file kinds: flowchart, whiteboard, asset library.** Flowchart
+  (node-and-edge diagrams), whiteboard (pen, highlighter, eraser, text,
+  media, image export), and an asset library browsing the store's
+  images, video and audio.
+- **Game projects, configurable Codex, nonlinear Timeline.** One store
+  holding general game-dev knowledge (ideas, standards, idea-to-game
+  process) alongside individual game projects, with a scope switcher and
+  home screen. Codex entry kinds, template properties and headings are
+  editable. Timeline supports parallel/branching tracks and undated
+  events ordered by before/after links.
+- **Whole-app restyle.** Cleaner styling throughout, keeping the current
+  greys (no blue), with particular work on the vector editor and graph
+  view; mobile layout must stay very good on every screen.
 
 ## Verify
+
+- **Editor: slash commands, find and replace, KaTeX, Mermaid, daily notes.**
+  1. In a note, type `/` at the start of a line: a menu lists blocks. Type `/tab`, press Enter: a table is inserted with the cursor in the first cell.
+  2. Press Ctrl/⌘ F: a find bar opens at the top of the note. Search a word, then replace one and replace all. On a phone, run "Find and replace in note" from the command palette instead.
+  3. Type `$e^{i\pi}+1=0$` and a `$$ ... $$` block, switch to reading view: both render as math.
+  4. Type `/mermaid`, switch to reading view: a flowchart is drawn (needs network the first time).
+  5. Press Alt D: `Daily Notes/<today>` is created and opened; pressing it again reopens the same note.
+  Not machine-checked: real Google Drive (built and reviewed only).
 
 - **Android quick-add sheet: widget, Quick Settings tile, accessibility button.**
   1. Install the latest APK from the Releases page (uninstall the old one this one time: it's the first build with the fixed signing key; later builds update in place). Open the Store Sparks icon once.

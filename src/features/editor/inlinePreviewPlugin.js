@@ -37,6 +37,7 @@ function buildInlinePreviewPlugin() {
     { re: /==([^=\n]+)==/g, markLen: 2, cls: 'cm-highlight' },
     { re: /\+\+([^+\n]+)\+\+/g, markLen: 2, cls: 'cm-underline' },
     { re: /`([^`\n]+)`/g, markLen: 1, cls: 'cm-inline-code' },
+    { re: /\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g, markLen: 1, cls: 'cm-math' },
     { re: /(?<![*_\w])\*([^*\s][^*\n]*?)\*(?!\*)/g, markLen: 1, cls: 'cm-italic' },
     { re: /(?<![\w_])_([^_\s][^_\n]*?)_(?![\w_])/g, markLen: 1, cls: 'cm-italic' }
   ];

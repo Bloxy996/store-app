@@ -364,3 +364,89 @@
   color: var(--text-muted);
   white-space: pre-line;
 }
+
+.cm-math {
+  color: var(--text-normal);
+  font-family: var(--font-mono);
+}
+
+/* Find and replace panel (@codemirror/search), themed to match the app. */
+.cm-editor .cm-panels {
+  background: var(--bg-1);
+  color: var(--text-normal);
+  border-bottom: 1px solid var(--border);
+}
+.cm-editor .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 34px 8px 10px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+.cm-editor .cm-search br {
+  flex-basis: 100%;
+  height: 0;
+  content: '';
+}
+.cm-editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cm-editor .cm-search .cm-textfield {
+  flex: 1 1 140px;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 8px;
+  background: var(--bg-2);
+  color: var(--text-normal);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+.cm-editor .cm-search .cm-textfield:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.cm-editor .cm-search .cm-button {
+  margin: 0;
+  padding: 5px 9px;
+  background: var(--bg-3);
+  background-image: none;
+  color: var(--text-normal);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  cursor: pointer;
+}
+.cm-editor .cm-search .cm-button:hover {
+  background: var(--bg-4);
+}
+.cm-editor .cm-search button[name='close'] {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 2px 6px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+.cm-editor .cm-searchMatch {
+  background: var(--mark-bg);
+}
+.cm-editor .cm-searchMatch-selected {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+@media (max-width: 700px) {
+  .cm-editor .cm-search .cm-textfield {
+    flex-basis: 100%;
+    font-size: 16px;
+  }
+}

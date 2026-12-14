@@ -3,10 +3,12 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, drawSelection, keymap, placeholder as cmPlaceholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, redo as cmRedo, undo as cmUndo } from '@codemirror/commands';
 import { autocompletion, completionKeymap } from '@codemirror/autocomplete';
+import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 
 import { cmIndentSelection } from './cmIndent.js';
 import { frontmatterCompletionSource } from './frontmatterCompletion.js';
 import { buildInlinePreviewPlugin } from './inlinePreviewPlugin.js';
+import { slashCommandSource } from './slashCommands.js';
 import { wikilinkTagCompletionSource } from './wikilinkCompletion.js';
 
 
@@ -55,8 +57,9 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
         cmPlaceholder(
           'Start writing… [[Note Name]] to link, #tag to tag, > [!tip] for callouts, | tables |, +++ toggles +++, :::columns-2 for columns, :::tabs for a tab block, ==highlight==, ++underline++.'
         ),
-        autocompletion({ override: [wikilinkTagCompletionSource(ctx), frontmatterCompletionSource(ctx)], activateOnTyping: true }),
+        autocompletion({ override: [wikilinkTagCompletionSource(ctx), frontmatterCompletionSource(ctx), slashCommandSource()], activateOnTyping: true }),
         buildInlinePreviewPlugin(),
+        search({ top: true }),
         EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on' }),
         keymap.of([
           { key: 'Mod-z', run: cmUndo },
@@ -64,6 +67,7 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
           { key: 'Tab', run: (v) => cmIndentSelection(v, false) },
           { key: 'Shift-Tab', run: (v) => cmIndentSelection(v, true) },
           ...completionKeymap,
+          ...searchKeymap,
           ...historyKeymap,
           ...defaultKeymap
         ]),
@@ -124,6 +128,15 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
   useEffect(() => {
     if (isActivePane) viewRef.current?.focus();
   }, [isActivePane, fileId]);
+
+  // "Find and replace" from the command palette (the only way in on touch
+  // devices, which have no Ctrl+F) targets the focused pane's editor.
+  useEffect(() => {
+    if (!isActivePane) return undefined;
+    const onFind = () => viewRef.current && openSearchPanel(viewRef.current);
+    window.addEventListener('store:editor-find', onFind);
+    return () => window.removeEventListener('store:editor-find', onFind);
+  }, [isActivePane]);
 
   return <div ref={hostRef} className="cm-editor-host" />;
 }
