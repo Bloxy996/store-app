@@ -6,7 +6,7 @@ import { PropertiesPanel } from '../../components/PropertiesPanel.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
 import { CanvasFilePickerModal } from '../canvas/CanvasFilePickerModal.jsx';
-import { VectorToolbar } from './VectorToolbar.jsx';
+import { VectorToolRail, VectorToolbar } from './VectorToolbar.jsx';
 import {
   DEFAULT_CIRCLE_FILL,
   DEFAULT_CIRCLE_RADIUS,
@@ -1802,10 +1802,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     <div className="vector-view">
       <VectorToolbar
         tool={tool}
-        onSetTool={(t) => {
-          setTool(t);
-          clearToolInProgress();
-        }}
+        hasCircleSelection={selectedCircleIds.size > 0}
+        hasTextSelection={selectedTextIds.size > 0}
         activeStyle={activeStyle}
         onSetColor={(color) => {
           setActiveStyle((s) => ({ ...s, color }));
@@ -1914,6 +1912,14 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
           and Description can both be open and visible at once instead of
           stacking on top of each other. */}
       <div className="vector-body">
+      <VectorToolRail
+        tool={tool}
+        disabled={viewMode}
+        onSetTool={(t) => {
+          setTool(t);
+          clearToolInProgress();
+        }}
+      />
       <div
         className={`vector-surface ${isPanning || spaceDown ? 'panning' : ''}`}
         ref={containerRef}

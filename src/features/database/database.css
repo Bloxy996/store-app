@@ -167,7 +167,7 @@
   background: var(--bg-3);
   border: 1px solid var(--bg-4);
   border-radius: var(--radius-md);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-pop);
   min-width: 160px;
   max-width: 320px;
   padding: 6px;
@@ -190,7 +190,7 @@
   background: var(--bg-3);
   border: 1px solid var(--bg-4);
   border-radius: var(--radius-md);
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-pop);
   min-width: 160px;
   max-width: 320px;
   padding: 6px;
@@ -861,7 +861,7 @@
 .db-row-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--scrim);
   display: flex;
   align-items: stretch;
   justify-content: flex-end;
@@ -873,7 +873,7 @@
   width: 100%;
   max-width: 480px;
   height: 100%;
-  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.5);
+  box-shadow: -20px 0 60px var(--shadow-color);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -966,7 +966,7 @@
 .db-manage-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--scrim);
   display: flex;
   align-items: stretch;
   justify-content: flex-end;
@@ -978,7 +978,7 @@
   width: 100%;
   max-width: 420px;
   height: 100%;
-  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.5);
+  box-shadow: -20px 0 60px var(--shadow-color);
   display: flex;
   flex-direction: column;
   overflow-y: auto;

@@ -26,7 +26,7 @@
     max-width: none;
     transform: translateX(-120%);
     transition: transform 0.2s ease;
-    box-shadow: 12px 0 30px rgba(0, 0, 0, 0.4);
+    box-shadow: 12px 0 30px var(--shadow-color);
   }
   .workspace.dock-open .activity-bar,
   .workspace.dock-open .side-dock {
@@ -37,7 +37,7 @@
     position: fixed;
     inset: 0;
     left: 0;
-    background: rgba(0, 0, 0, 0.4);
+    background: var(--scrim);
     z-index: 110;
   }
   .side-dock ~ .resize-handle.resize-row {

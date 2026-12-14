@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconMaximize, IconPlus, IconRefresh, IconSliders, IconTrash } from '../../components/icons.jsx';
+import { IconMaximize, IconPlus, IconRefresh, IconSliders, IconTrash, IconX, IconZoomIn, IconZoomOut } from '../../components/icons.jsx';
 import { DB_OPTION_COLORS } from '../database/dbState.js';
 import { loadGraphSettings, saveGraphSettings } from './graphSettings.js';
 import { useForceGraph } from './useForceGraph.js';
@@ -27,6 +27,9 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
   const [hoveredId, setHoveredId] = useState(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const dragRef = useRef({ mode: null });
+  // Set once the user pans or zooms by hand: from then on the view is theirs
+  // and the automatic fit below stops moving it.
+  const userMovedRef = useRef(false);
   // Active touch points, keyed by pointerId — only used to detect and
   // track a two-finger pinch on top of the existing mouse-oriented
   // pan/drag handlers below (pointer events cover both, but pinch needs
@@ -168,6 +171,39 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
 
   const { pos, pinned, wake } = useForceGraph(nodeIds, visibleEdges, size.width || 800, size.height || 600, forces);
 
+  // Frame every node in the pane, with room for the labels under them.
+  const fit = () => {
+    const pts = nodeIds.map((id) => pos.get(id)).filter(Boolean);
+    const w = size.width || 800;
+    const h = size.height || 600;
+    if (!pts.length) return setView({ x: 0, y: 0, k: 1 });
+    const minX = Math.min(...pts.map((p) => p.x));
+    const maxX = Math.max(...pts.map((p) => p.x));
+    const minY = Math.min(...pts.map((p) => p.y));
+    const maxY = Math.max(...pts.map((p) => p.y));
+    const pad = Math.min(70, w * 0.12);
+    const k = clamp(Math.min((w - pad * 2) / Math.max(maxX - minX, 1), (h - pad * 2) / Math.max(maxY - minY, 1)), 0.15, 1.6);
+    setView({ x: w / 2 - ((minX + maxX) / 2) * k, y: h / 2 - ((minY + maxY) / 2) * k, k });
+  };
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  // Fit once the layout has had a moment to settle, and again when the set of
+  // nodes or the pane size changes, until the user takes over the view.
+  useEffect(() => {
+    if (userMovedRef.current) return undefined;
+    const timers = [350, 1400].map((ms) => setTimeout(() => !userMovedRef.current && fitRef.current(), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [nodeIds, size.width, size.height]);
+  const zoomBy = (factor) => {
+    userMovedRef.current = true;
+    setView((v) => {
+      const k = clamp(v.k * factor, 0.15, 4);
+      const cx = (size.width || 800) / 2;
+      const cy = (size.height || 600) / 2;
+      return { x: cx - ((cx - v.x) / v.k) * k, y: cy - ((cy - v.y) / v.k) * k, k };
+    });
+  };
+
   const neighborSet = useMemo(() => {
     if (!hoveredId) return null;
     const set = new Set([hoveredId]);
@@ -209,6 +245,7 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
   };
   const onBackgroundPointerDown = (e) => {
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    userMovedRef.current = true;
     if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
       dragRef.current = {
@@ -267,6 +304,7 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
   };
   const onWheel = (e) => {
     e.preventDefault();
+    userMovedRef.current = true;
     const rect = svgRef.current.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -279,23 +317,34 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
     });
   };
 
+  // Labels keep a readable on-screen size at any zoom.
+  const labelSize = clamp(11 / view.k, 7, 15);
+
   return (
     <div className="graph-pane">
       <div className="graph-pane-toolbar">
         <input className="graph-search" placeholder="Find a note…" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <button className={`icon-btn ${sidebarOpen ? 'active' : ''}`} title="Filters, groups & forces" onClick={() => setSidebarOpen((v) => !v)}>
-          <IconSliders size={15} />
-        </button>
+        <span className="graph-count">
+          {visibleNodes.length} {visibleNodes.length === 1 ? 'note' : 'nodes'} · {visibleEdges.length} {visibleEdges.length === 1 ? 'link' : 'links'}
+          {localMode ? ` · local, depth ${localDepth}` : ''}
+        </span>
+        <span className="graph-toolbar-spacer" />
         <button className="icon-btn" title="Re-run layout" onClick={() => wake(1)}>
           <IconRefresh size={15} />
         </button>
-        <button className="icon-btn" title="Reset view" onClick={() => setView({ x: 0, y: 0, k: 1 })}>
-          <IconMaximize size={15} />
+        <button className={`icon-btn ${sidebarOpen ? 'active' : ''}`} title="Filters, groups & forces" aria-pressed={sidebarOpen} onClick={() => setSidebarOpen((v) => !v)}>
+          <IconSliders size={15} />
         </button>
       </div>
       <div className="graph-modal-body">
         {sidebarOpen && (
           <div className="graph-sidebar">
+            <div className="graph-sidebar-head">
+              <span>Graph settings</span>
+              <button className="icon-btn" title="Close" onClick={() => setSidebarOpen(false)}>
+                <IconX size={14} />
+              </button>
+            </div>
             <div className="graph-sidebar-section">
               <div className="graph-sidebar-title">Filters</div>
               <label className="graph-toggle">
@@ -384,17 +433,21 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
                 const pa = pos.get(a);
                 const pb = pos.get(b);
                 if (!pa || !pb) return null;
-                const dim = neighborSet && !(neighborSet.has(a) && neighborSet.has(b));
-                return <line key={i} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} className={`graph-edge ${dim ? 'dim' : ''}`} />;
+                const lit = hoveredId && (a === hoveredId || b === hoveredId);
+                const dim = neighborSet && !lit;
+                return <line key={i} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} className={`graph-edge ${dim ? 'dim' : ''} ${lit ? 'lit' : ''}`} />;
               })}
               {visibleNodes.map((n) => {
                 const p = pos.get(n.id);
                 if (!p) return null;
                 const deg = degree.get(n.id) || 0;
-                const r = clamp(4 + Math.sqrt(deg) * 2.4, 4, 15);
+                const r = clamp(4.5 + Math.sqrt(deg) * 2.4, 4.5, 16);
                 const dim = (neighborSet && !neighborSet.has(n.id)) || (matchSet && !matchSet.has(n.id));
                 const showLabel =
                   visibleNodes.length <= 60 ||
+                  (view.k >= 1.1 && deg > 0) ||
+                  view.k >= 1.6 ||
+                  n.id === activeFileId ||
                   hoveredId === n.id ||
                   (neighborSet && neighborSet.has(n.id)) ||
                   (matchSet && matchSet.has(n.id));
@@ -409,10 +462,12 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
                     onPointerEnter={() => setHoveredId(n.id)}
                     onPointerLeave={() => setHoveredId((h) => (h === n.id ? null : h))}
                   >
-                    <circle r={r} />
+                    {/* invisible, larger hit area so small nodes are easy to grab on touch */}
+                    <circle r={Math.max(r + 6, 14 / view.k)} className="graph-node-hit" />
+                    <circle r={r} className="graph-node-dot" />
                     {showLabel && (
-                      <text x={r + 4} y={4} className="graph-node-label">
-                        {n.baseName}
+                      <text y={r + labelSize + 2} textAnchor="middle" fontSize={labelSize} className="graph-node-label">
+                        {n.baseName.length > 28 ? `${n.baseName.slice(0, 27)}…` : n.baseName}
                       </text>
                     )}
                   </g>
@@ -420,10 +475,33 @@ function GraphView({ linkIndex, linksByFileId, tagsByFileId, onOpenFile, onOpenT
               })}
             </g>
           </svg>
+          {visibleNodes.length === 0 && (
+            <div className="graph-empty">
+              {localMode && !activeFileId ? 'Open a note to see its local graph.' : hideOrphans && nodes.length ? 'Every note here is unlinked. Turn off “Hide orphans” to see them.' : 'No notes to show yet. Link notes with [[wikilinks]] and they appear here.'}
+            </div>
+          )}
+          <div className="graph-zoom">
+            <button className="icon-btn" title="Zoom out" onClick={() => zoomBy(1 / 1.25)}>
+              <IconZoomOut size={15} />
+            </button>
+            <button className="graph-zoom-pct" title="Reset zoom to 100%" onClick={() => zoomBy(1 / view.k)}>
+              {Math.round(view.k * 100)}%
+            </button>
+            <button className="icon-btn" title="Zoom in" onClick={() => zoomBy(1.25)}>
+              <IconZoomIn size={15} />
+            </button>
+            <button
+              className="icon-btn"
+              title="Fit graph to view"
+              onClick={() => {
+                userMovedRef.current = false;
+                fit();
+              }}
+            >
+              <IconMaximize size={15} />
+            </button>
+          </div>
         </div>
-      </div>
-      <div className="graph-pane-footer">
-        {visibleNodes.length} nodes · {visibleEdges.length} links{localMode ? ` · local, depth ${localDepth}` : ''}
       </div>
     </div>
   );
