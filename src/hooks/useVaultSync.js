@@ -67,7 +67,22 @@ function useVaultSync(token, folder) {
       ]);
       if (cancelled) return;
       const linksMap = new Map(cachedLinks.map((l) => [l.fileId, l.links]));
-      const split = splitInternalVaultData(cachedFolders, cachedFiles);
+      // The cache holds whichever vault synced last. Right after a vault
+      // switch that is the previous vault, so keep only what sits under
+      // this folder.
+      const inVault = new Set([folder.id]);
+      for (let grew = true; grew; ) {
+        grew = false;
+        cachedFolders.forEach((f) => {
+          if (!inVault.has(f.id) && (f.parents || []).some((p) => inVault.has(p))) {
+            inVault.add(f.id);
+            grew = true;
+          }
+        });
+      }
+      const ownFolders = cachedFolders.filter((f) => inVault.has(f.id));
+      const ownFiles = cachedFiles.filter((f) => (f.parents || []).some((p) => inVault.has(p)));
+      const split = splitInternalVaultData(ownFolders, ownFiles);
       const index = buildLinkIndex(split.files, split.folders, folder.id);
       setFilesMeta(split.files);
       setFoldersMeta(split.folders);
