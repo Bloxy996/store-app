@@ -129,7 +129,9 @@ async function driveListFolderTree(token, rootFolderId) {
 async function driveListVaultContentInFolders(token, folderIds) {
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'listStoreFiles', folders: folderIds.join(',') });
-    return (await res.json()).files || [];
+    // The proxy only tells images from notes; classify here so .base,
+    // .canvas, .vec, .flow and .board files keep their own editors.
+    return ((await res.json()).files || []).map((f) => ({ ...f, kind: classifyKind(f.name, f.mimeType) }));
   }
   // Any real file (notes, images, video, audio, PDFs, zips, whatever) syncs
   // now — only Google's native app types (Docs/Sheets/Slides/etc, which
