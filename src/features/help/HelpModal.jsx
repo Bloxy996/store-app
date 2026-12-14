@@ -23,6 +23,9 @@ const HELP_SHORTCUTS = [
   { keys: '⌘/Ctrl O', desc: 'Quick switcher — jump to any note by name' },
   { keys: '⌘/Ctrl S', desc: 'Save the note in the focused pane' },
   { keys: '⌘/Ctrl Z', desc: 'Undo (⇧ for redo)' },
+  { keys: '⌘/Ctrl F', desc: 'Find and replace in the note being edited (also in the command palette, for touch devices)' },
+  { keys: 'Alt D', desc: "Open today's daily note" },
+  { keys: '/ while editing', desc: 'Slash-command menu: insert headings, lists, callouts, tables, toggles, columns, tabs, math, Mermaid, query blocks, dates' },
   { keys: 'Tab / ⇧Tab', desc: 'Indent / outdent the current line while editing' },
   { keys: 'Middle-click a tab', desc: 'Close that tab' },
   { keys: 'Drag a file or folder', desc: 'Move it in the sidebar' },
@@ -51,6 +54,8 @@ const HELP_MARKDOWN = [
   { syntax: 'a) item, A. item', desc: 'Lettered list, using either case and either "." or ")" as the delimiter.' },
   { syntax: 'Tab / Shift-Tab on a list line', desc: 'Nest or un-nest that item (and its own sub-items) one level.' },
   { syntax: '---\\nkey: value\\n---', desc: 'Frontmatter at the top of a note — shown as a Properties panel, and matched by [key] / [key:value] in search. List-style values and [[wikilink]] values are both supported.' },
+  { syntax: '$x^2$ / $$\\n…\\n$$', desc: 'KaTeX math in reading view: single dollars inline, double dollars (on one line or wrapping several) for a centered block.' },
+  { syntax: '```mermaid\\nflowchart TD\\n  A --> B\\n```', desc: 'A Mermaid diagram, drawn in reading view. The Mermaid library loads from the network the first time a diagram is shown.' },
   { syntax: '```query\\nTABLE ...\\n```', desc: 'A live query block. See "Query engine" under Features for the query language.' }
 ];
 
@@ -79,6 +84,7 @@ const HELP_FEATURES = [
   { title: 'Bookmarks', desc: 'Star any note or file to pin it in the Bookmarks panel for quick access.' },
   { title: 'Staying in sync', desc: 'The store re-syncs with Drive about every minute and whenever you return to the tab; the refresh button (activity bar, or the toolbar of a popped-out window) does it on demand. If a file was changed somewhere else while you were editing it, non-overlapping changes merge automatically; if they overlap, a banner offers Keep mine, Use theirs, or (notes) Keep both, which leaves <<<<<<< / ======= / >>>>>>> markers around the overlapping parts. Nothing is overwritten until you choose.' },
   { title: 'Available offline', desc: 'Use a file or folder’s … menu to make it available offline. A folder is a live rule: files added beneath it are cached automatically and files moved out stop being covered. Offline edits stay on this device until you reconnect and sync; changed or deleted Drive files always ask you how to resolve the conflict.' },
+  { title: 'Daily notes', desc: 'Alt D (or "Open today\'s daily note" in the command palette) opens Daily Notes/YYYY-MM-DD at the top of the store, creating the folder and the note the first time. Type /daily in any note to link to today\'s note.' },
   { title: 'Command palette & quick switcher', desc: '⌘/Ctrl K for commands (new note, split pane, toggle sidebar, etc), ⌘/Ctrl O to jump straight to a note by name.' },
   { title: 'Images & files', desc: 'Open in their own tab just like notes — video/audio get inline players, other files get a download link — rather than a new browser tab.' },
   { title: 'Graph view', desc: 'The network icon in the activity bar (or ⌘/Ctrl K → "Open graph view") opens the graph as its own tab, right alongside your notes — split it, close it, or Cmd-click to open it in a new tab like any note. Drag nodes, scroll or pinch to zoom, hover to see a note\'s connections, and click a node to jump straight to it. The sliders icon opens Filters (including a Tags toggle that adds every tag as its own node — click one to filter the sidebar search by that tag — and a Local graph toggle with a depth slider, showing just the notes connected to the one you had open), Groups (color notes matching text in their name), and Forces (repel/link/distance/center).' },

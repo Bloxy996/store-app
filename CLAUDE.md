@@ -239,6 +239,7 @@ src/
 
   components/                       — generic View pieces: icons.jsx, DropdownMenu.css,
     ActivityBar, StatusBar, PropertiesPanel, InlineMentions, LinkEmbeds,
+    RichBlocks (KaTeX math + CDN-loaded Mermaid, used by markdownRender),
     ImageViewer.css, MiniMarkdownEditor, ResizeHandle
 
   features/
@@ -249,7 +250,7 @@ src/
     panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx
     editor/         CodeMirrorNoteEditor, EditorContent (3.6), NoteTitleField,
                      inlinePreviewPlugin, wysiwygBlocks, wikilinkCompletion,
-                     frontmatterCompletion, cmIndent, TaskCheckboxWidget
+                     frontmatterCompletion, slashCommands, cmIndent, TaskCheckboxWidget
     query/          QueryBlock.jsx
     assets/         AssetPane.jsx
     database/       dbState.js (3.4), DbCells.jsx, DbViews.jsx,

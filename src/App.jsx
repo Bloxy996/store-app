@@ -53,10 +53,11 @@ import { mapWithConcurrency } from './lib/concurrency.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
+import { todayIso } from './features/editor/slashCommands.js';
 import { extractTags } from './lib/markdownParse.js';
 import { collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
-import { STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
+import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
 
 
 export default function App() {
@@ -655,6 +656,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
+  const dailyNoteRef = useRef(null);
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyD') {
+        e.preventDefault();
+        dailyNoteRef.current?.();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
   // --- Pane-tree actions -----------------------------------------------------
   const openFileInPane = useCallback(
     (paneId, fileId, { newTab = false } = {}) => {
@@ -923,6 +936,42 @@ export default function App() {
     },
     [sync, folder, token, activePaneId, openFileInPane, vaultIndex]
   );
+
+  // Daily note: `Daily Notes/YYYY-MM-DD.md` at the vault root, created (with
+  // its folder) on first use, then just reopened for the rest of the day.
+  const openDailyNote = useCallback(async () => {
+    if (!folder || !token) return;
+    const name = todayIso();
+    try {
+      let dir = sync.foldersMeta.find((f) => f.name === DAILY_NOTES_FOLDER && (f.parents || []).includes(folder.id));
+      if (!dir) {
+        const made = await driveCreateFolder(token, folder.id, DAILY_NOTES_FOLDER);
+        dir = { id: made.id, name: made.name, parents: [folder.id] };
+        sync.registerNewFolder(dir);
+      }
+      const existing = sync.filesMeta.find((f) => f.name === `${name}.md` && (f.parents || []).includes(dir.id));
+      if (existing) {
+        openFileInPane(activePaneId, existing.id);
+        return;
+      }
+      const skeleton = `# ${name}\n\n`;
+      const created = await driveCreateFile(token, dir.id, name, skeleton);
+      sync.registerNewFile({
+        id: created.id,
+        name: created.name,
+        modifiedTime: created.modifiedTime || new Date().toISOString(),
+        parents: [dir.id],
+        kind: 'note'
+      });
+      setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
+      vaultIndex.updateBody(created.id, skeleton);
+      openFileInPane(activePaneId, created.id);
+    } catch (err) {
+      window.alert(`Couldn't open today's note: ${err.message}`);
+    }
+  }, [folder, token, sync, activePaneId, openFileInPane, vaultIndex]);
+
+  dailyNoteRef.current = openDailyNote;
 
   const handleCreateNoteIn = useCallback(
     (parentId) => {
@@ -1318,6 +1367,8 @@ export default function App() {
     if (!folder) return [];
     return [
       { id: 'new-note', label: 'Create new note', icon: <IconFilePlus size={15} />, run: () => handleCreateNoteIn(folder.id) },
+      { id: 'daily-note', label: "Open today's daily note", icon: <IconFilePlus size={15} />, hint: 'Alt D', run: openDailyNote },
+      { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(folder.id) },
       { id: 'new-vector', label: 'Create new vector art', icon: <IconVectorKind size={15} />, run: () => handleCreateVectorIn(folder.id) },
       { id: 'new-database', label: 'Create new database', icon: <IconDatabase size={15} />, run: () => handleCreateDatabaseIn(folder.id) },
@@ -1377,7 +1428,7 @@ export default function App() {
       { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
       { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
     ];
-  }, [folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane]);
+  }, [folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote]);
 
   const handlePaletteCommand = useCallback((cmd) => {
     setPaletteMode(null);

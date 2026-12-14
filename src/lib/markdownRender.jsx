@@ -4,9 +4,22 @@ import { AmbiguousLink, ImageEmbed } from '../components/LinkEmbeds.jsx';
 import { IconAlertTriangle, IconCheck, IconChevronDown, IconChevronRight, IconHelp, IconInfo, IconPlus, IconX } from '../components/icons.jsx';
 import { AudioEmbed, FileChip, VideoEmbed } from '../features/assets/AssetPane.jsx';
 import { QueryBlock } from '../features/query/QueryBlock.jsx';
+import { MathView, MermaidBlock } from '../components/RichBlocks.jsx';
 import { resolveLinkTarget } from './linkGraph.js';
 import { opensInEditorPane } from './vaultConfig.js';
 
+
+// A finished fenced code block: live query, Mermaid diagram, or plain code.
+function renderCodeBlock(lang, code, key, handlers, linkIndex) {
+  if (lang === 'query' || lang === 'dataview') return <QueryBlock key={key} raw={code} handlers={handlers} linkIndex={linkIndex} />;
+  if (lang === 'mermaid') return <MermaidBlock key={key} code={code} />;
+  if (lang === 'math' || lang === 'latex') return <MathView key={key} tex={code} block />;
+  return (
+    <pre key={key}>
+      <code>{code}</code>
+    </pre>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Minimal markdown + wikilink + tag renderer (no external markdown dependency)
@@ -19,7 +32,7 @@ function renderInline(text, keyPrefix, handlers, linkIndex) {
   // `~~text~~`, `__text__`, and `_text_` rendered as bare punctuation
   // instead of styled text.
   const re =
-    /(!?\[\[[^[\]]+\]\])|(\*\*[^*]+\*\*)|(`[^`]+`)|(\[[^[\]]+\]\([^()\s]+\))|(\*[^*\s][^*]*\*)|((?:^|[\s(])#[A-Za-z][A-Za-z0-9_\-/]*)|(__[^_]+__)|(==[^=]+==)|(\+\+[^+]+\+\+)|(~~[^~]+~~)|(_[^_\s][^_]*_)/g;
+    /(!?\[\[[^[\]]+\]\])|(\*\*[^*]+\*\*)|(`[^`]+`)|(\[[^[\]]+\]\([^()\s]+\))|(\*[^*\s][^*]*\*)|((?:^|[\s(])#[A-Za-z][A-Za-z0-9_\-/]*)|(__[^_]+__)|(==[^=]+==)|(\+\+[^+]+\+\+)|(~~[^~]+~~)|(_[^_\s][^_]*_)|(\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d))/g;
   let lastIndex = 0;
   let match;
   let i = 0;
@@ -42,7 +55,9 @@ function renderInline(text, keyPrefix, handlers, linkIndex) {
     }
     if (tokenStart > lastIndex) nodes.push(text.slice(lastIndex, tokenStart));
     const key = `${keyPrefix}-${i++}`;
-    if (token.startsWith('[[') || token.startsWith('![[')) {
+    if (match[12]) {
+      nodes.push(<MathView key={key} tex={token.slice(1, -1)} />);
+    } else if (token.startsWith('[[') || token.startsWith('![[')) {
       const core = token.startsWith('!') ? token.slice(1) : token;
       const inner = core.slice(2, -2);
       const [rawTargetAndHeading, rawAlias] = inner.split('|');
@@ -491,17 +506,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
     if (codeBuffer !== null) {
       if (/^```/.test(line.trim())) {
         if (hiddenUntilLevel === null) {
-          if (codeLang === 'query' || codeLang === 'dataview') {
-            blocks.push(
-              <QueryBlock key={`${keyBase}query-${idx}`} raw={codeBuffer.join('\n')} handlers={handlers} linkIndex={linkIndex} />
-            );
-          } else {
-            blocks.push(
-              <pre key={`${keyBase}code-${idx}`}>
-                <code>{codeBuffer.join('\n')}</code>
-              </pre>
-            );
-          }
+          blocks.push(renderCodeBlock(codeLang, codeBuffer.join('\n'), `${keyBase}code-${idx}`, handlers, linkIndex));
         }
         codeBuffer = null;
         codeLang = null;
@@ -707,6 +712,32 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
       return;
     }
 
+    // `$$ ... $$` display math, on one line or spanning lines up to the
+    // closing `$$`.
+    if (!fence && line.trim().startsWith('$$')) {
+      let j = idx;
+      let tex = line.trim().slice(2);
+      if (tex.trim().endsWith('$$') && tex.trim().length >= 2) {
+        tex = tex.trim().slice(0, -2);
+      } else {
+        const parts = [tex];
+        for (j = idx + 1; j < lines.length; j++) {
+          const t = lines[j].trim();
+          if (t.endsWith('$$')) {
+            parts.push(t.slice(0, -2));
+            break;
+          }
+          parts.push(lines[j]);
+        }
+        tex = parts.join('\n');
+      }
+      flushList();
+      flushQuote();
+      blocks.push(<MathView key={`${keyBase}math-${idx}`} tex={tex.trim()} block />);
+      skipUntil = Math.min(j, lines.length - 1);
+      return;
+    }
+
     if (fence) {
       flushList();
       flushQuote();
@@ -752,15 +783,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
   flushList();
   flushQuote();
   if (codeBuffer !== null && hiddenUntilLevel === null) {
-    if (codeLang === 'query' || codeLang === 'dataview') {
-      blocks.push(<QueryBlock key={`${keyBase}query-end`} raw={codeBuffer.join('\n')} handlers={handlers} linkIndex={linkIndex} />);
-    } else {
-      blocks.push(
-        <pre key={`${keyBase}code-end`}>
-          <code>{codeBuffer.join('\n')}</code>
-        </pre>
-      );
-    }
+    blocks.push(renderCodeBlock(codeLang, codeBuffer.join('\n'), `${keyBase}code-end`, handlers, linkIndex));
   }
   return blocks;
 }
