@@ -85,6 +85,15 @@ function TabBar({ leaf, filesById, buffers, isActivePane, onSelectTab, onCloseTa
                   e.dataTransfer.setData(TAB_DRAG_TYPE, JSON.stringify({ paneId: leaf.id, tabId: tab.id }));
                   e.dataTransfer.effectAllowed = 'move';
                   document.body.classList.add('tab-dragging');
+                  // A drop that moves the tab unmounts this element, so its
+                  // own dragend never reaches React: clean up on the document.
+                  const done = () => {
+                    document.body.classList.remove('tab-dragging');
+                    document.removeEventListener('drop', done, true);
+                    document.removeEventListener('dragend', done, true);
+                  };
+                  document.addEventListener('drop', done, true);
+                  document.addEventListener('dragend', done, true);
                 }}
                 onDragEnd={() => {
                   document.body.classList.remove('tab-dragging');
