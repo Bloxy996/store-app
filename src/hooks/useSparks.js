@@ -164,9 +164,12 @@ function useSparks(token, folder, sync) {
         const base = sparkFileId
           ? parseSparkFile(await driveGetFileContent(token, sparkFileId)).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s))
           : sparksRef.current;
+        // The store was switched while reading: not this store's sparks.
+        if (idsRef.current.sparkFileId !== sparkFileId || idsRef.current.inboxFileId !== inboxFile.id) return;
         const have = new Set(base.map((s) => s.id));
         const checked = dedupeCapture(base, incoming.filter((s) => !have.has(s.id)));
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
+        else setSparks(base);
         // Re-read: the phone may have added more while this was saving.
         const taken = new Set(incoming.map((s) => s.id));
         const rest = (await driveGetFileContent(token, inboxFile.id)).split('\n').filter((line) => line.trim() && !taken.has(line.split('\t')[0]));
@@ -225,6 +228,7 @@ function useSparks(token, folder, sync) {
         // Lines that are already sparks are reported, not added again.
         const checked = dedupeCapture(sparks, newSparks);
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
+        else setSparks(base);
         return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');
