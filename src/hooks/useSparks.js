@@ -11,7 +11,7 @@ import {
   parseSparkFile,
   serializeSparkFile
 } from '../lib/sparkStore.js';
-import { loadLegacySortedCategories } from '../lib/sortedCategories.js';
+import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/sortedCategories.js';
 
 // ---------------------------------------------------------------------------
 // Sparks — RAM-only, same "content lives in memory for the session, Drive
@@ -105,6 +105,7 @@ function useSparks(token, folder, sync) {
     async (nextSparks) => {
       const { sparkFileId } = await ensureSparkFile();
       await driveUpdateFileContent(token, sparkFileId, serializeSparkFile(nextSparks));
+      clearLegacySortedCategories();
       setSparks(nextSparks);
     },
     [token, ensureSparkFile]
