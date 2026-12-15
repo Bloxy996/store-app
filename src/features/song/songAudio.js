@@ -18,6 +18,7 @@ function createSongAudio() {
   let reverb = null;
   let noise = null;
   let timer = null;
+  let previewBus = null;
   let run = null; // { notes, i, t0, bpm, totalSteps, loop, onEnd }
 
   const ensure = () => {
@@ -41,16 +42,30 @@ function createSongAudio() {
     return ctx;
   };
 
-  // A gain that feeds the master and, by `wet`, the reverb.
-  const output = (level, wet) => {
+  // Every note goes through a bus, so Stop can silence the ones already
+  // scheduled or still sounding.
+  const makeBus = () => {
+    const dry = ctx.createGain();
+    const wet = ctx.createGain();
+    dry.connect(master);
+    wet.connect(reverb);
+    return { dry, wet };
+  };
+  const closeBus = (b) => {
+    [b.dry, b.wet].forEach((g) => g.gain.setTargetAtTime(0, ctx.currentTime, 0.015));
+    setTimeout(() => [b.dry, b.wet].forEach((g) => g.disconnect()), 200);
+  };
+
+  // A gain that feeds the bus and, by `wet`, its reverb send.
+  const output = (level, wet, bus) => {
     const g = ctx.createGain();
     g.gain.value = level;
-    g.connect(master);
+    g.connect(bus.dry);
     if (wet > 0) {
       const send = ctx.createGain();
       send.gain.value = wet;
       g.connect(send);
-      send.connect(reverb);
+      send.connect(bus.wet);
     }
     return g;
   };
@@ -108,8 +123,8 @@ function createSongAudio() {
   };
 
   // Play one note at audio time `t` for `dur` seconds.
-  const playNote = (n, t, dur, synth) => {
-    const out = output(n.volume * n.vel, n.reverb);
+  const playNote = (n, t, dur, synth, bus) => {
+    const out = output(n.volume * n.vel, n.reverb, bus);
     if (n.instrument === 'drums') return drum(out, n.pitch, t);
     const freq = midiHz(n.pitch);
     if (n.instrument === 'piano') {
@@ -125,6 +140,7 @@ function createSongAudio() {
     timer = null;
     const ended = run;
     run = null;
+    if (ended) closeBus(ended.bus);
     if (ended?.onEnd) ended.onEnd();
   };
 
@@ -147,7 +163,7 @@ function createSongAudio() {
       const n = run.notes[run.i];
       const t = run.t0 + n.step * sec;
       if (t > horizon) return;
-      if (n.step < run.totalSteps) playNote(n, Math.max(t, ctx.currentTime), n.len * sec, run.synth);
+      if (n.step < run.totalSteps) playNote(n, Math.max(t, ctx.currentTime), n.len * sec, run.synth, run.bus);
       run.i += 1;
     }
   };
@@ -159,7 +175,7 @@ function createSongAudio() {
       if (ctx.state === 'suspended') ctx.resume();
       if (run) stop();
       const start = fromStep >= totalSteps ? 0 : fromStep;
-      run = { notes, bpm, totalSteps, loop, synth, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
+      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
       if (run.i === -1) run.i = notes.length;
       timer = setInterval(tick, TICK_MS);
       tick();
@@ -174,7 +190,7 @@ function createSongAudio() {
     preview(note, synth) {
       ensure();
       if (ctx.state === 'suspended') ctx.resume();
-      playNote({ volume: 0.8, reverb: 0, vel: 0.8, ...note }, ctx.currentTime + 0.01, 0.25, synth);
+      playNote({ volume: 0.8, reverb: 0, vel: 0.8, ...note }, ctx.currentTime + 0.01, 0.25, synth, (previewBus ||= makeBus()));
     },
     async decode(blob) {
       ensure();
@@ -184,6 +200,7 @@ function createSongAudio() {
       stop();
       if (ctx) ctx.close();
       ctx = null;
+      previewBus = null;
     }
   };
 }
