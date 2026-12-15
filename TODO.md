@@ -5,22 +5,6 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
-- **Sparks: search/edit existing sparks through the Android accessibility
-  interface, plus live near-duplicate suggestions.** Two related pieces:
-  (1) the Android accessibility service
-  (`android/.../SparkAccessibilityService.kt`) currently only captures
-  new sparks (3.9/3.10-adjacent) — extend it to also search and edit
-  existing ones from wherever it's invoked, not just add new ones. (2)
-  While typing a new spark (both there and in the web app's
-  `SparkCaptureForm.jsx`), show the ~5 most similar existing sparks live
-  as a duplicate-avoidance aid — this reuses `lib/statementsEngine.js`'s
-  `similarityScores` (already built for exactly this kind of "rank stored
-  phrases by similarity to a query" query, see `useSparkSimilarity.js`'s
-  `findSimilar`), so the web side is mostly wiring + a debounced
-  UI, not new matching logic. The Android side needs its own design pass
-  first — how much of the existing web matching logic it can reach (is
-  there any bridge between the Kotlin accessibility service and the web
-  app's JS, or does it need its own separate implementation/API call?).
 - **Image utility app.** View images; on mobile, capture photos of paper
   documents directly in-app. Square-select a region to save as its own
   image file with increased contrast applied (paper-to-PDF-style
@@ -37,13 +21,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
-- **Share-target screenshot capture for sparks.** Tapping "Share" on an
-  Android screenshot notification should land in the capture form with the
-  image attached. Needs `share_target` in the manifest plus a service-worker
-  `fetch` handler for the multipart POST, which means switching
-  `vite-plugin-pwa` from `generateSW` to `injectManifest` — a caching-behavior
-  change to make deliberately (CLAUDE.md 3.1/3.2). The file picker's Recent
-  tab covers the need meanwhile.
 - **Compress `server/` responses.** No `compression` middleware in
   `server/src/app.js`; JSON/text typically shrinks 70-80%. Mechanical,
   backend-only, direct mobile-data win.
@@ -76,6 +53,10 @@ _(none)_
 
 ## Verify
 
+- **Sparks capture: similar sparks while typing, Find and edit in the quick sheet, share a screenshot.** Checked in a browser against a stub backend at phone width: similar sparks appear under the text box, Find lists and edits a spark, and the built service worker stores a POSTed picture and redirects to the capture form. Not checked: on a real Android device (accessibility button sheet, the share sheet of an installed app), the shared picture arriving in the form, delete from Find, real Drive.
+  1. Sparks page → New spark, type a few words: after a moment up to 5 "Similar sparks you already have" show with their category and score, following the line the caret is on.
+  2. On Android, tap the accessibility button (or widget / tile): the sheet has Add and Find. Find → type words → tap a spark → change its text or category → Save; Delete removes it.
+  3. Install the site as an app on Android (Chrome → Install app; reinstall if it was installed before this change). Take a screenshot → Share → store: the capture form opens with the picture attached; add a caption and category and save.
 - **MIDI editor (.song).** Checked in a browser against a stub backend at desktop width: new song, piano and drum patterns, placing blocks, repeat by dragging, play/stop, reload, and a 5-note sine-tone file turned into the right 5 notes. Unverified: a real microphone and real singing, saving the take's audio to Drive (needs Google sign-in), how it sounds, real touch, the exported .mid in another program.
   1. Sidebar + → New song. Press + Piano, click the grid to add notes (drag right for longer ones, click a note to remove it). Play pattern plays it.
   2. Click the timeline at the top: a block of the selected pattern appears. Drag it to move it, drag its right edge to repeat it. With the block selected, change Volume, Reverb and Transpose and hear the difference with Play song.
