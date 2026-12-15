@@ -198,7 +198,11 @@ function useSparks(token, folder, sync) {
     if (!res.ok) throw new Error(res.status === 401 ? 'Sign in with Google first.' : 'Could not link the phone.');
     const { key } = await res.json();
     const api = new URL(BACKEND_URL || '/', window.location.href).toString().replace(/\/$/, '');
-    return `storesparks://link?key=${encodeURIComponent(key)}&api=${encodeURIComponent(api)}`;
+    // `state` is the one-time code the Android app opened this page with;
+    // it only accepts a link that carries it back. An intent: URL names
+    // the app's package, so no other app claiming storesparks:// gets the key.
+    const state = new URLSearchParams(window.location.search).get('state') || '';
+    return `intent://link?key=${encodeURIComponent(key)}&api=${encodeURIComponent(api)}&state=${encodeURIComponent(state)}#Intent;scheme=storesparks;package=com.bloxy996.storesparks;end`;
   }, [token, ensureSparkFile]);
 
   // { category, textLines, linkedFileIds, screenshotFile } -> saves one or

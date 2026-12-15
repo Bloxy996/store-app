@@ -22,7 +22,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 // manifest, this activity is singleTask so they land in onNewIntent):
 //   storesparks://done  -> close the sheet
 //   storesparks://open  -> open the full PWA, close the sheet
-//   storesparks://link?key=..&api=..  -> the key for the native panel's
+//   storesparks://link?key=..&api=..&state=..  -> the key for the native panel's
 //       saves (SparkQueue.link), sent by the page's "Link phone" button
 // Closing the tab with its own X/back lands in onResume, which also closes
 // this (otherwise-blank) activity.
@@ -61,7 +61,7 @@ class SparkCaptureActivity : Activity() {
                 finish()
             }
             "link" -> {
-                val linked = SparkQueue.link(this, intent.data?.getQueryParameter("key"), intent.data?.getQueryParameter("api"))
+                val linked = SparkQueue.link(this, intent.data?.getQueryParameter("key"), intent.data?.getQueryParameter("api"), intent.data?.getQueryParameter("state"))
                 Toast.makeText(this, if (linked) R.string.link_done else R.string.link_failed, Toast.LENGTH_LONG).show()
                 if (linked) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 finish()

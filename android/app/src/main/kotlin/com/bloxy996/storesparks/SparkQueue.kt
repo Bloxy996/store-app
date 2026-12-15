@@ -27,6 +27,7 @@ import org.json.JSONObject
 object SparkQueue {
     private const val PREFS = "sparks"
     private const val JOB_ID = 1
+    private const val BATCH = 200
     private const val LINK_WINDOW_MS = 10 * 60 * 1000L
     private val io = Executors.newSingleThreadExecutor()
 
@@ -36,14 +37,22 @@ object SparkQueue {
 
     // The link only lands if this app asked for it moments ago, so another
     // app or page can't point the queue at a server of its own.
-    fun expectLink(context: Context) = prefs(context).edit().putLong("linkAskedAt", System.currentTimeMillis()).apply()
+    // Returns the page to open: it carries a one-time code that the link
+    // must bring back.
+    fun expectLink(context: Context): String {
+        val state = java.util.UUID.randomUUID().toString()
+        prefs(context).edit().putLong("linkAskedAt", System.currentTimeMillis()).putString("linkState", state).apply()
+        return "$SPARK_LINK_URL&state=$state"
+    }
 
-    fun link(context: Context, key: String?, api: String?): Boolean {
+    fun link(context: Context, key: String?, api: String?, state: String?): Boolean {
         val p = prefs(context)
         val asked = p.getLong("linkAskedAt", 0)
+        val expected = p.getString("linkState", null)
         if (key.isNullOrEmpty() || api.isNullOrEmpty() || !api.startsWith(SPARK_API_SCHEME)) return false
+        if (expected.isNullOrEmpty() || state != expected) return false
         if (System.currentTimeMillis() - asked > LINK_WINDOW_MS) return false
-        p.edit().putString("key", key).putString("api", api.trimEnd('/')).remove("linkAskedAt").putBoolean("needsLink", false).apply()
+        p.edit().putString("key", key).putString("api", api.trimEnd('/')).remove("linkAskedAt").remove("linkState").putBoolean("needsLink", false).apply()
         flush(context)
         refreshCategories(context)
         return true

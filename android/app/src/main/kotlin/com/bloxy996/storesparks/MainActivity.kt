@@ -42,8 +42,7 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         })
         button(R.string.main_link) {
-            SparkQueue.expectLink(this)
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SPARK_LINK_URL)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SparkQueue.expectLink(this))))
         }
         button(R.string.main_accessibility) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button(R.string.main_add_now) { startActivity(panelIntent()) }

@@ -72,8 +72,9 @@ screen.
 The panel can't use Chrome's sign-in, so it saves through the server with
 a key. Open the Store Sparks icon → **Link phone**. The web app opens at
 `?link=phone`; tap **Link phone** there and it hands the key back through
-`storesparks://link`. The key only lands if you started from the app in
-the last 10 minutes and the server address is `https://`. The key is the
+`storesparks://link`, addressed to this app's package. The key only lands
+if it carries the one-time code the app opened the page with, within 10
+minutes, and the server address is `https://`. The key is the
 server's encrypted copy of your Google sign-in plus the two spark file
 ids; it is useless without the server's `SESSION_SECRET`. Signing out of
 the web app cancels it (link again after signing back in).
