@@ -1040,9 +1040,14 @@ function contrastDotColor(hex) {
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);
   const b = parseInt(full.slice(4, 6), 16);
-  if ([r, g, b].some((n) => Number.isNaN(n))) return '#ffffff';
+  if ([r, g, b].some((n) => Number.isNaN(n))) return '#a8a8a8';
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.55 ? '#000000' : '#ffffff';
+  // A grey 60% of the way from the canvas colour to white (or black), not
+  // pure white/black: visible on any background without glaring on a
+  // mid-dark one.
+  const to = luminance > 0.55 ? 0 : 255;
+  const mix = (n) => Math.round(n + (to - n) * 0.6).toString(16).padStart(2, '0');
+  return `#${mix(r)}${mix(g)}${mix(b)}`;
 }
 
 
