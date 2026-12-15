@@ -227,8 +227,11 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // View mode hides the editing-only overlay (vertex dots, the dashed
   // guide for 0px-weight edges/circles, selection UI) so the canvas reads
   // exactly like the exported SVG. Edit mode is the default.
-  const [viewMode, setViewMode] = useState(false);
+  const [viewModeOn, setViewMode] = useState(false);
   const [playing, setPlaying] = useState(false);
+  // Playback is look-only, like View mode: an edit begun on one frame must
+  // not land on the frame that happens to be showing when it finishes.
+  const viewMode = viewModeOn || playing;
   const [onionSkin, setOnionSkin] = useState(true);
   const [activeLayerId, setActiveLayerId] = useState(null); // null = "use doc.layers[0]" (see safeActiveLayerId) — lets a freshly-loaded/undone doc always resolve to a real layer without a mount-order race
   const [snapCrossLayer, setSnapCrossLayer] = useState(true);
@@ -2027,7 +2030,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         onToggleLayersPanel={() => setLayersPanelOpen((v) => !v)}
         descriptionPanelOpen={descriptionPanelOpen}
         onToggleDescriptionPanel={() => setDescriptionPanelOpen((v) => !v)}
-        viewMode={viewMode}
+        viewMode={viewModeOn}
+        locked={viewMode}
         onToggleViewMode={() => {
           setViewMode((v) => !v);
           // Reset to a neutral tool and clear every selection/in-progress
