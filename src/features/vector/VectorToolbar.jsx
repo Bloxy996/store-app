@@ -11,6 +11,7 @@ import {
   IconLayoutGrid,
   IconMaximize,
   IconPolylineTool,
+  IconPen,
   IconRedo,
   IconStickyNote,
   IconType,
@@ -48,8 +49,9 @@ const IconLockRatio = (p) => (
 const TOOLS = [
   { id: 'select', name: 'Select', label: 'Select (V)', Icon: IconCursorTool },
   { id: 'vertex', name: 'Vertex', label: 'Vertex — click to place, click an edge to subdivide it (P)', Icon: IconVertexTool },
-  { id: 'edge', name: 'Edge', label: 'Edge — click two vertices in turn (E)', Icon: IconEdgeTool },
+  { id: 'edge', name: 'Edge', label: 'Edge — click or drag between two points; empty spots get a new vertex (E)', Icon: IconEdgeTool },
   { id: 'polyline', name: 'Polyline', label: 'Polyline — click to chain vertices, click the start point or press Enter/Escape to finish (L)', Icon: IconPolylineTool },
+  { id: 'draw', name: 'Draw', label: 'Draw — freehand stroke, turned into vertices and edges when you let go (D)', Icon: IconPen },
   { id: 'circle', name: 'Circle', label: 'Circle — click to place, drag to set radius (C)', Icon: IconCircleTool },
   { id: 'text', name: 'Text', label: 'Text — click to place, drag to size the box (T)', Icon: IconType },
   { id: 'axis', name: 'Snap axis', label: 'Snap axis — draw a persistent reference/snap line, always visible in Edit mode (X)', Icon: IconAxisTool },
@@ -109,6 +111,8 @@ function VectorToolbar(props) {
     hasCircleSelection,
     hasTextSelection,
     activeStyle,
+    drawSmoothing,
+    onSetDrawSmoothing,
     onSetColor,
     onSetThickness,
     activeRadius,
@@ -134,6 +138,7 @@ function VectorToolbar(props) {
     onToggleProportionalScaling,
     onOpenImagePicker,
     viewMode,
+    locked = viewMode,
     onToggleViewMode,
     onUndo,
     onRedo,
@@ -157,12 +162,18 @@ function VectorToolbar(props) {
           none of it applies to a canvas you're only looking at, not
           editing. The view-mode toggle itself, plus zoom/undo/export,
           stay live outside of it. */}
-      <fieldset className="vector-toolbar-fieldset" disabled={viewMode}>
+      <fieldset className="vector-toolbar-fieldset" disabled={locked}>
         <div className="vector-toolbar-group">
           <span className="vector-toolbar-label">Stroke</span>
           <ColorAlphaField color={activeStyle.color} onChange={onSetColor} title="Edge/outline color for the next edge or circle you draw — drag the opacity slider to 0 for a transparent color" />
           <SliderNumber value={activeStyle.thickness} onChange={onSetThickness} min={0} max={40} title="Edge/outline weight for the next edge or circle you draw — 0 draws no ink at all, but stays visible/selectable as a dashed guide in Edit mode" />
         </div>
+        {tool === 'draw' && (
+          <div className="vector-toolbar-group">
+            <span className="vector-toolbar-label">Smoothing</span>
+            <SliderNumber value={drawSmoothing} onChange={onSetDrawSmoothing} min={0} max={20} title="How much a freehand stroke is simplified: higher gives fewer vertices and straighter lines" />
+          </div>
+        )}
         {showCircle && (
           <div className="vector-toolbar-group">
             <span className="vector-toolbar-label">Circle</span>

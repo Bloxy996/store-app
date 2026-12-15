@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 
-import { ImageEmbed } from '../../components/LinkEmbeds.jsx';
+import { ImageEmbed, VectorEmbed } from '../../components/LinkEmbeds.jsx';
 import { IconFile, IconLink2 } from '../../components/icons.jsx';
 import { MiniMarkdownEditor } from '../../components/MiniMarkdownEditor.jsx';
 import { AudioEmbed, VideoEmbed } from '../assets/AssetPane.jsx';
@@ -20,6 +20,13 @@ function CanvasFileNodeContent({ node, allFilesById, handlers, linkIndex }) {
     return (
       <div className="canvas-embed canvas-embed-image">
         <ImageEmbed token={handlers.token} fileId={meta.id} name={meta.name} onOpen={() => handlers.onOpenById(meta.id)} />
+      </div>
+    );
+  }
+  if (meta.kind === 'vector') {
+    return (
+      <div className="canvas-embed canvas-embed-image">
+        <VectorEmbed token={handlers.token} file={meta} getOpenContent={handlers.getOpenContent} onEdit={() => handlers.onOpenById(meta.id)} />
       </div>
     );
   }

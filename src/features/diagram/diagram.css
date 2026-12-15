@@ -1,4 +1,4 @@
-/* Shared by the flowchart and whiteboard editors. */
+/* Shared by the flowchart and timeline editors. */
 .diagram-view {
   flex: 1;
   display: flex;
@@ -174,12 +174,4 @@
   .diagram-picker input {
     font-size: 16px; /* stops iOS zooming the page on focus */
   }
-}
-
-.board-text-editor {
-  text-align: left;
-  line-height: 1.25;
-  background: transparent;
-  white-space: pre;
-  overflow: hidden;
 }

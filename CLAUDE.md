@@ -8,7 +8,7 @@ Task tracking lives in `TODO.md` (workflow: section 9), not here.
 
 **store** (lowercase) — a note/file app that reads and writes `.md` notes
 (and `.base` database, `.canvas` board, `.vec` vector art, `.flow`
-flowchart, `.board` whiteboard, `.timeline` files) to the
+flowchart, `.timeline` files) to the
 user's Google Drive. React SPA + PWA, backed by a real Node/Express
 server (`server/`) — see section 2's "Hosting" bullet for where it
 deploys. The backend is not limited to being an OAuth relay — it's a
@@ -322,9 +322,8 @@ src/
                      DbCalendarView/DbChartView/DbTimelineView, dbDateUtils,
                      DbViewPanel, DbModals, DatabaseView
     diagram/        useDiagram.js (JSON doc + undo, pan/zoom/pinch), exportSvg.js,
-                     diagram.css — shared by flowchart/ and whiteboard/
+                     diagram.css — shared by flowchart/ and timeline/
     flowchart/      flowState.js (.flow schema, edge geometry), FlowchartView
-    whiteboard/     boardState.js (.board schema, hit-testing), WhiteboardView
     projects/       workspacePaneFiles.js, projectIcons.jsx, HomeView, ProjectForm, ScopeSwitcher,
                      workspace.css (3.11)
     codex/          CodexView (3.11)
