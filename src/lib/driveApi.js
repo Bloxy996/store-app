@@ -130,7 +130,7 @@ async function driveListVaultContentInFolders(token, folderIds) {
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'listStoreFiles', folders: folderIds.join(',') });
     // The proxy only tells images from notes; classify here so .base,
-    // .canvas, .vec, .flow and .board files keep their own editors.
+    // .canvas, .vec and .flow files keep their own editors.
     return ((await res.json()).files || []).map((f) => ({ ...f, kind: classifyKind(f.name, f.mimeType) }));
   }
   // Any real file (notes, images, video, audio, PDFs, zips, whatever) syncs
