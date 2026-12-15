@@ -431,7 +431,7 @@ export default function App() {
           if (text === null) throw new Error('Reconnect to open this file.');
           // Databases aren't part of the note search/tag index — only
           // notes' bodies get indexed for full-text search.
-          if (meta.kind === 'note') vaultIndex.updateBody(fileId, text);
+          if (meta.kind === 'note') vaultIndex.updateBody(fileId, text, offline.isOnline ? meta.modifiedTime : undefined);
           setBuffers((prev) => ({ ...prev, [fileId]: { content: text, baseContent: text, dirty: false, saving: false, loading: false, modifiedTime: meta.modifiedTime } }));
         })
         .catch(async (err) => {
