@@ -93,7 +93,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
           })}
         </div>
       </div>
-      <button className="icon-btn spark-delete-btn" title="Delete spark" onClick={() => onDelete(s.id)}>
+      <button className="icon-btn spark-delete-btn" title="Delete spark" disabled={busy} onClick={() => onDelete(s.id)}>
         {busy ? <IconLoader size={12} /> : <IconTrash size={12} />}
       </button>
     </div>
