@@ -136,11 +136,19 @@ object SparkQueue {
         return (0 until saved.length()).map { saved.getString(it) }
     }
 
+    // The last few categories used on this phone: the server's list does not
+    // know them until the web app has taken the sparks in.
+    private fun recentHere(context: Context): List<String> {
+        val saved = JSONArray(prefs(context).getString("recentHere", "[]"))
+        return (0 until saved.length()).map { saved.getString(it) }
+    }
+
     // Puts a just-used category first without waiting for the server.
     fun rememberCategory(context: Context, category: String) {
         if (category.isBlank()) return
         val next = listOf(category) + categories(context).filter { it != category }
-        prefs(context).edit().putString("categories", JSONArray(next).toString()).apply()
+        val recent = (listOf(category) + recentHere(context).filter { it != category }).take(5)
+        prefs(context).edit().putString("categories", JSONArray(next).toString()).putString("recentHere", JSONArray(recent).toString()).apply()
     }
 
     fun refreshCategories(context: Context) {
@@ -152,11 +160,9 @@ object SparkQueue {
             try {
                 val (status, body) = request(api, key, "GET", "/api/sparks/categories", null)
                 if (status == 200) {
-                    // Categories used here but not yet in the store stay listed.
                     val server = JSONObject(body).getJSONArray("categories")
                     val list = (0 until server.length()).map { server.getString(it) }
-                    val queued = readQueue(app).let { q -> (0 until q.length()).map { q.getJSONObject(it).getString("category") } }.filter { it.isNotEmpty() }
-                    p.edit().putString("categories", JSONArray((queued + list).distinct()).toString()).apply()
+                    p.edit().putString("categories", JSONArray((recentHere(app) + list).distinct()).toString()).apply()
                 }
             } catch (e: Exception) {
                 // Keep the cached list.

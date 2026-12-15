@@ -84,10 +84,12 @@ the web app cancels it (link again after signing back in).
 Save writes to a queue on the phone first (`SparkQueue.kt`), then posts it
 to `/api/sparks/append`. With no connection, or before linking, sparks
 wait in the queue; a `JobScheduler` job sends them once the phone is back
-online. The server appends them to `.store/spark-inbox.txt`, never to
-`spark.txt` itself, and the web app folds that file into your sparks the
-next time it syncs (`useSparks.js`). They arrive in the Inbox, under the
-category you picked. Exact duplicates are dropped at that point.
+online. The server writes each save as its own new file,
+`.store/spark-inbox-*.txt`, never to `spark.txt` itself and never over an
+earlier save. The web app adds those files' sparks to your list the next
+time it syncs (`useSparks.js`) and removes a file only after the list is
+saved, so a save can't be lost between the two. They arrive in the Inbox,
+under the category you picked. Exact duplicates are dropped at that point.
 
 ## Before building
 

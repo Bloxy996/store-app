@@ -223,13 +223,17 @@ See `android/README.md` for the Android entry points.
 
 Phone link: the Android panel has no browser session, so
 `server/src/routes/sparks.js` gives it a key (`POST /api/sparks/link`,
-cookie-authed: the refresh token and the two file ids sealed with
+cookie-authed: the refresh token, the `.store` folder id and
+`spark.txt`'s id sealed with
 `SESSION_SECRET`) and accepts `POST /api/sparks/append` and
-`GET /api/sparks/categories` with that key as a Bearer token. Appends go
-to `.store/spark-inbox.txt`, never to `spark.txt`, because the web app
-rewrites `spark.txt` whole. `useSparks.js` folds the inbox file into the
-sparks (through `dedupeCapture`) when sync shows it changed, then removes
-the lines it took. `SparkLinkPhone.jsx` is the `?link=phone` page that
+`GET /api/sparks/categories` with that key as a Bearer token. Each append
+creates a new `.store/spark-inbox-*.txt` file, never touching `spark.txt`,
+because the web app rewrites `spark.txt` whole. Inbox files are written
+once and never changed, so no save can overwrite another. `useSparks.js`
+folds them into the sparks (one copy per spark id, then `dedupeCapture`)
+and trashes a file only after `spark.txt` is saved; on any failure the
+files stay and it tries again. Keep it that way: no shared file that both
+sides rewrite. `SparkLinkPhone.jsx` is the `?link=phone` page that
 hands the key to the app through `storesparks://link`.
 The compact view also has a Find tab (`SparkFinder.jsx`: search, edit,
 delete existing sparks). While a spark is typed, `SparkCaptureForm.jsx`
