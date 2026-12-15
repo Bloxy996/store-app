@@ -29,6 +29,7 @@ import { PopoutWindow } from './features/panes/PopoutWindow.jsx';
 import { SearchPanel } from './features/search/SearchPanel.jsx';
 import { ExplorerPanel } from './features/sidebar/ExplorerPanel.jsx';
 import { SparkQuickCapture, EMBED_SPARK } from './features/sparks/SparkQuickCapture.jsx';
+import { LINK_PHONE, SparkLinkPhone } from './features/sparks/SparkLinkPhone.jsx';
 import { useSparks } from './hooks/useSparks.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
@@ -1909,6 +1910,7 @@ export default function App() {
     const { label, pct } = loadingStepProps({ phase: 'opening', loaded: 0, total: 0 });
     return <OnboardingFlow step="loading" loadingLabel={label} loadingPct={pct} />;
   }
+  if (LINK_PHONE) return <SparkLinkPhone linkPhone={sparks.linkPhone} loaded={sparks.loaded} />;
   if (EMBED_SPARK) {
     return <SparkQuickCapture token={token} sparks={sparks.sparks} loaded={sparks.loaded} busy={sparks.busy} error={sparks.error} filesMeta={sync.filesMeta} getBody={vaultIndex.getBody} onSubmit={sparks.addSparkCapture} suggestSimilar={sparkSimilarity.suggestSimilar} saveSparks={sparks.saveSparks} deleteSpark={sparks.deleteSpark} />;
   }

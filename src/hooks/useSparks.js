@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { BACKEND_URL } from '../lib/vaultConfig.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveUpdateFileContent, driveUploadBinary } from '../lib/driveApi.js';
 import {
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FILE_NAME,
+  SPARK_INBOX_FILE_NAME,
   SPARK_FOLDER_NAME,
   buildSparkCategoryTree,
   buildSparksByFileId,
@@ -37,10 +39,16 @@ function useSparks(token, folder, sync) {
   const [error, setError] = useState('');
   // Cached across renders so a second capture in the same session doesn't
   // re-resolve folder/file ids; reset whenever the vault folder changes.
-  const idsRef = useRef({ folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null });
+  const idsRef = useRef({ folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null, inboxFileId: null });
+  // The list as last saved, for work that finishes after a render.
+  const sparksRef = useRef(sparks);
+  sparksRef.current = sparks;
+  // The inbox file's modifiedTime when it was last folded in.
+  const inboxSeenRef = useRef('');
 
   useEffect(() => {
-    idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null };
+    idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null, inboxFileId: null };
+    inboxSeenRef.current = '';
     setSparks([]);
     setCategoryOrder([]);
     setLoaded(false);
@@ -124,10 +132,66 @@ function useSparks(token, folder, sync) {
       const { sparkFileId } = await ensureSparkFile();
       await driveUpdateFileContent(token, sparkFileId, serializeSparkFile(nextSparks));
       clearLegacySortedCategories();
+      sparksRef.current = nextSparks;
       setSparks(nextSparks);
     },
     [token, ensureSparkFile]
   );
+
+  // Sparks written on the phone's floating panel land in
+  // `.store/spark-inbox.txt` (server/src/routes/sparks.js), because this
+  // hook rewrites spark.txt whole. Fold them in whenever that file changes:
+  // add the new ones (same duplicate rule as a capture), then take them out
+  // of the inbox file.
+  const inboxFile = sync.internalFiles.find((f) => f.name === SPARK_INBOX_FILE_NAME && f.parents?.[0] === sync.internalFolder?.id);
+  useEffect(() => {
+    if (!token || !loaded || busy || !inboxFile) return;
+    idsRef.current.inboxFileId = inboxFile.id;
+    const stamp = `${inboxFile.id}:${inboxFile.modifiedTime || ''}`;
+    if (inboxSeenRef.current === stamp) return;
+    inboxSeenRef.current = stamp;
+    let stale = false;
+    (async () => {
+      const incoming = parseSparkFile(await driveGetFileContent(token, inboxFile.id));
+      if (!incoming.length || stale) return;
+      setBusy(true);
+      try {
+        const have = new Set(sparksRef.current.map((s) => s.id));
+        const checked = dedupeCapture(sparksRef.current, incoming.filter((s) => !have.has(s.id)));
+        if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
+        // Re-read: the phone may have added more while this was saving.
+        const taken = new Set(incoming.map((s) => s.id));
+        const rest = (await driveGetFileContent(token, inboxFile.id)).split('\n').filter((line) => line.trim() && !taken.has(line.split('\t')[0]));
+        await driveUpdateFileContent(token, inboxFile.id, rest.length ? `${rest.join('\n')}\n` : '');
+      } finally {
+        setBusy(false);
+      }
+    })().catch(() => {
+      // Try again on the next sync.
+      inboxSeenRef.current = '';
+    });
+    return () => {
+      stale = true;
+    };
+  }, [token, loaded, busy, inboxFile?.id, inboxFile?.modifiedTime, persist]);
+
+  // Links the Android companion: makes sure the inbox file exists, asks the
+  // server for a key bound to it, and returns the storesparks:// address
+  // that hands the key to the companion app.
+  const linkPhone = useCallback(async () => {
+    const { folderId, sparkFileId } = await ensureSparkFile();
+    if (!idsRef.current.inboxFileId) idsRef.current.inboxFileId = (await driveCreateFile(token, folderId, SPARK_INBOX_FILE_NAME, '', 'txt', 'text/plain')).id;
+    const res = await fetch(`${BACKEND_URL}/api/sparks/link`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inboxFileId: idsRef.current.inboxFileId, sparkFileId })
+    });
+    if (!res.ok) throw new Error(res.status === 401 ? 'Sign in with Google first.' : 'Could not link the phone.');
+    const { key } = await res.json();
+    const api = new URL(BACKEND_URL || '/', window.location.href).toString().replace(/\/$/, '');
+    return `storesparks://link?key=${encodeURIComponent(key)}&api=${encodeURIComponent(api)}`;
+  }, [token, ensureSparkFile]);
 
   // { category, textLines, linkedFileIds, screenshotFile } -> saves one or
   // more new sparks (see buildSparksFromCapture for the split-vs-single
@@ -239,6 +303,7 @@ function useSparks(token, folder, sync) {
     addSparkCapture,
     deleteSpark,
     saveSparks,
+    linkPhone,
     categoryTree,
     renameCategory,
     saveCategoryOrder,

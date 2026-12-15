@@ -2,11 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      No permissions: the capture sheet is a Chrome Custom Tab (the browser
-      does the networking) and the accessibility button is drawn by the
-      system. <queries> only lets SparkCaptureActivity see which installed
-      browsers support Custom Tabs.
+      INTERNET: the floating panel posts what it saved to the store's own
+      server (SparkQueue.kt). ACCESS_NETWORK_STATE: lets the retry job wait
+      for a connection. The bubble is an accessibility overlay, so there is
+      no "draw over other apps" permission. <queries> only lets
+      SparkCaptureActivity see which installed browsers support Custom Tabs.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <queries>
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
@@ -29,10 +33,26 @@
             </intent-filter>
         </activity>
 
+        <!-- The native floating panel as a window (widget, tile, launcher). -->
+        <activity
+            android:name=".SparkPanelActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SparkPanel"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
+        <!-- Sends the saved sparks once the phone is back online. -->
+        <service
+            android:name=".SparkFlushJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!--
-          The floating capture sheet (see SparkCaptureActivity.kt). Exported
+          The web capture sheet (see SparkCaptureActivity.kt). Exported
           only for its storesparks:// scheme, which the page uses to say
-          "done"/"open app"; singleTask so those land in onNewIntent and pop
+          "done"/"open app" and to hand over the link key; singleTask so those land in onNewIntent and pop
           the Custom Tab above it.
         -->
         <activity
@@ -70,7 +90,7 @@
         </receiver>
 
         <!--
-          Quick Settings tile — opens the capture sheet.
+          Quick Settings tile — opens the floating panel.
           Must be exported + BIND_QUICK_SETTINGS_TILE-protected (system
           enforced, not a user-facing permission) for the shade to bind
           to it at all.
@@ -87,11 +107,10 @@
         </service>
 
         <!--
-          The floating bubble: Android's own accessibility-button system.
+          The floating bubble and its panel, drawn as accessibility overlays.
           BIND_ACCESSIBILITY_SERVICE is system-enforced (only the OS may
-          bind to it), and the config below requests ONLY the
-          accessibility button — no window-content reading, no gesture
-          capture (see accessibility_service_config.xml).
+          bind to it); the config reads no window content and captures no
+          gestures (see accessibility_service_config.xml).
         -->
         <service
             android:name=".SparkAccessibilityService"

@@ -36,6 +36,9 @@ import { duplicateKey, formattingDensity } from './phraseText.js';
 const SPARK_FOLDER_NAME = '.store';
 const SPARK_ATTACHMENTS_FOLDER_NAME = 'spark-attachments';
 const SPARK_FILE_NAME = 'spark.txt';
+// Sparks from the Android companion's floating panel, waiting to be folded
+// into spark.txt (same line format; see useSparks.js).
+const SPARK_INBOX_FILE_NAME = 'spark-inbox.txt';
 // Order of the categories in the Sparks list: a JSON array of full paths.
 const SPARK_CATEGORY_ORDER_FILE_NAME = 'spark-categories.json';
 
@@ -475,7 +478,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { SPARK_INBOX_FILE_NAME, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

@@ -1,0 +1,137 @@
+import crypto from 'node:crypto';
+
+import express, { Router } from 'express';
+import { sealData, unsealData } from 'iron-session';
+
+import { config } from '../config.js';
+import * as drive from '../driveClient.js';
+import { ensureFreshAccessToken, refreshAccessToken } from '../googleAuth.js';
+import { getSession } from '../session.js';
+
+// ---------------------------------------------------------------------------
+// Sparks from the Android companion's native floating panel.
+//
+// The panel can't use the browser's session cookie, so the web app links
+// the phone once: POST /api/sparks/link (cookie-authed) seals the refresh
+// token and two Drive file ids into a key the companion keeps. The key is
+// encrypted with the session secret, like the cookie, so nothing is stored
+// here; signing out in the web app revokes the refresh token and kills it.
+//
+// The companion never touches spark.txt: the web app rewrites that file
+// whole on every save and would drop lines added behind its back. It
+// appends to `.store/spark-inbox.txt` instead (same line format), which
+// the web app folds into spark.txt when it next loads (useSparks.js).
+// ---------------------------------------------------------------------------
+const router = Router();
+
+const MAX_SPARKS_PER_CALL = 500;
+const MAX_TEXT = 20000;
+
+// Access tokens per key, so a burst of saves refreshes once. Lost on a
+// restart or a cold serverless start, which only costs one refresh.
+const accessTokens = new Map(); // key hash -> { token, expiresAt }
+
+const clean = (s, max) => String(s ?? '').replace(/[\t\n\r]+/g, ' ').trim().slice(0, max);
+
+async function requireLinkKey(req, res, next) {
+  const key = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '')?.[1];
+  let link = null;
+  try {
+    if (key) link = await unsealData(key, { password: config.sessionSecret, ttl: 0 });
+  } catch {
+    link = null;
+  }
+  if (!link?.r || !link.i || !link.s) {
+    res.status(401).json({ error: 'Not linked' });
+    return;
+  }
+  try {
+    const hash = crypto.createHash('sha256').update(key).digest('hex');
+    let cached = accessTokens.get(hash);
+    if (!cached || Date.now() >= cached.expiresAt) {
+      const { access_token, expires_in } = await refreshAccessToken(link.r);
+      cached = { token: access_token, expiresAt: Date.now() + Math.max(0, (expires_in || 3600) - 60) * 1000 };
+      accessTokens.set(hash, cached);
+    }
+    req.accessToken = cached.token;
+    req.link = link;
+    next();
+  } catch (err) {
+    // invalid_grant: signed out or access removed, the phone must link again.
+    if (err.code === 'invalid_grant') res.status(401).json({ error: 'Not linked' });
+    else res.status(502).json({ error: 'Could not reach Google' });
+  }
+}
+
+function fail(res, err, label) {
+  // A deleted inbox file can't come back by retrying: link again.
+  if (err.status === 404) {
+    res.status(401).json({ error: 'Not linked' });
+    return;
+  }
+  console.error(label, err);
+  res.status(502).json({ error: label });
+}
+
+router.post('/api/sparks/link', express.json(), async (req, res) => {
+  const session = await getSession(req, res);
+  const { inboxFileId, sparkFileId } = req.body || {};
+  if (typeof inboxFileId !== 'string' || typeof sparkFileId !== 'string' || !inboxFileId || !sparkFileId) {
+    res.status(400).json({ error: 'Missing file ids' });
+    return;
+  }
+  try {
+    const accessToken = await ensureFreshAccessToken(session);
+    // Only files this account can actually read.
+    await drive.getFileMetadata(accessToken, inboxFileId);
+    await drive.getFileMetadata(accessToken, sparkFileId);
+    const key = await sealData({ r: session.refreshToken, i: inboxFileId, s: sparkFileId }, { password: config.sessionSecret, ttl: 0 });
+    res.json({ key });
+  } catch (err) {
+    if (err.code === 'unauthenticated' || err.code === 'invalid_grant') res.status(401).json({ error: 'Not signed in' });
+    else res.status(err.status || 502).json({ error: 'Could not link' });
+  }
+});
+
+// { sparks: [{ id, createdAt, category, text }] } -> appended to the inbox
+// file. An id already there is skipped, so a retried call adds nothing twice.
+router.post('/api/sparks/append', express.json({ limit: '2mb' }), requireLinkKey, async (req, res) => {
+  const incoming = Array.isArray(req.body?.sparks) ? req.body.sparks.slice(0, MAX_SPARKS_PER_CALL) : [];
+  try {
+    const raw = await drive.getFileContent(req.accessToken, req.link.i);
+    const have = new Set(raw.split('\n').map((line) => line.split('\t')[0]));
+    const lines = [];
+    incoming.forEach((s) => {
+      const id = clean(s?.id, 64);
+      const text = clean(s?.text, MAX_TEXT);
+      if (!id || !text || have.has(id)) return;
+      have.add(id);
+      // id, createdAt, category, links, screenshot, ~meta (in the Inbox), text
+      lines.push([id, Number(s.createdAt) || Date.now(), clean(s.category, 200), '', '', '~u=1', text].join('\t'));
+    });
+    if (lines.length) {
+      const body = raw && !raw.endsWith('\n') ? `${raw}\n` : raw;
+      await drive.updateFileContent(req.accessToken, req.link.i, `${body}${lines.join('\n')}\n`);
+    }
+    res.json({ ok: true, saved: lines.length });
+  } catch (err) {
+    fail(res, err, 'Spark save failed');
+  }
+});
+
+// The categories in use, most recently used first, for the panel's picker.
+router.get('/api/sparks/categories', requireLinkKey, async (req, res) => {
+  try {
+    const [sparks, inbox] = await Promise.all([drive.getFileContent(req.accessToken, req.link.s), drive.getFileContent(req.accessToken, req.link.i)]);
+    const latest = new Map();
+    `${sparks}\n${inbox}`.split('\n').forEach((line) => {
+      const [, createdAt, category] = line.split('\t');
+      if (category) latest.set(category, Math.max(latest.get(category) || 0, Number(createdAt) || 0));
+    });
+    res.json({ categories: Array.from(latest.entries()).sort((a, b) => b[1] - a[1]).map(([c]) => c) });
+  } catch (err) {
+    fail(res, err, 'Spark categories failed');
+  }
+});
+
+export { router as sparksRouter };

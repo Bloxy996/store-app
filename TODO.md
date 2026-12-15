@@ -139,6 +139,12 @@ _(none)_
   5. Press Alt D: `Daily Notes/<today>` is created and opened; pressing it again reopens the same note.
   Not machine-checked: real Google Drive (built and reviewed only).
 
+- **Android: floating bubble and native capture panel, Link phone.** Built and run on an API 34 emulator against a stub server (bubble, panel, save before linking, link, category chips, retry after the server was down). A real phone, the `?link=phone` page in Chrome and real Drive are unverified.
+  1. Deploy the server (new `/api/sparks/*` routes), install the new APK, open Store Sparks → Link phone → sign in if asked → Link phone on the page → "Phone linked".
+  2. Settings → Accessibility → Store Sparks on: a bubble appears over every app. Drag it; it stays where you leave it.
+  3. Tap the bubble in another app: the panel opens with the keyboard up. Type, pick a category chip, Save. Open Sparks on the laptop: the spark is in the Inbox under that category.
+  4. Airplane mode → save two sparks → airplane mode off: both arrive within a minute or so.
+  5. Widget and tile open the same panel; More opens the Chrome sheet.
 - **Android quick-add sheet: widget, Quick Settings tile, accessibility button.**
   1. Install the latest APK from the Releases page (uninstall the old one this one time: it's the first build with the fixed signing key; later builds update in place). Open the Store Sparks icon once.
   2. Long-press home screen → Widgets → Store Sparks and add the "Add a spark…" bar; add the "Add spark" Quick Settings tile; turn on Settings → Accessibility → Store Sparks and its button.

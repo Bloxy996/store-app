@@ -64,12 +64,13 @@ caching, or anything else that's a better fit there than in the browser.
   `--shadow-modal`, `--scrim`; shared controls are `.ui-btn`, `.ui-input`,
   `.ui-select`, `.ui-label`, `.ui-card`, `.ui-pop` (bottom of `theme.css`)
   — use them for new UI instead of restating button/field CSS.
-- **Android companion:** `android/` — standalone Gradle project, three
-  deep-link entry points (home-screen widget, Quick Settings tile,
-  accessibility-button floating button) into the same PWA. Not a native
-  rewrite. `deploy.yml` (a build check on `main`; the site is deployed
-  by Vercel, GitHub Pages is no longer used) builds a debug APK best-effort
-  (never fails that check) and publishes it as `store-sparks.apk`;
+- **Android companion:** `android/` — standalone Gradle project. Its
+  accessibility service draws a floating bubble that opens a native
+  capture panel; the widget and Quick Settings tile open the same panel.
+  The panel queues sparks on the phone and posts them to the server
+  (3.9, "Phone link"). The older Chrome sheet (`?embed=spark`) stays for
+  Find, edit and screenshots. `deploy.yml` builds a debug APK best-effort
+  (never blocks the site deploy) and publishes it as `store-sparks.apk`;
   `SparksPanel.jsx` links to it when present.
 
 ## 3. Architecture notes
@@ -218,7 +219,18 @@ its props in `handlers.sparksPage`) + `SparkCaptureForm.jsx`
 `SparkQuickCapture.jsx`, the compact `?embed=spark` view the Android
 entry points show in a floating Custom Tab sheet; `server/src/routes/
 auth.js` appends `?auth=` via the URL API so sign-in survives that query).
-See `android/README.md` for the three Android entry points.
+See `android/README.md` for the Android entry points.
+
+Phone link: the Android panel has no browser session, so
+`server/src/routes/sparks.js` gives it a key (`POST /api/sparks/link`,
+cookie-authed: the refresh token and the two file ids sealed with
+`SESSION_SECRET`) and accepts `POST /api/sparks/append` and
+`GET /api/sparks/categories` with that key as a Bearer token. Appends go
+to `.store/spark-inbox.txt`, never to `spark.txt`, because the web app
+rewrites `spark.txt` whole. `useSparks.js` folds the inbox file into the
+sparks (through `dedupeCapture`) when sync shows it changed, then removes
+the lines it took. `SparkLinkPhone.jsx` is the `?link=phone` page that
+hands the key to the app through `storesparks://link`.
 The compact view also has a Find tab (`SparkFinder.jsx`: search, edit,
 delete existing sparks). While a spark is typed, `SparkCaptureForm.jsx`
 lists the closest existing sparks (`useSparkSimilarity.js`'s
@@ -389,7 +401,8 @@ vercel.json                          — Vercel build+rewrite config for hosting
 android/                             — separate Gradle project (3.9)
   README.md
   app/src/main/kotlin/.../MainActivity.kt, SparkCaptureActivity.kt, SparkConfig.kt,
-    SparkWidgetProvider.kt, SparkTileService.kt, SparkAccessibilityService.kt
+    SparkWidgetProvider.kt, SparkTileService.kt, SparkAccessibilityService.kt,
+    SparkPanel.kt, SparkPanelActivity.kt, SparkQueue.kt
   app/src/main/res/                  — widget layout, icon, strings
 ```
 

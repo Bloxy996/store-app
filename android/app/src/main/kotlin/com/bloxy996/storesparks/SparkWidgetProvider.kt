@@ -7,15 +7,14 @@ import android.content.Context
 import android.widget.RemoteViews
 
 // The widget is a "tap to add" bar: RemoteViews can't host a text field, so
-// tapping it opens the same floating sheet (SparkCaptureActivity) as the
-// tile and the accessibility button — the real form, not a copy of it.
+// tapping it opens the floating panel (SparkPanelActivity), like the tile.
 // ---------------------------------------------------------------------------
 class SparkWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val pendingIntent = PendingIntent.getActivity(
             context,
             0,
-            context.captureIntent(),
+            context.panelIntent(),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         for (widgetId in appWidgetIds) {

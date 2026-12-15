@@ -5,13 +5,13 @@ import android.os.Build
 import android.service.quicksettings.TileService
 
 // "Add spark" shortcut in the Quick Settings shade: collapses the shade and
-// opens the floating capture sheet (SparkCaptureActivity) over the current app.
+// opens the floating panel (SparkPanelActivity) over the current app.
 // ---------------------------------------------------------------------------
 class SparkTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val intent = captureIntent()
+        val intent = panelIntent()
         // startActivityAndCollapse(Intent) was deprecated in API 34 in
         // favor of the PendingIntent overload; branch to keep both the
         // minSdk and targetSdk happy.

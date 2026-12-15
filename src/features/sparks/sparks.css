@@ -377,6 +377,9 @@ button.spark-thumb-btn {
   text-decoration: none;
   flex-shrink: 0;
 }
+.spark-link-phone {
+  gap: 10px;
+}
 .spark-apk-link:hover {
   color: var(--text-normal);
 }
