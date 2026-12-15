@@ -135,12 +135,14 @@ function createSongAudio() {
     return tone(out, t, dur, { type: synth.wave, freq, detune: synth.detune, attack: synth.attack, release: synth.release, cutoff: synth.cutoff, peak: 0.35, sustain: 0.75 });
   };
 
-  const stop = () => {
+  // `finished`: the song reached its end, so let the last notes ring out.
+  const stop = (finished = false) => {
     if (timer) clearInterval(timer);
     timer = null;
     const ended = run;
     run = null;
-    if (ended) closeBus(ended.bus);
+    if (ended && finished === true) setTimeout(() => ctx && closeBus(ended.bus), 4000);
+    else if (ended) closeBus(ended.bus);
     if (ended?.onEnd) ended.onEnd();
   };
 
@@ -152,7 +154,7 @@ function createSongAudio() {
       if (run.i >= run.notes.length) {
         const end = run.t0 + run.totalSteps * sec;
         if (!run.loop) {
-          if (ctx.currentTime >= end) stop();
+          if (ctx.currentTime >= end) stop(true);
           return;
         }
         if (end > horizon) return;
