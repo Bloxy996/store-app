@@ -165,7 +165,3 @@ _(none)_
   1. Open Tools and pick a folder on your drive (File System Access API: Chromium browsers only).
   2. It produces the XML export like Compile does, and applying edited XML writes back to that folder.
   3. Confirm `/temp/processing` no longer exists in the repo.
-- **GitHub Pages deploy.**
-  1. Push to the deploy branch and confirm the Actions workflow succeeds.
-  2. Open the Pages URL: the app loads with correct asset paths and installs as a PWA.
-  3. Sign in through the Apps Script proxy option (Pages can't run the Node backend).
