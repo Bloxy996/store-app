@@ -56,7 +56,7 @@ function NumField({ value, min, max, onCommit }) {
     setText(String(next));
     if (next !== value) onCommit(next);
   };
-  return <input className="song-num" type="number" min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={apply} onKeyDown={(e) => e.key === 'Enter' && apply()} />;
+  return <input className="song-num" data-dirty={text !== String(value) ? '' : undefined} type="number" min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={apply} onKeyDown={(e) => e.key === 'Enter' && apply()} />;
 }
 
 function SongEditorView({ file, content, onChange, loading, handlers }) {
@@ -398,6 +398,16 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  // A press elsewhere while a number box holds an unapplied value only
+  // applies that value: the handlers under the press still see the doc
+  // (and the selected block) from before it.
+  const applyPendingNumber = (e) => {
+    const field = document.activeElement;
+    if (!field?.matches?.('.song-num[data-dirty]') || field === e.target) return;
+    field.blur();
+    if (e.target.closest('.song-arrange, .song-grid')) e.stopPropagation();
+  };
+
   const onKeyDown = (e) => {
     if (e.target.closest('input, select, textarea')) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -420,7 +430,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const setSynth = (change) => commit({ ...doc, synth: { ...synth, ...change } });
 
   return (
-    <div className="diagram-view song-view" tabIndex={0} onKeyDown={onKeyDown}>
+    <div className="diagram-view song-view" tabIndex={0} onKeyDown={onKeyDown} onPointerDownCapture={applyPendingNumber}>
       <div className="diagram-toolbar">
         <div className="diagram-toolbar-group">
           <button className={`diagram-text-btn ${playing === 'song' ? 'active' : ''}`} disabled={!totalBars} title="Play the whole song (Space)" onClick={() => (playing === 'song' ? stop() : start('song'))}>
