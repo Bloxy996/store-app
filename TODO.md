@@ -21,6 +21,11 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
+  It should also act on the store from a prompt (make notes, edit them,
+  etc.), not only answer. Combine this with the XML Compile/Apply
+  (`features/compile/`): maybe one file that lists the commands plus a
+  prompt explaining how to use them, so the same commands also work when
+  pasted into Claude.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
