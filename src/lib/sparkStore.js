@@ -173,14 +173,16 @@ function dedupeCapture(existing, fresh) {
 }
 
 // Removes duplicates among the sparks in `scopeIds` (same rule as
-// dedupeCapture). The first of each group stays where it is and takes the
+// dedupeCapture). The first of each group, in `scopeIds` order (the order
+// on screen), stays where it is and takes the
 // best-written text, the first kind and note found, and everyone's links.
 // -> { sparks: next list, removed: how many were dropped }
 function dedupeSparks(sparks, scopeIds) {
-  const scope = new Set(scopeIds);
+  const byId = new Map(sparks.map((s) => [s.id, s]));
   const groups = new Map();
-  sparks.forEach((s) => {
-    if (!scope.has(s.id) || !s.text || s.screenshotFileId) return;
+  scopeIds.forEach((id) => {
+    const s = byId.get(id);
+    if (!s || !s.text || s.screenshotFileId) return;
     const key = duplicateKey(s.text);
     if (!key) return;
     if (!groups.has(key)) groups.set(key, []);
