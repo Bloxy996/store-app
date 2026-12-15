@@ -6,8 +6,8 @@
 // `word/media/*` holds the images. The zip is read here with the browser's
 // DecompressionStream, so there is no unzip dependency.
 //
-// Each heading starts a section; nested headings join into one category
-// path. Every other non-empty paragraph (or line inside one) becomes an
+// Each heading starts a section; a heading under a higher-level one becomes
+// a nested category ("sites/articles"). Every other non-empty paragraph (or line inside one) becomes an
 // item. Images belong to the section they sit in, not to a line.
 // ---------------------------------------------------------------------------
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -75,14 +75,19 @@ async function parseDocx(file) {
     Array.from(stylesDoc.getElementsByTagNameNS(W_NS, 'style')).forEach((st) => {
       const name = st.getElementsByTagNameNS(W_NS, 'name')[0]?.getAttributeNS(W_NS, 'val') || '';
       const m = /^heading\s*(\d)$/i.exec(name) || (/^title$/i.test(name) ? [0, '1'] : null);
+      // A custom style counts as a heading when it carries an outline level.
+      const outline = st.getElementsByTagNameNS(W_NS, 'outlineLvl')[0]?.getAttributeNS(W_NS, 'val');
       if (m) levelByStyle.set(st.getAttributeNS(W_NS, 'styleId'), Number(m[1]));
+      else if (outline !== undefined && outline !== null && Number(outline) < 9) levelByStyle.set(st.getAttributeNS(W_NS, 'styleId'), Number(outline) + 1);
     });
   }
   const headingLevel = (p) => {
     const styleId = p.getElementsByTagNameNS(W_NS, 'pStyle')[0]?.getAttributeNS(W_NS, 'val') || '';
     if (levelByStyle.has(styleId)) return levelByStyle.get(styleId);
     const m = /^heading\s*(\d)$/i.exec(styleId);
-    return m ? Number(m[1]) : 0;
+    if (m) return Number(m[1]);
+    const outline = p.getElementsByTagNameNS(W_NS, 'outlineLvl')[0]?.getAttributeNS(W_NS, 'val');
+    return outline !== undefined && outline !== null && Number(outline) < 9 ? Number(outline) + 1 : 0;
   };
 
   // A paragraph's text as lines (a manual line break starts a new one),

@@ -59,6 +59,11 @@ function useVaultSync(token, folder) {
     }
     let cancelled = false;
     setCacheLoaded(false);
+    // `.store/` is never cached, so only a sync can find it. Cleared here,
+    // not after the cache read, which can finish after a fast sync and would
+    // then wipe what that sync found (leaving Sparks empty).
+    setInternalFolder(null);
+    setInternalFiles([]);
     (async () => {
       const [cachedFiles, cachedFolders, cachedLinks] = await Promise.all([
         idbGetAll(STORE_FILES),
@@ -88,8 +93,6 @@ function useVaultSync(token, folder) {
       const index = buildLinkIndex(split.files, split.folders, folder.id);
       setFilesMeta(split.files);
       setFoldersMeta(split.folders);
-      setInternalFolder(split.internalFolder);
-      setInternalFiles(split.internalFiles);
       setLinksByFileId(linksMap);
       recomputeBacklinks(split.files, linksMap, index);
       setCacheLoaded(true);

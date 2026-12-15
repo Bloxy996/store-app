@@ -35,6 +35,8 @@ import { duplicateKey, formattingDensity } from './phraseText.js';
 const SPARK_FOLDER_NAME = '.store';
 const SPARK_ATTACHMENTS_FOLDER_NAME = 'spark-attachments';
 const SPARK_FILE_NAME = 'spark.txt';
+// Order of the categories in the Sparks list: a JSON array of full paths.
+const SPARK_CATEGORY_ORDER_FILE_NAME = 'spark-categories.json';
 
 // What a spark turned out to be, set while triaging.
 const SPARK_KINDS = [
@@ -170,6 +172,42 @@ function dedupeCapture(existing, fresh) {
   return { sparks, added, report };
 }
 
+// Removes duplicates among the sparks in `scopeIds` (same rule as
+// dedupeCapture). The first of each group, in `scopeIds` order (the order
+// on screen), stays where it is and takes the
+// best-written text, the first kind and note found, and everyone's links.
+// -> { sparks: next list, removed: how many were dropped }
+function dedupeSparks(sparks, scopeIds) {
+  const byId = new Map(sparks.map((s) => [s.id, s]));
+  const groups = new Map();
+  scopeIds.forEach((id) => {
+    const s = byId.get(id);
+    if (!s || !s.text || s.screenshotFileId) return;
+    const key = duplicateKey(s.text);
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  });
+  const drop = new Set();
+  const kept = new Map();
+  groups.forEach((group) => {
+    if (group.length < 2) return;
+    const [first, ...others] = group;
+    const best = group.reduce((a, b) => (formattingDensity(b.text) > formattingDensity(a.text) ? b : a));
+    others.forEach((s) => drop.add(s.id));
+    kept.set(first.id, {
+      ...first,
+      text: best.text,
+      kind: first.kind || others.find((s) => s.kind)?.kind || '',
+      noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
+      // Out of the Inbox as soon as any copy of it was triaged.
+      untriaged: group.every((s) => s.untriaged),
+      linkedFileIds: Array.from(new Set(group.flatMap((s) => s.linkedFileIds || [])))
+    });
+  });
+  return { sparks: sparks.filter((s) => !drop.has(s.id)).map((s) => kept.get(s.id) || s), removed: drop.size };
+}
+
 function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId }) {
   const cleanCategory = sanitizeSparkField(category);
   const now = Date.now();
@@ -263,11 +301,11 @@ function ideaNoteTemplate(name, sparks) {
   ].join('\n');
 }
 
-// Nested-category tree, same shape/behavior as useVaultIndex.js's
-// buildTagTree — every prefix of "vehicles/boat/small" becomes its own row
-// with a rolled-up count, so the category autocomplete and the browse tree
-// share one calculation (3.4).
-function buildSparkCategoryTree(sparks) {
+// Nested-category tree: every prefix of "vehicles/boat/small" becomes its
+// own row with a rolled-up count, parents before their children. Siblings
+// follow `order` (full paths, from spark-categories.json) and the ones it
+// doesn't list come after, alphabetically.
+function buildSparkCategoryTree(sparks, order = []) {
   const countByPath = new Map();
   sparks.forEach((s) => {
     if (!s.category) return;
@@ -278,12 +316,57 @@ function buildSparkCategoryTree(sparks) {
       countByPath.set(path, (countByPath.get(path) || 0) + 1);
     });
   });
-  return Array.from(countByPath.keys())
-    .sort((a, b) => a.localeCompare(b))
-    .map((path) => {
-      const parts = path.split('/');
-      return { path, name: parts[parts.length - 1], depth: parts.length - 1, count: countByPath.get(path) };
-    });
+  const rank = new Map(order.map((path, i) => [path, i]));
+  const childrenOf = new Map();
+  countByPath.forEach((_, path) => {
+    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    if (!childrenOf.has(parent)) childrenOf.set(parent, []);
+    childrenOf.get(parent).push(path);
+  });
+  const rows = [];
+  const walk = (parent, depth) => {
+    (childrenOf.get(parent) || [])
+      .sort((a, b) => (rank.has(a) ? rank.get(a) : Infinity) - (rank.has(b) ? rank.get(b) : Infinity) || a.localeCompare(b))
+      .forEach((path) => {
+        rows.push({ path, name: path.slice(path.lastIndexOf('/') + 1), depth, count: countByPath.get(path) });
+        walk(path, depth + 1);
+      });
+  };
+  walk('', 0);
+  return rows;
+}
+
+const cleanCategoryPath = (path) => sanitizeSparkField(path).split('/').map((p) => p.trim()).filter(Boolean).join('/');
+const underCategory = (category, path) => category === path || category.startsWith(`${path}/`);
+const swapPrefix = (category, from, to) => (underCategory(category, from) ? `${to}${category.slice(from.length)}` : category);
+
+// Renames or moves a category and everything nested in it. Sparks keep
+// their place in the list, so a similarity-sorted order survives.
+function renameSparkCategory(sparks, from, to) {
+  return sparks.map((s) => (underCategory(s.category, from) ? { ...s, category: swapPrefix(s.category, from, to) } : s));
+}
+
+// The saved category order after `from` became `to`: `tree` is the list as
+// shown before the change, so siblings keep their places.
+function renameInCategoryOrder(tree, from, to) {
+  const order = new Set();
+  tree.forEach((row) => {
+    // A parent the new name brings into being takes the renamed one's place.
+    const parts = swapPrefix(row.path, from, to).split('/');
+    parts.forEach((_, i) => order.add(parts.slice(0, i + 1).join('/')));
+  });
+  return Array.from(order);
+}
+
+// The saved category order after moving `path` one place up (-1) or down
+// (+1) among its siblings, or null when it is already at that end.
+function shiftCategoryOrder(tree, path, step) {
+  const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  const siblings = tree.filter((row) => parentOf(row.path) === parentOf(path)).map((row) => row.path);
+  const at = siblings.indexOf(path);
+  const other = siblings[at + step];
+  if (at < 0 || !other) return null;
+  return tree.map((row) => (row.path === path ? other : row.path === other ? path : row.path));
 }
 
 // All distinct category paths, for the capture form's autocomplete —
@@ -355,7 +438,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export {
+export { cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,
@@ -366,6 +449,7 @@ export {
   safeFileName,
   mergeSparks,
   dedupeCapture,
+  dedupeSparks,
   sparkNoteName,
   ideaNoteTemplate,
   parseSparkFile,

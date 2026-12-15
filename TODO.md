@@ -49,6 +49,12 @@ _(none)_
 
 ## Verify
 
+- **Sparks categories: rename, reorder, move, nested Word headings, Dedupe.** Checked in a browser against a stub backend with 442 sparks at desktop width: move up/down, rename with a `/`, drag a category onto another, drag a spark onto a category (drag events were scripted, not real mouse drags), the order after a reload, Dedupe. Phone width only looked at. Not checked: importing a Word file with sub-headings end to end, real touch drag, real Drive.
+  1. Sparks page → click a category: arrows and a pencil appear. Arrows move it among its neighbours; reload: the order is kept.
+  2. Pencil (or double-click), type `machines/robots`: the category nests under `machines` with its sparks and subcategories.
+  3. Drag a category onto another: it nests there. Drag a spark by the dotted handle at its left edge onto a category: it moves; with several ticked, all move.
+  4. Import a .docx with a Heading 2 under a Heading 1: the preview shows the sub-heading indented and it imports as `heading/sub-heading`.
+  5. Add the same spark twice with different capitals (in two categories), All sparks → Dedupe: it asks, then one remains.
 - **Sparks capture: similar sparks while typing, Find and edit in the quick sheet, share a screenshot.** Checked in a browser against a stub backend at phone width: similar sparks appear under the text box, Find lists and edits a spark, and the built service worker stores a POSTed picture and redirects to the capture form. Not checked: on a real Android device (accessibility button sheet, the share sheet of an installed app), the shared picture arriving in the form, delete from Find, real Drive.
   1. Sparks page → New spark, type a few words: after a moment up to 5 "Similar sparks you already have" show with their category and score, following the line the caret is on.
   2. On Android, tap the accessibility button (or widget / tile): the sheet has Add and Find. Find → type words → tap a spark → change its text or category → Save; Delete removes it.
