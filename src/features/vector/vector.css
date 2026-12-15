@@ -531,6 +531,17 @@
   fill: none;
   cursor: pointer;
 }
+/* Draw tool: strokes start anywhere, so nothing under the pointer intercepts. */
+.vector-surface.tool-draw {
+  cursor: crosshair;
+  touch-action: none;
+}
+.vector-surface.tool-draw .vector-svg g * {
+  pointer-events: none !important;
+}
+.vector-free-draft {
+  pointer-events: none;
+}
 .vector-preview-line {
   stroke: var(--accent);
   stroke-width: 1.5;

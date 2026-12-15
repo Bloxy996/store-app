@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // ---------------------------------------------------------------------------
-// Shared plumbing for the SVG-based editors (flowchart, whiteboard):
+// Shared plumbing for the SVG-based editors (flowchart, timeline):
 // a JSON document with undo/redo that saves through the pane's onChange,
 // and a pan/zoom viewport with wheel + two-finger pinch.
 // ---------------------------------------------------------------------------

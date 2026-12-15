@@ -17,7 +17,6 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 // bundle. See CLAUDE.md "Mobile performance & bundle size".
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
 const FlowchartView = lazy(() => import('../flowchart/FlowchartView.jsx').then((m) => ({ default: m.FlowchartView })));
-const WhiteboardView = lazy(() => import('../whiteboard/WhiteboardView.jsx').then((m) => ({ default: m.WhiteboardView })));
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
 const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
@@ -182,14 +181,6 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <FlowchartView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} />
-      </Suspense>
-    );
-  }
-
-  if (file.kind === 'whiteboard') {
-    return (
-      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
-        <WhiteboardView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} allFiles={allFiles} />
       </Suspense>
     );
   }
