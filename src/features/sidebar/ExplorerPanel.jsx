@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 
-import { ASSET_KIND_ICONS, IconTimeline, IconFlowKind, IconCanvasKind, IconChevronDown, IconChevronRight, IconDatabase, IconEdit, IconFilePlus, IconFolderPlus, IconMoreVertical, IconOfflineAvailable, IconPlus, IconStar, IconStarFilled, IconTrash, IconUpload, IconVectorKind } from '../../components/icons.jsx';
+import { ASSET_KIND_ICONS, IconTimeline, IconAudio, IconFlowKind, IconCanvasKind, IconChevronDown, IconChevronRight, IconDatabase, IconEdit, IconFilePlus, IconFolderPlus, IconMoreVertical, IconOfflineAvailable, IconPlus, IconStar, IconStarFilled, IconTrash, IconUpload, IconVectorKind } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { opensInEditorPane } from '../../lib/vaultConfig.js';
 
@@ -31,7 +31,7 @@ const DND_MIME = 'application/x-vault-node';
 
 function AddMenuButton({ active, onToggle }) {
   return (
-    <button className={`icon-btn ${active ? 'active' : ''}`} onClick={onToggle} title="New note, canvas, flowchart, timeline, vector art, database, folder, or upload" aria-label="Add">
+    <button className={`icon-btn ${active ? 'active' : ''}`} onClick={onToggle} title="New note, canvas, flowchart, timeline, song, vector art, database, folder, or upload" aria-label="Add">
       <IconPlus size={16} />
     </button>
   );
@@ -65,6 +65,10 @@ function AddMenuPanel({ onNewNote, onNewDatabase, onNewCanvas, onNewDiagram, onN
       <button className="menu-item" onClick={() => run(() => onNewDiagram('timeline'))}>
         <IconTimeline size={15} />
         <span>New timeline</span>
+      </button>
+      <button className="menu-item" onClick={() => run(() => onNewDiagram('song'))}>
+        <IconAudio size={15} />
+        <span>New song</span>
       </button>
       <button className="menu-item" onClick={() => run(onNewVector)}>
         <IconVectorKind size={15} />
@@ -133,6 +137,12 @@ function TreeItemMenuPanel({ isFolder, canUpload, onNewNote, onNewDatabase, onNe
         <button className="menu-item" onClick={() => run(() => onNewDiagram('timeline'))}>
           <IconTimeline size={14} />
           <span>New timeline</span>
+        </button>
+      )}
+      {isFolder && (
+        <button className="menu-item" onClick={() => run(() => onNewDiagram('song'))}>
+          <IconAudio size={14} />
+          <span>New song</span>
         </button>
       )}
       {isFolder && (

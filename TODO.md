@@ -21,14 +21,6 @@ A task lives in exactly one section; verified tasks are deleted.
   first — how much of the existing web matching logic it can reach (is
   there any bridge between the Kotlin accessibility service and the web
   app's JS, or does it need its own separate implementation/API call?).
-- **MIDI DAW editor for melodies/drum sequences.** Record voice input and
-  store the audio file; convert recorded audio to MIDI. Instruments:
-  piano, drum, synth (customizable), bass. Sequences are built as blocks
-  placed on a timeline and repeated; per-block markers on the timeline
-  adjust volume, reverb, etc. for that block. Needs a design pass:
-  audio-to-MIDI approach (library vs. hand-rolled pitch detection),
-  timeline/block data model, and audio-engine choice (Web Audio API
-  scheduling, latency).
 - **Image utility app.** View images; on mobile, capture photos of paper
   documents directly in-app. Square-select a region to save as its own
   image file with increased contrast applied (paper-to-PDF-style
@@ -100,6 +92,13 @@ _(none)_
 
 ## Verify
 
+- **MIDI editor (.song).** Checked in a browser against a stub backend at desktop width: new song, piano and drum patterns, placing blocks, repeat by dragging, play/stop, reload, and a 5-note sine-tone file turned into the right 5 notes. Unverified: a real microphone and real singing, saving the take's audio to Drive (needs Google sign-in), how it sounds, real touch, the exported .mid in another program.
+  1. Sidebar + → New song. Press + Piano, click the grid to add notes (drag right for longer ones, click a note to remove it). Play pattern plays it.
+  2. Click the timeline at the top: a block of the selected pattern appears. Drag it to move it, drag its right edge to repeat it. With the block selected, change Volume, Reverb and Transpose and hear the difference with Play song.
+  3. + Synth: Wave, Attack, Release, Cutoff and Detune change the synth sound for the whole song.
+  4. Record, sing a few notes, Stop recording: a take appears, and an audio file is saved next to the song. "To notes" adds a piano pattern with the notes.
+  5. The download button saves a .mid that opens in another music program.
+  6. On a phone: everything is reachable; lists scroll by swiping and a tap adds a note.
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
   1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.

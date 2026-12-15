@@ -162,10 +162,11 @@ function isAudioName(name) {
 // it should keep its extension for [[link]] matching/display, the way image
 // links always have). Notes (.md/.markdown/.txt/no extension) are the only
 // names this returns false for.
-// Flowcharts (.flow) and timelines (.timeline): JSON
+// Flowcharts (.flow), timelines (.timeline) and songs (.song,
+// features/song/songState.js): JSON
 // documents like the kinds above. Schemas: features/flowchart/flowState.js,
 // features/timeline/timelineState.js.
-const PAGE_KIND_BY_EXTENSION = { flow: 'flowchart', timeline: 'timeline' };
+const PAGE_KIND_BY_EXTENSION = { flow: 'flowchart', timeline: 'timeline', song: 'song' };
 
 function isAssetName(name) {
   return !NOTE_EXTENSIONS.has(fileExtension(name));
@@ -194,7 +195,7 @@ function classifyKind(name, mimeType) {
 // all "pages" — they get a tab, a title field, and live in the pane tree
 // like any note.
 function opensInEditorPane(kind) {
-  return kind === 'note' || kind === 'database' || kind === 'canvas' || kind === 'vector' || kind === 'flowchart' || kind === 'timeline';
+  return kind === 'note' || kind === 'database' || kind === 'canvas' || kind === 'vector' || kind === 'flowchart' || kind === 'timeline' || kind === 'song';
 }
 
 // File extension to use when a "page" kind is created or renamed without
@@ -205,6 +206,7 @@ function extensionForKind(kind) {
   if (kind === 'vector') return 'vec';
   if (kind === 'flowchart') return 'flow';
   if (kind === 'timeline') return 'timeline';
+  if (kind === 'song') return 'song';
   return 'md';
 }
 

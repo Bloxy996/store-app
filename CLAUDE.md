@@ -8,7 +8,7 @@ Task tracking lives in `TODO.md` (workflow: section 9), not here.
 
 **store** (lowercase) — a note/file app that reads and writes `.md` notes
 (and `.base` database, `.canvas` board, `.vec` vector art, `.flow`
-flowchart files) to the
+flowchart, `.song` MIDI song files) to the
 user's Google Drive. React SPA + PWA, backed by a real Node/Express
 server (`server/`) — see section 2's "Hosting" bullet for where it
 deploys. The backend is not limited to being an OAuth relay — it's a
@@ -290,6 +290,13 @@ src/
                      workspace.css (3.11)
     codex/          CodexView (3.11)
     timeline/       timelineState.js (.timeline schema + layout), TimelineView
+    song/           songState.js (.song schema: patterns of notes, clips placing a
+                     pattern on a lane with repeat/volume/reverb/transpose; note
+                     scheduling; .mid export), songAudio.js (Web Audio synths +
+                     look-ahead scheduler, no samples, no library), SongEditorView.
+                     Voice takes are ordinary audio files uploaded next to the
+                     song; lib/pitchDetect.js (hand-rolled YIN, monophonic) turns
+                     one into notes
     assetlib/       assetLibraryPaneFile.js (pseudo-file `__assets__`, 3.6),
                      AssetLibraryView — browses non-page files already in the vault
     canvas/         canvasState.js, CanvasToolbar, CanvasFilePickerModal,

@@ -1,0 +1,235 @@
+/* MIDI editor (.song). Lanes and step grids are drawn with background
+   gradients, so only blocks and notes are DOM nodes. */
+.song-view {
+  --song-piano: #8a8f98;
+  --song-drums: #b08a5a;
+  --song-synth: #9a7fb5;
+  --song-bass: #6f9a7a;
+  overflow: hidden;
+}
+.song-piano { --song-c: var(--song-piano); }
+.song-drums { --song-c: var(--song-drums); }
+.song-synth { --song-c: var(--song-synth); }
+.song-bass { --song-c: var(--song-bass); }
+
+.song-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.song-field input[type='range'] {
+  width: 80px;
+  accent-color: var(--accent);
+}
+.song-field-value {
+  min-width: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.song-num,
+.song-name {
+  height: var(--ctl-h, 24px);
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 2px);
+  background: var(--bg-1);
+  color: var(--text-normal);
+  font: inherit;
+  font-size: 12px;
+}
+.song-num { width: 52px; }
+.song-select { width: auto; }
+.song-name { width: 130px; }
+.song-busy {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-left: 6px;
+}
+.song-rec { color: #d05050; }
+
+.song-arrange-wrap {
+  flex: 0 1 auto;
+  max-height: 40%;
+  min-height: 60px;
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-0);
+}
+.song-ruler {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 14px;
+  background: var(--bg-0);
+  border-bottom: 1px solid var(--border);
+  font-size: 9px;
+  color: var(--text-muted);
+}
+.song-ruler span {
+  flex-shrink: 0;
+  padding-left: 2px;
+}
+.song-arrange {
+  position: relative;
+  touch-action: pan-x pan-y;
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-color: var(--bg-1);
+}
+.song-clip {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 1px solid var(--song-c);
+  border-radius: var(--radius-sm, 2px);
+  background-color: color-mix(in srgb, var(--song-c) 45%, var(--bg-1));
+  /* A tick at each repeat of the pattern. */
+  background-image: linear-gradient(to right, var(--song-c) 1px, transparent 1px);
+  color: var(--text-normal);
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.song-clip.selected {
+  outline: 1px solid var(--text-normal);
+  z-index: 1;
+}
+.song-clip span { pointer-events: none; }
+.song-clip i {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  background: color-mix(in srgb, var(--song-c) 70%, transparent);
+}
+.song-head {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-normal);
+  pointer-events: none;
+  will-change: transform;
+  z-index: 3;
+}
+
+.song-strip {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-0);
+}
+.song-strip-title {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.song-chip {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--song-c);
+  border-radius: var(--radius-sm, 2px);
+  background: var(--bg-1);
+  color: var(--text-normal);
+  font-size: 11px;
+  cursor: pointer;
+}
+.song-chip.active {
+  background: var(--bg-3, var(--bg-2));
+  color: var(--text-normal);
+  border-color: var(--song-c);
+}
+.song-take {
+  display: inline-flex;
+  align-items: center;
+}
+.song-take-audio {
+  height: 26px;
+  max-width: 100%;
+}
+
+.song-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.song-grid-inner { position: relative; }
+.song-keys {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--bg-0);
+  border-right: 1px solid var(--border);
+}
+.song-keys div {
+  box-sizing: border-box;
+  padding-left: 4px;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  overflow: hidden;
+}
+.song-keys div.black { background: var(--bg-2); }
+.song-grid {
+  position: absolute;
+  top: 0;
+  touch-action: pan-x pan-y;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px),
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to right, var(--text-muted) 1px, transparent 1px);
+  background-color: var(--bg-1);
+  cursor: crosshair;
+}
+.song-grid:not(.pitched) {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 50%, transparent) 1px, transparent 1px),
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to right, var(--text-muted) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+}
+.song-row-black {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--bg-2) 60%, transparent);
+  pointer-events: none;
+}
+.song-note {
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--song-c);
+  border-radius: 1px;
+  pointer-events: none;
+}
+.song-empty {
+  padding: 24px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 720px) {
+  .song-field input[type='range'] { width: 110px; }
+  .song-num, .song-name { height: 30px; }
+  .song-chip { height: 28px; }
+  .song-arrange-wrap { max-height: 34%; }
+}
