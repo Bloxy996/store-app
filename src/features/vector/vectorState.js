@@ -890,13 +890,16 @@ function addLayer(state, name) {
 function removeLayer(state, layerId) {
   if (state.layers.length <= 1) return state;
   const layers = state.layers.filter((l) => l.id !== layerId);
-  return pruneFills({
-    ...state,
-    layers,
-    edges: state.edges.filter((e) => e.layerId !== layerId),
-    circles: state.circles.filter((c) => c.layerId !== layerId),
-    fills: state.fills.filter((f) => f.layerId !== layerId)
-  });
+  const strip = (d) =>
+    pruneFills({
+      ...d,
+      edges: d.edges.filter((e) => e.layerId !== layerId),
+      circles: d.circles.filter((c) => c.layerId !== layerId),
+      fills: d.fills.filter((f) => f.layerId !== layerId)
+    });
+  // Layers are shared by every frame, so the artwork goes from all of them.
+  const frames = state.frames ? state.frames.map((f) => f && strip(f)) : state.frames;
+  return strip({ ...state, layers, frames });
 }
 
 function renameLayer(state, layerId, name) {

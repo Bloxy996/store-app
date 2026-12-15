@@ -300,7 +300,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // Ids only mean something inside one frame, so a pending Edge start,
   // polyline chain or selection from the frame being left is dropped.
   const leaveFrameIfChanged = (target) => {
-    if (activeFrameIndex(target) === activeFrameIndex(doc) && frameCount(target) === frameCount(doc)) return;
+    const pending = [edgeChainFirst, ...polylineChain].filter((id) => typeof id === 'string');
+    const known = pending.length ? new Set(target.vertices.map((v) => v.id)) : null;
+    if (activeFrameIndex(target) === activeFrameIndex(doc) && frameCount(target) === frameCount(doc) && pending.every((id) => known.has(id))) return;
     clearSelection();
     clearToolInProgress();
   };
@@ -313,7 +315,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     setDoc(prev);
     onChange(serializeVectorState(prev));
     setHistoryTick((t) => t + 1);
-  }, [doc, onChange]);
+  }, [doc, onChange, edgeChainFirst, polylineChain]);
 
   const redo = useCallback(() => {
     if (!futureRef.current.length) return;
@@ -323,7 +325,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     setDoc(next);
     onChange(serializeVectorState(next));
     setHistoryTick((t) => t + 1);
-  }, [doc, onChange]);
+  }, [doc, onChange, edgeChainFirst, polylineChain]);
 
   const clearSelection = () => {
     setSelectedVertexIds(new Set());
@@ -1798,6 +1800,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   const onKeyDown = (e) => {
     if ((e.key === ',' || e.key === '.') && !e.ctrlKey && !e.metaKey && !editingTextId && frames > 1) {
       e.preventDefault();
+      if (dragRef.current) return; // a drag belongs to the frame it started on
       setPlaying(false);
       goToFrame((frameAt + (e.key === ',' ? frames - 1 : 1)) % frames);
       return;
