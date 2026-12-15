@@ -509,27 +509,24 @@
 .vector-edge {
   cursor: pointer;
 }
-.vector-edge.selected {
-  filter: drop-shadow(0 0 0 1px var(--accent)) brightness(1.15);
-}
-.vector-edge.snap-target {
-  filter: drop-shadow(0 0 0 1.5px var(--accent));
-}
 /* Selection halo — a real extra line rather than only the drop-shadow
    filter above, since a filter has nothing to shadow on a true 0px-weight
    edge/circle (stroke-width:0 paints no pixels for it to work with). Used
    for both edges and circles. */
 .vector-selection-halo {
   stroke: var(--accent);
-  opacity: 0.35;
+  opacity: 0.45;
   fill: none;
   pointer-events: none;
 }
 /* The dashed "this edge/circle exists but carries no ink" guide shown only
    in Edit mode for 0px-weight edges/circles — hidden in View mode so the
    canvas matches what actually exports. */
+.vector-selection-halo.snap-target {
+  opacity: 0.7;
+}
 .vector-zero-weight-guide {
-  stroke: var(--accent);
+  stroke: var(--text-faint);
   stroke-dasharray: 4 3;
   fill: none;
   cursor: pointer;
@@ -546,16 +543,14 @@
   pointer-events: none;
 }
 .vector-preview-line {
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
+  /* stroke colour and weight come from the line about to be drawn */
+  stroke-opacity: 0.7;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .vector-circle {
   cursor: pointer;
-}
-.vector-circle.selected {
-  filter: drop-shadow(0 0 0 1px var(--accent)) brightness(1.15);
 }
 .vector-miter-joint {
   pointer-events: none; /* a visual patch only — clicks should still reach the two edges it joins */
@@ -576,6 +571,7 @@
   stroke: var(--accent);
   stroke-width: 1;
   stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
   opacity: 0.7;
   pointer-events: none;
 }
@@ -583,12 +579,14 @@
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .vector-snap-axis {
   stroke: var(--text-muted);
   stroke-width: 1;
   stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
   opacity: 0.6;
   pointer-events: none; /* the wider .vector-snap-axis-hit line beside it owns pointer capture (see VectorEditorView.jsx) */
 }
@@ -619,6 +617,7 @@
   fill: var(--bg-1);
   stroke: var(--text-muted);
   stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
   cursor: pointer;
 }
 .vector-vertex:hover {
@@ -626,7 +625,7 @@
 }
 .vector-vertex.selected {
   fill: var(--accent);
-  stroke: var(--accent-hover);
+  stroke: var(--accent);
 }
 .vector-vertex.grouped {
   stroke-dasharray: 2 1.5;
@@ -640,6 +639,7 @@
   fill: var(--accent-soft);
   stroke: var(--accent);
   stroke-width: 1;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
@@ -647,35 +647,41 @@
   fill: none;
   stroke: var(--accent);
   stroke-width: 1;
-  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 4 3;
   pointer-events: none;
 }
 .vector-scale-handle {
   fill: var(--bg-1);
   stroke: var(--accent);
-  stroke-width: 1;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
   cursor: nwse-resize;
 }
 .vector-rotate-stem {
   stroke: var(--accent);
   stroke-width: 1;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .vector-rotate-handle {
   fill: var(--bg-1);
   stroke: var(--accent);
-  stroke-width: 1;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
   cursor: grab;
 }
 .vector-move-stem {
   stroke: var(--accent);
   stroke-width: 1;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .vector-move-handle {
   fill: var(--accent);
   stroke: var(--bg-1);
-  stroke-width: 1;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
 }
 
 .vector-selection-toolbar {

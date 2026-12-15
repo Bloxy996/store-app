@@ -2384,8 +2384,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                               CSS filter, since a filter has nothing to shadow on a
                               true 0px-weight edge (stroke-width:0 paints nothing to
                               begin with). This is the "edge is selected" indicator. */}
-                          {selected && !viewMode && (
-                            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="vector-selection-halo" strokeWidth={Math.max(e.style.thickness, 3) + 6 / viewport.zoom} strokeLinecap="round" />
+                          {(selected || snapPreview?.snappedEdgeId === e.id) && !viewMode && (
+                            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`vector-selection-halo ${selected ? '' : 'snap-target'}`} strokeWidth={Math.max(e.style.thickness, 2 / viewport.zoom) + 6 / viewport.zoom} strokeLinecap="round" />
                           )}
                           {/* 0px-weight edges paint no real stroke (by design — see
                               vectorState.js) so they'd otherwise be both invisible
@@ -2450,7 +2450,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                 the stat is available while DRAWING, not just afterward. */}
             {tool === 'edge' && edgePreviewStart && pointerWorld && (
               <>
-                <line className="vector-preview-line" x1={edgePreviewStart.x} y1={edgePreviewStart.y} x2={(snapPreview?.point ?? pointerWorld).x} y2={(snapPreview?.point ?? pointerWorld).y} />
+                <line className="vector-preview-line" stroke={activeStyle.color} strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)} x1={edgePreviewStart.x} y1={edgePreviewStart.y} x2={(snapPreview?.point ?? pointerWorld).x} y2={(snapPreview?.point ?? pointerWorld).y} />
                 <MeasurementLabel
                   x={(edgePreviewStart.x + pointerWorld.x) / 2}
                   y={(edgePreviewStart.y + pointerWorld.y) / 2}
@@ -2482,6 +2482,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                     land, same as the snap marker/guide lines already do. */}
                 <line
                   className="vector-preview-line"
+                  stroke={activeStyle.color}
+                  strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)}
                   x1={vertexById.get(polylineChain[polylineChain.length - 1]).x}
                   y1={vertexById.get(polylineChain[polylineChain.length - 1]).y}
                   x2={(snapPreview?.point ?? pointerWorld).x}
@@ -2502,6 +2504,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
               <>
                 <line
                   className="vector-preview-line"
+                  stroke={activeStyle.color}
+                  strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)}
                   x1={vertexById.get(dragRef.current.fromVertexId).x}
                   y1={vertexById.get(dragRef.current.fromVertexId).y}
                   x2={pointerWorld.x}
@@ -2635,7 +2639,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                     key={v.id}
                     cx={v.x}
                     cy={v.y}
-                    r={5 / viewport.zoom}
+                    r={(selected ? 4.5 : 3.5) / viewport.zoom}
                     className={`vector-vertex ${selected ? 'selected' : ''} ${gid ? 'grouped' : ''} ${polylineChain.includes(v.id) ? 'in-chain' : ''}`}
                     onPointerDown={(e) => onVertexPointerDown(e, v.id)}
                     onDoubleClick={(e) => onVertexDoubleClick(e, v.id)}
