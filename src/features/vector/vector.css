@@ -464,6 +464,9 @@
 .vector-surface.panning {
   cursor: grab;
 }
+.vector-surface.panning .vector-svg * {
+  cursor: grab;
+}
 .vector-svg {
   display: block;
   user-select: none;
@@ -600,17 +603,16 @@
   cursor: pointer;
 }
 .vector-measurement-label rect {
-  fill: var(--bg-1);
-  fill-opacity: 0.35;
-  stroke: var(--accent);
+  fill: var(--bg-float);
+  fill-opacity: 0.92;
+  stroke: var(--bg-4);
   stroke-width: 1;
-  opacity: 1;
+  vector-effect: non-scaling-stroke;
 }
 .vector-measurement-label text {
-  fill: var(--accent);
+  fill: var(--text-normal);
   font-family: var(--font-mono, monospace);
-  font-weight: 600;
-  dominant-baseline: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 .vector-vertex {

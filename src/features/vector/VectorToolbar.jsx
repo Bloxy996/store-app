@@ -7,6 +7,7 @@ import {
   IconEyedropperTool,
   IconFillTool,
   IconGrid,
+  IconHand,
   IconImage,
   IconLayoutGrid,
   IconMaximize,
@@ -56,7 +57,8 @@ const TOOLS = [
   { id: 'text', name: 'Text', label: 'Text — click to place, drag to size the box (T)', Icon: IconType },
   { id: 'axis', name: 'Snap axis', label: 'Snap axis — draw a persistent reference/snap line, always visible in Edit mode (X)', Icon: IconAxisTool },
   { id: 'eyedropper', name: 'Eyedropper', label: 'Eyedropper — sample an edge, fill, circle, or text\u2019s style (I)', Icon: IconEyedropperTool },
-  { id: 'fill', name: 'Flood fill', label: 'Flood fill — click an enclosed region; click a filled region again to recolor it (F)', Icon: IconFillTool }
+  { id: 'fill', name: 'Flood fill', label: 'Flood fill — click an enclosed region; click a filled region again to recolor it (F)', Icon: IconFillTool },
+  { id: 'pan', name: 'Pan', label: 'Pan — drag to move the view (H). Two fingers pan and pinch-zoom with any tool; Space or the middle mouse button also pan', Icon: IconHand }
 ];
 
 const SNAP_TOGGLES = [
@@ -291,7 +293,7 @@ function VectorToolRail({ tool, onSetTool, disabled }) {
   return (
     <div className="vector-tool-rail" role="toolbar" aria-label="Drawing tools">
       {TOOLS.map(({ id, label, name, Icon }, i) => (
-        <button key={id} className={`vector-tool ${tool === id ? 'active' : ''} ${i === 1 || i === 6 ? 'gap-before' : ''}`} title={label} aria-label={name} aria-pressed={tool === id} disabled={disabled} onClick={() => onSetTool(id)}>
+        <button key={id} className={`vector-tool ${tool === id ? 'active' : ''} ${i === 1 || i === 6 || i === 10 ? 'gap-before' : ''}`} title={label} aria-label={name} aria-pressed={tool === id} disabled={disabled} onClick={() => onSetTool(id)}>
           <Icon size={17} />
         </button>
       ))}

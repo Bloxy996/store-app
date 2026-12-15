@@ -788,6 +788,65 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     setIsPanning(true);
   };
 
+  // Drops a half-finished drag without applying it: every live preview a
+  // drag mode keeps is reset, and nothing is committed.
+  const cancelDrag = () => {
+    dragRef.current = null;
+    setIsPanning(false);
+    setSnapPreview(null);
+    setLiveOverrides(null);
+    setCircleTransformOverrides(null);
+    setCircleDraft(null);
+    setMarquee(null);
+    setAxisDraft(null);
+    setTextDraft(null);
+    setImageDraft(null);
+    setFreeDraft(null);
+    setTransformReadout(null);
+  };
+
+  // Runs before any shape's own handler. A second finger turns whatever the
+  // first one started into a two-finger pan + pinch zoom, with any tool; the
+  // Pan tool, Space and View mode pan from anywhere on the drawing.
+  const touchesRef = useRef(new Map());
+  const localPoint = (e) => {
+    const rect = containerRef.current.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const onPointerDownCapture = (e) => {
+    const onDrawing = e.target === containerRef.current || !!e.target.closest?.('.vector-svg');
+    if (e.pointerType === 'touch') {
+      if (!onDrawing) return;
+      touchesRef.current.set(e.pointerId, localPoint(e));
+      if (touchesRef.current.size === 2) {
+        e.stopPropagation();
+        cancelDrag();
+        const [a, b] = [...touchesRef.current.values()];
+        dragRef.current = { mode: 'pinch', startDist: Math.max(dist(a, b), 1), startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, startViewport: viewport };
+        setIsPanning(true);
+        return;
+      }
+      if (touchesRef.current.size > 2) {
+        e.stopPropagation();
+        return;
+      }
+    }
+    if (onDrawing && e.button === 0 && (tool === 'pan' || spaceDown || viewMode) && !dragRef.current) {
+      e.stopPropagation();
+      containerRef.current.focus();
+      beginPan(e);
+    }
+  };
+  const onPointerEndCapture = (e) => {
+    if (!touchesRef.current.delete(e.pointerId)) return;
+    if (dragRef.current?.mode === 'pinch') {
+      // The gesture ends with the first finger lifted; the one still down
+      // must not start drawing.
+      e.stopPropagation();
+      if (touchesRef.current.size < 2) cancelDrag();
+    }
+  };
+
   const onVertexPointerDown = (e, vertexId) => {
     e.stopPropagation();
     if (spaceDown) {
@@ -1326,6 +1385,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   };
 
   const onContainerPointerMove = (e) => {
+    if (touchesRef.current.has(e.pointerId)) touchesRef.current.set(e.pointerId, localPoint(e));
     const world = screenToWorld(e.clientX, e.clientY);
     setPointerWorld(world);
     const drag = dragRef.current;
@@ -1342,6 +1402,17 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
           ? snapCandidate(verticesForSnap, edgesForSnap, world, snapOpts(viewport.zoom, grid, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }))
           : null
       );
+      return;
+    }
+
+    if (drag.mode === 'pinch') {
+      if (!touchesRef.current.has(e.pointerId)) return;
+      const [a, b] = [...touchesRef.current.values()];
+      if (!b) return;
+      const v0 = drag.startViewport;
+      const zoom = clamp((v0.zoom * dist(a, b)) / drag.startDist, VECTOR_ZOOM_MIN, VECTOR_ZOOM_MAX);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      setViewport({ zoom, x: mid.x - ((drag.startMid.x - v0.x) / v0.zoom) * zoom, y: mid.y - ((drag.startMid.y - v0.y) / v0.zoom) * zoom });
       return;
     }
 
@@ -1855,7 +1926,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       e.preventDefault();
       commitState(e.shiftKey ? ungroupVertices(doc, selectedVertexIds) : groupVertices(doc, selectedVertexIds));
     } else if (!e.metaKey && !e.ctrlKey && !e.target.closest('select')) {
-      const map = { v: 'select', p: 'vertex', e: 'edge', l: 'polyline', c: 'circle', t: 'text', x: 'axis', i: 'eyedropper', f: 'fill', d: 'draw' };
+      const map = { v: 'select', p: 'vertex', e: 'edge', l: 'polyline', c: 'circle', t: 'text', x: 'axis', i: 'eyedropper', f: 'fill', d: 'draw', h: 'pan' };
       const next = map[e.key.toLowerCase()];
       if (next) {
         setTool(next);
@@ -2108,7 +2179,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         }}
       />
       <div
-        className={`vector-surface ${isPanning || spaceDown ? 'panning' : ''} ${tool === 'draw' && !viewMode ? 'tool-draw' : ''}`}
+        className={`vector-surface ${isPanning || spaceDown || tool === 'pan' || viewMode ? 'panning' : ''} ${tool === 'draw' && !viewMode ? 'tool-draw' : ''}`}
         ref={containerRef}
         tabIndex={0}
         style={{
@@ -2122,6 +2193,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
           backgroundPosition: `${viewport.x}px ${viewport.y}px`,
           backgroundSize: `${22 * viewport.zoom}px ${22 * viewport.zoom}px`
         }}
+        onPointerDownCapture={onPointerDownCapture}
+        onPointerUpCapture={onPointerEndCapture}
+        onPointerCancelCapture={onPointerEndCapture}
         onPointerDown={onBackgroundPointerDown}
         onPointerMove={onContainerPointerMove}
         onPointerUp={onContainerPointerUp}
@@ -2564,7 +2638,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                   if (!a || !b) return null;
                   const length = dist(a, b);
                   const rotation = lineRotationDeg(b.x - a.x, b.y - a.y);
-                  return <MeasurementLabel key={`edge-${e.id}`} x={(a.x + b.x) / 2} y={(a.y + b.y) / 2} lines={[`${length.toFixed(1)}`, `${rotation.toFixed(1)}\u00b0`]} zoom={viewport.zoom} />;
+                  return <MeasurementLabel key={`edge-${e.id}`} x={(a.x + b.x) / 2} y={(a.y + b.y) / 2} lines={[`${length.toFixed(1)} \u00b7 ${rotation.toFixed(1)}\u00b0`]} zoom={viewport.zoom} />;
                 })}
 
             {!viewMode &&
@@ -2573,7 +2647,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                 .map((a) => {
                   const length = dist({ x: a.x1, y: a.y1 }, { x: a.x2, y: a.y2 });
                   const rotation = lineRotationDeg(a.x2 - a.x1, a.y2 - a.y1);
-                  return <MeasurementLabel key={`axis-${a.id}`} x={(a.x1 + a.x2) / 2} y={(a.y1 + a.y2) / 2} lines={[`${length.toFixed(1)}`, `${rotation.toFixed(1)}\u00b0`]} zoom={viewport.zoom} />;
+                  return <MeasurementLabel key={`axis-${a.id}`} x={(a.x1 + a.x2) / 2} y={(a.y1 + a.y2) / 2} lines={[`${length.toFixed(1)} \u00b7 ${rotation.toFixed(1)}\u00b0`]} zoom={viewport.zoom} />;
                 })}
 
             {!viewMode &&
