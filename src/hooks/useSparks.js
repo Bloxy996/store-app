@@ -228,7 +228,6 @@ function useSparks(token, folder, sync) {
         // Lines that are already sparks are reported, not added again.
         const checked = dedupeCapture(sparks, newSparks);
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
-        else setSparks(base);
         return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');
