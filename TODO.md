@@ -37,19 +37,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
-- **General audit: convert hand-rolled logic to libraries where
-  reasonable.** Not scoped to one feature — a pass across the codebase
-  looking for hand-written implementations of things a well-maintained
-  library already does well (parsing, diffing, layout math, etc.),
-  the same kind of tradeoff already made deliberately for the Statements
-  engine (`lib/statementsEngine.js`'s header: `string-similarity-js`
-  over hand-rolled Ratcliff/Obershelp, `@xenova/transformers` over a
-  from-scratch embedding model, `nspell`/`dictionary-en` over a
-  hand-rolled spellchecker). Needs its own pass to identify candidates
-  (e.g. `vectorTopology.js`'s geometry helpers, `markdownParse.js`/
-  `markdownRender.jsx`'s hand-rolled parsing, `queryEngine.js`) and weigh
-  each one's bundle-size cost against what it'd actually replace, rather
-  than converting anything sight-unseen.
 - **Share-target screenshot capture for sparks.** Tapping "Share" on an
   Android screenshot notification should land in the capture form with the
   image attached. Needs `share_target` in the manifest plus a service-worker
@@ -73,9 +60,6 @@ A task lives in exactly one section; verified tasks are deleted.
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
   Revisit splitting once fixed upstream.
-- **Full CLAUDE.md audit.** Read every `lib/`, `hooks/`, `features/*` file
-  (not just ones touched by a task) to bring CLAUDE.md fully up to date
-  and file anything else found here.
 
 ## Pending
 
@@ -99,6 +83,9 @@ _(none)_
   4. Record, sing a few notes, Stop recording: a take appears, and an audio file is saved next to the song. "To notes" adds a piano pattern with the notes.
   5. The download button saves a .mid that opens in another music program.
   6. On a phone: everything is reachable; lists scroll by swiping and a tap adds a note.
+- **Graph view on d3-force.** Checked in a browser against a stub backend with 3,012 notes: the graph renders and settles. Dragging a node, the settings sliders, phone width and a real vault are unverified.
+  1. Open Graph view on a large vault: the nodes spread out and come to rest within a few seconds, and panning stays smooth.
+  2. Drag a node: its neighbours follow and settle again. Change the repel and link sliders: the layout reacts.
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
   1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
@@ -176,7 +163,13 @@ _(none)_
   5. Type a phrase in the filter box and press Enter: the list is ranked by similarity with a score per row; edit the phrase and it returns to a normal text filter.
   6. Start a sort on All sparks and press the X on the progress bar: it stops and nothing changes. Start it again and close the Sparks tab: reopening shows it finished.
   7. Check kinds, Inbox state, linked notes and screenshots are unchanged on sorted sparks. A category that used the old sorter still shows as sorted.
-  Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the MiniLM model. Spellcheck and the duplicate report from the old sorter panel were removed.
+  Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the MiniLM model.
+- **Sparks: spelling, duplicate report on capture, multi-phrase lookup.**
+  1. New spark → type a line with a misspelling → Spelling: a chip per misspelt word; clicking one fixes the text.
+  2. Add several lines where one already exists (different capitals/punctuation) and one repeats within the batch: the form reports them as skipped or replaced and only the new ones are added. Same from the Android quick-add sheet.
+  3. Lookup on the list toolbar → two phrases, Results per phrase 3 → Look up: three sparks under each phrase, with scores; the progress bar shows while it runs.
+  4. Sort a list, reload, add and Place a spark, delete one, mark some as Idea, reload again: the sorted block keeps its order throughout.
+  Note: machine-checked 1 to 4 (not the Android sheet) against a stub backend with 441 sparks. Spell check needs network once for the dictionary.
 - **Vector embeds in notes.** Checked in a browser against a stub backend at desktop and phone widths: `![[Drawing]]` and `![[Drawing.vec]]` render the drawing with a caption and an Edit button that opens the editor; `[[Drawing]]` stays a link; an edit in an open drawing tab shows in the embed before it is saved. Still to check: a drawing embedded on a canvas card, a drawing changed on another device, an animated drawing (frame 1 expected), real Google Drive.
 - **Vector animation: frames and onion skinning.** Checked in a browser against a stub backend at desktop and phone widths; real touch and real Drive unverified.
   1. Open a `.vec` file: the strip under the canvas shows frame 1. Duplicate, then move a few points: frame 1 shows faintly behind frame 2.

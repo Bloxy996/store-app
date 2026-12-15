@@ -31,6 +31,7 @@
 import { stringSimilarity } from 'string-similarity-js';
 
 import { embed, cosineSimilarity } from './statementsEmbeddings.js';
+import { duplicateKey, normalizePhrase as normalize } from './phraseText.js';
 
 const DEFAULT_WEIGHTS = { semantic: 0.5, alignment: 0.3, phraseMatcher: 0.2 };
 
@@ -48,17 +49,6 @@ function maybeTrimCache(cache) {
 
 function tokenize(phrase) {
   return phrase.replace(TOKEN_RE, '').toLowerCase().split(/\s+/).filter(Boolean);
-}
-
-function normalize(phrase) {
-  return phrase.replace(TOKEN_RE, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
-}
-
-function formattingDensity(phrase) {
-  const stripped = phrase.replace(/[\w\s]/g, '').length;
-  let upper = 0;
-  for (const c of phrase) if (c !== c.toLowerCase() && c === c.toUpperCase()) upper++;
-  return stripped + upper;
 }
 
 // Mirrors Python's ''.join(c for c in phrase if not c.islower() and not
@@ -240,9 +230,7 @@ async function sortOrder(texts, weights, onProgress = () => {}) {
   const w = weights || DEFAULT_WEIGHTS;
   const groups = new Map();
   texts.forEach((t, i) => {
-    // normalize() keeps only ASCII letters and digits; fall back to the raw
-    // text so sparks in other scripts are not all treated as one.
-    const norm = normalize(t || '') || (t || '').trim().toLowerCase();
+    const norm = duplicateKey(t);
     if (!groups.has(norm)) groups.set(norm, []);
     groups.get(norm).push(i);
   });
@@ -307,9 +295,32 @@ async function similarityScores(query, texts, weights, onProgress = () => {}) {
   return scores;
 }
 
+// For each query phrase, the `n` most similar texts. Returns
+// [{ query, matches: [{ index, score }] }], `index` a position in `texts`.
+async function lookupMatches(queries, texts, n, weights, onProgress = () => {}) {
+  const w = weights || DEFAULT_WEIGHTS;
+  const count = Math.max(1, Number(n) || 5);
+  const phrases = texts.map((t) => t || '');
+  const embs = await embed(phrases, (done, total) => onProgress('Reading sparks', done, total));
+  const qEmbs = await embed(queries);
+  const results = [];
+  for (let q = 0; q < queries.length; q++) {
+    const scored = [];
+    for (let i = 0; i < phrases.length; i++) {
+      scored.push({ index: i, score: pairwiseScore(queries[q], phrases[i], Math.max(0, Math.min(1, cosineSimilarity(qEmbs[q], embs[i]))), w) });
+      if (i % 500 === 499) await tick();
+    }
+    scored.sort((a, b) => b.score - a.score);
+    results.push({ query: queries[q], matches: scored.slice(0, count) });
+    onProgress('Looking up', q + 1, queries.length);
+    await tick();
+  }
+  return results;
+}
+
 // Lets queued messages (a cancel) and progress posts through between steps.
 function tick() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export { DEFAULT_WEIGHTS, sortOrder, placeOrder, similarityScores };
+export { DEFAULT_WEIGHTS, sortOrder, placeOrder, similarityScores, lookupMatches };
