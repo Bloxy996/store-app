@@ -15,8 +15,10 @@ function WindowedList({ count, renderRow, scrollRef }) {
   const [range, setRange] = useState({ start: 0, end: OVERSCAN * 2 });
 
   useLayoutEffect(() => {
-    const row = bodyRef.current?.children[1];
-    const h = row && row !== bodyRef.current.lastElementChild ? row.getBoundingClientRect().height : 0;
+    // The shortest of the first few rows: one of them may be holding an
+    // open inline menu, which must not be taken for the row height.
+    const kids = Array.from(bodyRef.current?.children || []).slice(1, -1).slice(0, 8);
+    const h = kids.length ? Math.min(...kids.map((k) => k.getBoundingClientRect().height)) : 0;
     if (h > 0 && Math.abs(h - rowPx) > 0.5) setRowPx(h);
   });
 
