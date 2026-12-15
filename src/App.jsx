@@ -120,7 +120,7 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
-  const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks);
+  const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy);
   // General space vs. game projects (lib/workspace.js). The chosen scope is
   // remembered per vault; everything scope-aware reads `scope`.
   const workspaceStore = useWorkspace(token, folder, sync);
