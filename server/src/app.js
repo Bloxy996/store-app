@@ -5,6 +5,7 @@ import express from 'express';
 import { config } from './config.js';
 import { authRouter } from './routes/auth.js';
 import { driveRouter } from './routes/drive.js';
+import { sparksRouter } from './routes/sparks.js';
 
 // Factored out of index.js so both the long-running Node entrypoint
 // (index.js, for Render/any plain Node host) and the Vercel serverless
@@ -40,6 +41,7 @@ function createApp() {
 
   app.use(authRouter);
   app.use(driveRouter);
+  app.use(sparksRouter);
 
   app.use((err, req, res, next) => {
     console.error('Unhandled error:', err);

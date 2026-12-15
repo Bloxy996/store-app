@@ -32,7 +32,7 @@ const APK_URL = import.meta.env.VITE_APK_URL
   || 'https://github.com/Bloxy996/store-app/releases/download/android-latest/store-sparks.apk';
 function AndroidApkLink() {
   return (
-    <a className="spark-apk-link muted small" href={APK_URL} rel="noopener" title="Android widget, quick-settings tile and accessibility button for quick capture">
+    <a className="spark-apk-link muted small" href={APK_URL} rel="noopener" title="Android floating bubble, widget and quick-settings tile for quick capture">
       <IconDownload size={12} /> Get the Android app (.apk)
     </a>
   );

@@ -1,50 +1,165 @@
 package com.bloxy996.storesparks
 
-import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.ImageView
+import kotlin.math.abs
 
 // ---------------------------------------------------------------------------
-// This IS the "floating bubble on the screen, like the accessibility
-// widget" — literally: it uses Android's own Accessibility Button system
-// rather than a hand-drawn WindowManager overlay. Turn it on in Settings →
-// Accessibility → Store Sparks, and the OS itself draws a floating/
-// nav-bar button system-wide; tap it and onClicked() below runs.
+// The floating bubble and its panel.
 //
-// This is genuinely lighter than a self-managed overlay would be: no
-// SYSTEM_ALERT_WINDOW permission, no foreground service, no persistent
-// notification, no touch/drag handling to get right — the system owns
-// all of that. Tapping it opens the floating capture sheet
-// (SparkCaptureActivity). The trade-off is less control over exactly how the button
-// looks/behaves, which varies a bit by Android version and OEM (see
-// android/README.md).
+// Turned on in Settings → Accessibility → Store Sparks. The service draws a
+// small bubble over every app as an accessibility overlay
+// (TYPE_ACCESSIBILITY_OVERLAY), which needs no "draw over other apps"
+// permission, no foreground service and no notification. Drag the bubble
+// anywhere (it settles on the nearer screen edge and remembers the spot);
+// tap it and the capture panel (SparkPanel.kt) opens right there, over the
+// app you are in, with the keyboard up.
 //
-// canRetrieveWindowContent is false in accessibility_service_config.xml —
-// this service never reads screen content, only listens for the button.
-// onAccessibilityEvent is intentionally empty; AccessibilityService still
-// requires overriding it.
+// canRetrieveWindowContent is false in accessibility_service_config.xml and
+// onAccessibilityEvent is empty: this service never reads the screen.
 // ---------------------------------------------------------------------------
 class SparkAccessibilityService : AccessibilityService() {
+    private val windows by lazy { getSystemService(WindowManager::class.java) }
+    private var bubble: View? = null
+    private var panel: SparkPanelView? = null
+    private var closedAt = 0L
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "showBubble") syncBubble() }
 
-    private var buttonCallback: AccessibilityButtonController.AccessibilityButtonCallback? = null
+    private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        val controller = accessibilityButtonController
-        val callback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
-            override fun onClicked(controller: AccessibilityButtonController) {
-                startActivity(captureIntent())
-            }
-        }
-        controller.registerAccessibilityButtonCallback(callback)
-        buttonCallback = callback
+        SparkQueue.prefs(this).registerOnSharedPreferenceChangeListener(prefListener)
+        syncBubble()
+        SparkQueue.flush(this)
     }
 
-    override fun onUnbind(intent: Intent?): Boolean {
-        buttonCallback?.let { accessibilityButtonController.unregisterAccessibilityButtonCallback(it) }
-        buttonCallback = null
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        SparkQueue.prefs(this).unregisterOnSharedPreferenceChangeListener(prefListener)
+        closePanel()
+        removeBubble()
         return super.onUnbind(intent)
+    }
+
+    private fun syncBubble() {
+        if (SparkQueue.prefs(this).getBoolean("showBubble", true)) addBubble() else removeBubble()
+    }
+
+    private fun removeBubble() {
+        bubble?.let { windows.removeView(it) }
+        bubble = null
+    }
+
+    private fun addBubble() {
+        if (bubble != null) return
+        val prefs = SparkQueue.prefs(this)
+        val size = px(44)
+        val screen = resources.displayMetrics
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("bubbleX", screen.widthPixels - size - px(4))
+            y = prefs.getInt("bubbleY", screen.heightPixels / 3)
+        }
+        val view = ImageView(this).apply {
+            setImageResource(R.drawable.ic_spark)
+            setPadding(px(11), px(11), px(11), px(11))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xE6262626.toInt())
+                setStroke(px(1), 0xFF8875E0.toInt())
+            }
+            contentDescription = getString(R.string.panel_title)
+        }
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        view.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (dragging || abs(dx) > slop || abs(dy) > slop) {
+                        dragging = true
+                        params.x = startX + dx.toInt()
+                        params.y = startY + dy.toInt()
+                        windows.updateViewLayout(v, params)
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        // Settle on the nearer side edge, inside the screen.
+                        val m = resources.displayMetrics
+                        params.x = if (params.x + size / 2 < m.widthPixels / 2) px(4) else m.widthPixels - size - px(4)
+                        params.y = params.y.coerceIn(px(24), m.heightPixels - size - px(48))
+                        windows.updateViewLayout(v, params)
+                        prefs.edit().putInt("bubbleX", params.x).putInt("bubbleY", params.y).apply()
+                    } else {
+                        v.performClick()
+                    }
+                }
+            }
+            true
+        }
+        // A tap on the bubble with the panel open first closes it as an
+        // outside touch; that tap must not open it again.
+        view.setOnClickListener { if (panel != null) closePanel() else if (System.currentTimeMillis() - closedAt > 400) openPanel() }
+        windows.addView(view, params)
+        bubble = view
+    }
+
+    private fun openPanel() {
+        if (panel != null) return
+        val screen = resources.displayMetrics
+        val view = buildSparkPanel(this) { closePanel() }
+        val params = WindowManager.LayoutParams(
+            minOf(screen.widthPixels - px(24), px(420)),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            // Focusable, so the keyboard works; taps outside still reach the
+            // app underneath and are reported here as ACTION_OUTSIDE.
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = px(64)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+        }
+        view.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) closePanel()
+            false
+        }
+        windows.addView(view, params)
+        panel = view
+        view.focusText()
+    }
+
+    private fun closePanel() {
+        panel?.let {
+            windows.removeView(it)
+            closedAt = System.currentTimeMillis()
+        }
+        panel = null
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -52,6 +167,6 @@ class SparkAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        // No-op — nothing to tear down beyond what onUnbind already handles.
+        // No-op.
     }
 }

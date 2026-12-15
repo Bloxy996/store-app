@@ -1,22 +1,22 @@
 # Store Sparks companion (Android)
 
-Three ways to add a spark without opening the app: each opens the same
-**floating sheet** over whatever app you're in. The sheet is the PWA's real
-capture form (`?embed=spark`, `SparkQuickCapture.jsx`) in a *partial Chrome
-Custom Tab*: same Chrome session and vault, so no separate sign-in, and no
-capture/auth/Drive logic in this app. `SparkCaptureActivity.kt` opens it;
-inside, **Open app** (or the tab's ⋮ menu → Open full app) jumps to the full
-PWA, **Done** closes it. Browsers without partial-tab support show the
-same page full-screen instead.
+Three ways to add a spark without opening the app: each opens a small
+**native floating panel** over whatever app you're in (text box, category,
+Save), which saves through the store's server once the phone is linked
+(section 3). The older **web sheet** is still there behind the panel's
+**More** button for Find, edit and screenshots: the PWA's capture form
+(`?embed=spark`, `SparkQuickCapture.jsx`) in a *partial Chrome Custom
+Tab*, opened by `SparkCaptureActivity.kt`.
 
 | | Where | Toggled from |
 |---|---|---|
 | **Home-screen widget** | Your home screen, one tap | The widget picker (long-press home screen) |
 | **Quick Settings tile** | Two swipes down, from inside any app | The Quick Settings editor |
-| **Floating accessibility button** | Drawn on top of whatever app you're in | Settings → Accessibility |
+| **Floating bubble** | Drawn on top of whatever app you're in | Settings → Accessibility |
 
 The app also has a launcher icon (`MainActivity.kt`) with buttons for the
-one-time setup (accessibility settings, open sheet, open app).
+one-time setup (link phone, accessibility settings, open panel, web sheet,
+open app).
 
 ## 1. The widget
 
@@ -32,7 +32,7 @@ from inside any app instead of the home screen. `SparkTileService.kt`.
 
 ## Finding and editing sparks, sharing a screenshot
 
-The sheet all three entry points open has two tabs: **Add** and **Find**.
+The web sheet (panel → **More**) has two tabs: **Add** and **Find**.
 Find searches existing sparks by their words or category; tap one to
 change its text or category, or delete it. While adding, the sparks most
 like the line being typed show under the text box. All of this is the
@@ -45,45 +45,51 @@ a Custom Tab cannot be handed a file. Install the site from Chrome
 capture form with the picture attached (`share_target` in the manifest,
 `public/share-target-sw.js`).
 
-## 3. The floating accessibility button
+## 3. The floating bubble and panel
 
-This is Android's own **Accessibility Button** system, not a hand-drawn
-overlay — turn it on in **Settings → Accessibility → Store Sparks**, and
-the OS itself draws a floating (or nav-bar, depending on your navigation
-mode) button system-wide; tap it and it opens the sheet.
-`SparkAccessibilityService.kt`.
+Turn on **Settings → Accessibility → Store Sparks**. The service
+(`SparkAccessibilityService.kt`) draws a small bubble over every app. Drag
+it anywhere; it settles on the nearer side edge and remembers the spot.
+Tap it and a native panel (`SparkPanel.kt`) opens over the app you are in
+with the keyboard up: a text box (each line is its own spark), a category
+box with your recent categories as chips, **Save** and **Save + new**.
+No Chrome and no page load. **More** opens the web sheet (Find, edit,
+screenshots). What you type is kept as a draft if you close the panel.
 
-Using the real accessibility-button API instead of a self-managed
-`WindowManager` overlay turned out to be both closer to what was asked for
-("a floating bubble, like the accessibility widget") *and* lighter:
+The widget and the tile open the same panel in a window of its own
+(`SparkPanelActivity.kt`). "Show the floating bubble" on the launcher
+screen hides the bubble without turning the service off.
 
-- No `SYSTEM_ALERT_WINDOW` permission — the system draws the button, not
-  this app.
-- No foreground service, no persistent notification — the accessibility
-  button doesn't need either.
-- No touch/drag-handling code to get right — the system positions the
-  button.
+Both the bubble and the panel are accessibility overlays
+(`TYPE_ACCESSIBILITY_OVERLAY`), so there is no "draw over other apps"
+permission, no foreground service and no notification.
+`accessibility_service_config.xml` sets `canRetrieveWindowContent="false"`
+and the service handles no accessibility events: it never reads your
+screen.
 
-The trade-off is less control over exactly how it looks and behaves,
-which genuinely varies by Android version and manufacturer skin:
+### Linking the phone (once)
 
-- **Gesture navigation** (most modern phones' default): a small floating
-  button, usually draggable to the screen edge — closest to a classic
-  "chat head" bubble.
-- **3-button navigation**: a fixed icon next to the nav buttons instead of
-  a floating one.
-- If you ever enable more than one accessibility service that requests
-  this button, tapping it shows a small picker instead of triggering
-  directly.
-- Some OEM skins (Samsung's One UI, for instance) route this through
-  their own "Assistant menu" / accessibility menu UI rather than Google's
-  stock button — same on/off switch in Settings → Accessibility, slightly
-  different visual.
+The panel can't use Chrome's sign-in, so it saves through the server with
+a key. Open the Store Sparks icon → **Link phone**. The web app opens at
+`?link=phone`; tap **Link phone** there and it hands the key back through
+`storesparks://link`, addressed to this app's package. The key only lands
+if it carries the one-time code the app opened the page with, within 10
+minutes, and the server address is `https://`. The key is the
+server's encrypted copy of your Google sign-in plus the two spark file
+ids; it is useless without the server's `SESSION_SECRET`. Signing out of
+the web app cancels it (link again after signing back in).
 
-`accessibility_service_config.xml` requests only
-`flagRequestAccessibilityButton` and sets
-`canRetrieveWindowContent="false"` — this service never reads anything on
-your screen, it only listens for the button being tapped.
+### Saving
+
+Save writes to a queue on the phone first (`SparkQueue.kt`), then posts it
+to `/api/sparks/append`. With no connection, or before linking, sparks
+wait in the queue; a `JobScheduler` job sends them once the phone is back
+online. The server writes each save as its own new file,
+`.store/spark-inbox-*.txt`, never to `spark.txt` itself and never over an
+earlier save. The web app adds those files' sparks to your list the next
+time it syncs (`useSparks.js`) and removes a file only after the list is
+saved, so a save can't be lost between the two. They arrive in the Inbox,
+under the category you picked. Exact duplicates are dropped at that point.
 
 ## Before building
 
@@ -126,23 +132,15 @@ If you do want a real release build later (`./gradlew assembleRelease`),
 you'll need to generate a keystore and configure signing in
 `app/build.gradle.kts` — not set up here since it's a one-person tool.
 
-## What I could not verify
+## What was and was not verified
 
-I don't have an Android SDK, an emulator, or network access to Google's
-Maven repositories in the environment that wrote this, so unlike the
-web-app half of this feature (which I actually built with `npm run
-build`), **I was not able to fully compile this module against the real
-Android framework.** What I *could* do, and did: validated every XML file
-is well-formed, and ran every Kotlin file through a standalone `kotlinc`
-to confirm there are no actual syntax errors (the only errors it reports
-are "unresolved reference: android.*", expected without the real SDK
-stubs available, not a sign of a bug).
-
-`SparkAccessibilityService.kt` is the piece I'd test first if you only
-test one thing — `AccessibilityButtonController` is a real, standard API
-(added in API 26, matching this project's `minSdk`), but accessibility
-services are also the part of Android most prone to per-OEM quirks, per
-the variability notes above.
+Built with Gradle and run on an API 34 emulator against a stub server:
+the bubble shows and opens the panel, a spark saved before linking is sent
+on linking, categories load as chips, a spark saved while the server was
+down is sent by the retry job. Not verified: a real phone (OEM skins vary
+most around accessibility services), dragging the bubble, the widget and
+tile, the `?link=phone` page handing the key over from Chrome, real Google
+Drive.
 
 ## Download from the PWA
 

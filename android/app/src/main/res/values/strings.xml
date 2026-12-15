@@ -2,12 +2,30 @@
 <resources>
     <string name="app_name">Store Sparks</string>
     <string name="widget_label">Add a spark…</string>
-    <string name="widget_description">Tap to add a spark in a floating sheet over any app.</string>
+    <string name="widget_description">Tap to add a spark in a floating panel over any app.</string>
     <string name="tile_label">Add spark</string>
     <string name="open_full_app">Open full app</string>
-    <string name="main_intro">Store Sparks adds a quick-add sheet to your phone. Add the widget from the home-screen widget picker, add the \"Add spark\" tile in Quick Settings, and turn on the accessibility button below.</string>
+    <string name="main_intro">Store Sparks puts a floating bubble over every app. Tap it, type, Save. First link this phone to your store, then turn the bubble on in Accessibility. There is also a home-screen widget and an \"Add spark\" Quick Settings tile.</string>
     <string name="main_add_now">Add a spark now</string>
-    <string name="main_accessibility">Turn on the accessibility button</string>
+    <string name="main_accessibility">Turn on the floating bubble</string>
     <string name="main_open_app">Open the full app</string>
-    <string name="accessibility_service_description">Adds a floating accessibility button that opens the Store app\'s quick spark-capture sheet. Reads no screen content — it only listens for the button being tapped.</string>
+    <string name="accessibility_service_description">Draws a floating bubble over other apps that opens the Store quick spark panel. Reads no screen content.</string>
+    <string name="main_link">Link phone</string>
+    <string name="main_web_sheet">Find, edit or add a screenshot</string>
+    <string name="main_show_bubble">Show the floating bubble</string>
+    <string name="main_status_linked">Linked. Sparks save to your store.</string>
+    <string name="main_status_waiting">Linked. %1$d waiting to be sent.</string>
+    <string name="link_done">Phone linked</string>
+    <string name="link_failed">Could not link. Tap Link phone in Store Sparks and try again.</string>
+    <string name="panel_title">New spark</string>
+    <string name="panel_text_hint">Write anything. Each line is its own spark.</string>
+    <string name="panel_category_hint">Category (blank goes to the Inbox)</string>
+    <string name="panel_save">Save</string>
+    <string name="panel_save_new">Save + new</string>
+    <string name="panel_more">More</string>
+    <string name="panel_saved">Saved</string>
+    <string name="panel_saved_many">Saved %1$d</string>
+    <string name="panel_status_waiting">%1$d waiting to be sent</string>
+    <string name="panel_status_unlinked">Not linked yet. Sparks are kept on this phone.</string>
+    <string name="panel_status_unlinked_waiting">Not linked. %1$d kept on this phone.</string>
 </resources>
