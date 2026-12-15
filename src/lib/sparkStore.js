@@ -64,8 +64,11 @@ function parseSparkFile(raw) {
   if (!raw) return [];
   return raw
     .split(LINE_SEP)
-    .map((line) => line.trim())
-    .filter(Boolean)
+    // Only the line break is stripped: a spark with no text (a screenshot
+    // without a caption) ends in an empty field, and trimming that tab
+    // away would make its metadata field read as the text.
+    .map((line) => line.replace(/\r$/, ''))
+    .filter((line) => line.trim())
     .map((line) => {
       const [id, createdAt, category, linkedIds, screenshotFileId, ...rest] = line.split(FIELD_SEP);
       const meta = {};
