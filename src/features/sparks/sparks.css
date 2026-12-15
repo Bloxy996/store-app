@@ -688,6 +688,8 @@ button.spark-thumb-btn {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 12px;
+  max-height: 180px;
+  overflow-y: auto;
 }
 .spark-report-head {
   padding: 3px 8px;
