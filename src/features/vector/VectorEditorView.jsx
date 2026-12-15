@@ -296,10 +296,20 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     [doc, onChange]
   );
 
+  // Undo/redo can land on another frame (or a different set of frames).
+  // Ids only mean something inside one frame, so a pending Edge start,
+  // polyline chain or selection from the frame being left is dropped.
+  const leaveFrameIfChanged = (target) => {
+    if (activeFrameIndex(target) === activeFrameIndex(doc) && frameCount(target) === frameCount(doc)) return;
+    clearSelection();
+    clearToolInProgress();
+  };
+
   const undo = useCallback(() => {
     if (!pastRef.current.length) return;
     const prev = pastRef.current.pop();
     futureRef.current.push(doc);
+    leaveFrameIfChanged(prev);
     setDoc(prev);
     onChange(serializeVectorState(prev));
     setHistoryTick((t) => t + 1);
@@ -309,6 +319,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     if (!futureRef.current.length) return;
     const next = futureRef.current.pop();
     pastRef.current.push(doc);
+    leaveFrameIfChanged(next);
     setDoc(next);
     onChange(serializeVectorState(next));
     setHistoryTick((t) => t + 1);
