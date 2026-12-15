@@ -70,19 +70,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
-- **General audit: convert hand-rolled logic to libraries where
-  reasonable.** Not scoped to one feature — a pass across the codebase
-  looking for hand-written implementations of things a well-maintained
-  library already does well (parsing, diffing, layout math, etc.),
-  the same kind of tradeoff already made deliberately for the Statements
-  engine (`lib/statementsEngine.js`'s header: `string-similarity-js`
-  over hand-rolled Ratcliff/Obershelp, `@xenova/transformers` over a
-  from-scratch embedding model, `nspell`/`dictionary-en` over a
-  hand-rolled spellchecker). Needs its own pass to identify candidates
-  (e.g. `vectorTopology.js`'s geometry helpers, `markdownParse.js`/
-  `markdownRender.jsx`'s hand-rolled parsing, `queryEngine.js`) and weigh
-  each one's bundle-size cost against what it'd actually replace, rather
-  than converting anything sight-unseen.
 - **Share-target screenshot capture for sparks.** Tapping "Share" on an
   Android screenshot notification should land in the capture form with the
   image attached. Needs `share_target` in the manifest plus a service-worker
@@ -106,9 +93,6 @@ A task lives in exactly one section; verified tasks are deleted.
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
   Revisit splitting once fixed upstream.
-- **Full CLAUDE.md audit.** Read every `lib/`, `hooks/`, `features/*` file
-  (not just ones touched by a task) to bring CLAUDE.md fully up to date
-  and file anything else found here.
 - **Vector editor: free-draw tool + edge tool that creates its own
   vertices.** (1) Add a freehand draw tool to the vector editor. Decision:
   build it as a new tool inside `features/vector/`, not a separate app,
@@ -140,6 +124,9 @@ _(none)_
 
 ## Verify
 
+- **Graph view on d3-force.** Checked in a browser against a stub backend with 3,012 notes: the graph renders and settles. Dragging a node, the settings sliders, phone width and a real vault are unverified.
+  1. Open Graph view on a large vault: the nodes spread out and come to rest within a few seconds, and panning stays smooth.
+  2. Drag a node: its neighbours follow and settle again. Change the repel and link sliders: the layout reacts.
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
   1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
