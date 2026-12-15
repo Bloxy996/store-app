@@ -19,6 +19,7 @@ function createSongAudio() {
   let noise = null;
   let timer = null;
   let previewBus = null;
+  let tail = null;
   let run = null; // { notes, i, t0, bpm, totalSteps, loop, onEnd }
 
   const ensure = () => {
@@ -141,8 +142,10 @@ function createSongAudio() {
     timer = null;
     const ended = run;
     run = null;
-    if (ended && finished === true) setTimeout(() => ctx && closeBus(ended.bus), 4000);
-    else if (ended) closeBus(ended.bus);
+    // A finished song's bus stays open as `tail` until the next play or Stop.
+    if (tail) closeBus(tail);
+    tail = ended && finished === true ? ended.bus : null;
+    if (ended && !tail) closeBus(ended.bus);
     if (ended?.onEnd) ended.onEnd();
   };
 
@@ -175,7 +178,7 @@ function createSongAudio() {
     play({ notes, bpm, totalSteps, loop, synth, fromStep = 0, onEnd }) {
       ensure();
       if (ctx.state === 'suspended') ctx.resume();
-      if (run) stop();
+      stop();
       const start = fromStep >= totalSteps ? 0 : fromStep;
       run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
       if (run.i === -1) run.i = notes.length;
@@ -203,6 +206,7 @@ function createSongAudio() {
       if (ctx) ctx.close();
       ctx = null;
       previewBus = null;
+      tail = null;
     }
   };
 }
