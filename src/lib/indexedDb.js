@@ -1,4 +1,4 @@
-import { DB_NAME, DB_VERSION, STORE_FILES, STORE_FOLDERS, STORE_LINKS, STORE_META, STORE_BODIES, STORE_OFFLINE_NOTES, STORE_OFFLINE_ASSETS } from './vaultConfig.js';
+import { DB_NAME, DB_VERSION, BODIES_DB_NAME, STORE_FILES, STORE_FOLDERS, STORE_LINKS, STORE_META, STORE_BODIES, STORE_OFFLINE_NOTES, STORE_OFFLINE_ASSETS } from './vaultConfig.js';
 
 
 // ---------------------------------------------------------------------------
@@ -6,16 +6,20 @@ import { DB_NAME, DB_VERSION, STORE_FILES, STORE_FOLDERS, STORE_LINKS, STORE_MET
 // STORE_BODIES (search/tag index) and, for files marked "Available
 // offline", in the offline stores.
 // ---------------------------------------------------------------------------
-function openDB() {
+function openDB(store) {
+  const bodies = store === STORE_BODIES;
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = bodies ? indexedDB.open(BODIES_DB_NAME, 1) : indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
+      if (bodies) {
+        db.createObjectStore(STORE_BODIES, { keyPath: 'fileId' });
+        return;
+      }
       if (!db.objectStoreNames.contains(STORE_FILES)) db.createObjectStore(STORE_FILES, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(STORE_FOLDERS)) db.createObjectStore(STORE_FOLDERS, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(STORE_LINKS)) db.createObjectStore(STORE_LINKS, { keyPath: 'fileId' });
       if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'key' });
-      if (!db.objectStoreNames.contains(STORE_BODIES)) db.createObjectStore(STORE_BODIES, { keyPath: 'fileId' });
       if (!db.objectStoreNames.contains(STORE_OFFLINE_NOTES)) db.createObjectStore(STORE_OFFLINE_NOTES, { keyPath: 'fileId' });
       if (!db.objectStoreNames.contains(STORE_OFFLINE_ASSETS)) db.createObjectStore(STORE_OFFLINE_ASSETS, { keyPath: 'fileId' });
     };
@@ -26,7 +30,7 @@ function openDB() {
 
 
 async function idbGetAll(store) {
-  const db = await openDB();
+  const db = await openDB(store);
   return new Promise((resolve, reject) => {
     const req = db.transaction(store, 'readonly').objectStore(store).getAll();
     req.onsuccess = () => resolve(req.result || []);
@@ -36,7 +40,7 @@ async function idbGetAll(store) {
 
 
 async function idbGet(store, key) {
-  const db = await openDB();
+  const db = await openDB(store);
   return new Promise((resolve, reject) => {
     const req = db.transaction(store, 'readonly').objectStore(store).get(key);
     req.onsuccess = () => resolve(req.result || null);
@@ -47,7 +51,7 @@ async function idbGet(store, key) {
 
 async function idbPutMany(store, records) {
   if (!records.length) return;
-  const db = await openDB();
+  const db = await openDB(store);
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, 'readwrite');
     const os = tx.objectStore(store);
@@ -65,7 +69,7 @@ function idbPut(store, record) {
 
 async function idbDeleteMany(store, keys) {
   if (!keys.length) return;
-  const db = await openDB();
+  const db = await openDB(store);
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, 'readwrite');
     const os = tx.objectStore(store);
@@ -76,7 +80,7 @@ async function idbDeleteMany(store, keys) {
 }
 
 async function idbClear(store) {
-  const db = await openDB();
+  const db = await openDB(store);
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, 'readwrite');
     tx.objectStore(store).clear();
