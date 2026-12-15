@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-import { AmbiguousLink, ImageEmbed } from '../components/LinkEmbeds.jsx';
+import { AmbiguousLink, ImageEmbed, VectorEmbed } from '../components/LinkEmbeds.jsx';
 import { IconAlertTriangle, IconCheck, IconChevronDown, IconChevronRight, IconHelp, IconInfo, IconPlus, IconX } from '../components/icons.jsx';
 import { AudioEmbed, FileChip, VideoEmbed } from '../features/assets/AssetPane.jsx';
 import { QueryBlock } from '../features/query/QueryBlock.jsx';
@@ -80,6 +80,19 @@ function renderInline(text, keyPrefix, handlers, linkIndex) {
             name={resolution.file.name}
             caption={rawAlias ? label : null}
             onOpen={() => handlers.onOpenAsset(resolution.file)}
+          />
+        );
+      } else if (resolution.status === 'resolved' && resolution.file.kind === 'vector' && token.startsWith('!')) {
+        // Only the `!` form embeds a drawing; a plain [[drawing.vec]] stays
+        // a link, since a drawing is as often referred to as shown.
+        nodes.push(
+          <VectorEmbed
+            key={key}
+            token={handlers.token}
+            file={resolution.file}
+            caption={rawAlias ? label : null}
+            getOpenContent={handlers.getOpenContent}
+            onEdit={() => handlers.onOpenById(resolution.file.id)}
           />
         );
       } else if (resolution.status === 'resolved' && resolution.file.kind === 'video') {

@@ -5,17 +5,6 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
-- **Vector files: embeddable "linked" view with an edit button.** When a
-  vector (`.vec`) file is referenced/embedded for *viewing* (as opposed
-  to opened directly in the vector editor), show it as a rendered image
-  (presumably from `compileVectorSvg`'s SVG output — see `vectorState.js`)
-  with an edit button pinned to the bottom-right corner of the image that
-  jumps to opening the actual file in the vector editor. Needs scoping:
-  where this view lives (a new embed type inside markdown notes,
-  alongside however `LinkEmbeds.jsx` handles other embedded file kinds
-  today? a reusable component other features could also use?), and
-  whether it's live (re-renders if the source file changes) or a
-  point-in-time snapshot.
 - **Sparks: search/edit existing sparks through the Android accessibility
   interface, plus live near-duplicate suggestions.** Two related pieces:
   (1) the Android accessibility service
@@ -182,6 +171,7 @@ _(none)_
   3. Lookup on the list toolbar → two phrases, Results per phrase 3 → Look up: three sparks under each phrase, with scores; the progress bar shows while it runs.
   4. Sort a list, reload, add and Place a spark, delete one, mark some as Idea, reload again: the sorted block keeps its order throughout.
   Note: machine-checked 1 to 4 (not the Android sheet) against a stub backend with 441 sparks. Spell check needs network once for the dictionary.
+- **Vector embeds in notes.** Checked in a browser against a stub backend at desktop and phone widths: `![[Drawing]]` and `![[Drawing.vec]]` render the drawing with a caption and an Edit button that opens the editor; `[[Drawing]]` stays a link; an edit in an open drawing tab shows in the embed before it is saved. Still to check: a drawing embedded on a canvas card, a drawing changed on another device, an animated drawing (frame 1 expected), real Google Drive.
 - **Vector animation: frames and onion skinning.** Checked in a browser against a stub backend at desktop and phone widths; real touch and real Drive unverified.
   1. Open a `.vec` file: the strip under the canvas shows frame 1. Duplicate, then move a few points: frame 1 shows faintly behind frame 2.
   2. + Frame adds an empty frame 3; draw on it. `,` and `.` step between frames; Play loops them at the set fps.
