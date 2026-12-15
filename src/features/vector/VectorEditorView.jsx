@@ -835,15 +835,18 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         // Some tools act on the press itself (a Polyline point, the second
         // click of an Edge). Remember where things stood so a pinch that
         // follows can take that back.
-        touchStartRef.current = { doc, past: pastRef.current.length, future: futureRef.current, edgeChainFirst, edgeStartPoint, polylineChain };
+        // (A copy of the undo stack, not its length: at the 200-step cap the
+        // press's commit pushes the oldest step out.) A press that closes an
+        // open text box saves that text on blur, which must stay.
+        touchStartRef.current = { doc, past: pastRef.current.slice(), future: futureRef.current, keepDoc: !!editingTextId, edgeChainFirst, edgeStartPoint, polylineChain };
       }
       if (touchesRef.current.size === 2) {
         e.stopPropagation();
         cancelDrag();
         const before = touchStartRef.current;
         if (before) {
-          if (before.doc !== doc) {
-            pastRef.current.length = Math.min(pastRef.current.length, before.past);
+          if (before.doc !== doc && !before.keepDoc) {
+            pastRef.current = before.past;
             futureRef.current = before.future;
             setDoc(before.doc);
             onChange(serializeVectorState(before.doc));
