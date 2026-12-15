@@ -728,7 +728,10 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     const pts = simplifyPath(points, drawSmoothing / viewport.zoom);
     if (pts.length < 2 || dist(pts[0], pts[pts.length - 1]) + pts.length < 3) return;
     const first = placeIn(doc, pts[0]);
-    const last = placeIn(first.nextDoc, pts[pts.length - 1]);
+    // A stroke that comes back to where it began closes onto its own first
+    // point, so the loop can be filled.
+    const closes = pts.length > 2 && dist(pts[0], pts[pts.length - 1]) <= VERTEX_SNAP_PX / viewport.zoom;
+    const last = closes ? first : placeIn(first.nextDoc, pts[pts.length - 1]);
     let working = last.nextDoc;
     const ids = [first.vertexId];
     for (let i = 1; i < pts.length - 1; i++) {
@@ -953,6 +956,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     if (tool === 'eyedropper') {
       const edge = doc.edges.find((ed) => ed.id === edgeId);
       if (edge) setActiveStyle((s) => ({ ...s, ...edge.style }));
+      return;
+    }
+    if (tool === 'edge' || tool === 'draw') {
+      // A line is as good a place to start or end as empty canvas: the
+      // endpoint snaps onto it the same way.
+      onBackgroundPointerDown(e, true);
       return;
     }
     if (tool === 'vertex' || tool === 'polyline') {
@@ -1233,12 +1242,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     };
   };
 
-  const onBackgroundPointerDown = (e) => {
+  const onBackgroundPointerDown = (e, onArtwork = false) => {
     // Snap-axis hit lines/endpoint handles pass non-select-tool clicks up to
     // here on purpose (onAxisPointerDown/beginAxisEndpointDrag), so they count
     // as canvas too — otherwise a vertex/edge/etc. can't be placed on an axis.
     const cl = e.target.classList;
-    if (e.target !== containerRef.current && !cl.contains('vector-bg-hit') && !cl.contains('vector-snap-axis-hit') && !cl.contains('vector-snap-axis-handle')) return;
+    if (!onArtwork && e.target !== containerRef.current && !cl.contains('vector-bg-hit') && !cl.contains('vector-snap-axis-hit') && !cl.contains('vector-snap-axis-handle')) return;
     containerRef.current.focus();
     if (spaceDown || e.button === 1) {
       beginPan(e);
