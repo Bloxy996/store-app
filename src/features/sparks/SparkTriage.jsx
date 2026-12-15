@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 
 import { IconLoader, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
 import { parseDocx } from '../../lib/docxImport.js';
-import { SPARK_KINDS, allSparkCategoryPaths, makeSparkId, mergeSparks, sanitizeSparkField } from '../../lib/sparkStore.js';
+import { SPARK_KINDS, addSparkTags, allSparkCategoryPaths, allSparkTags, makeSparkId, mergeSparks, removeSparkTag, sanitizeSparkField } from '../../lib/sparkStore.js';
 import { CategoryField } from './SparkCaptureForm.jsx';
+import { SparkTagEditor } from './SparkTags.jsx';
 
 // ---------------------------------------------------------------------------
 // Triage tools for the Sparks page: the bar that acts on the ticked sparks,
@@ -21,6 +22,8 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   const project = triage.projects.find((p) => p.id === projectId) || triage.projects[0];
   const codexKind = project?.kinds.find((k) => k.id === kindId) || project?.kinds[0];
   const locked = busy || !!working;
+  // Every tag on any of the selected sparks; removing one takes it off all of them.
+  const pickedTags = allSparkTags(picked).map((k) => k.tag);
   // Promoting waits on Drive; save against the list as it is afterwards, not
   // as it was at the click, so sparks added or deleted meanwhile survive.
   const latest = useRef(sparks);
@@ -62,6 +65,17 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
         <button className="ws-btn" disabled={locked} title="Take out of the inbox without setting a kind" onClick={() => patch(() => ({ untriaged: false }))}>
           Done
         </button>
+      </div>
+      <div className="spark-select-row">
+        <span className="muted small">Tags</span>
+        <SparkTagEditor
+          tags={pickedTags}
+          known={allSparkTags(sparks)}
+          disabled={locked}
+          addLabel="Add a tag to the selected sparks"
+          onAdd={(tags) => patch((s) => ({ tags: addSparkTags(s, tags).tags }))}
+          onRemove={(tag) => patch((s) => ({ tags: removeSparkTag(s, tag).tags }))}
+        />
       </div>
       <div className="spark-select-row">
         <div className="spark-select-move">
