@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { bumpSearchIndexVersion, noteBodyCache, releaseSearchIndex } from './useVaultIndex.js';
+import { bumpSearchIndexVersion, currentIndexEpoch, forgetBodies, rememberBody, releaseSearchIndex, seedBodiesFromDevice } from './useVaultIndex.js';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveGetFileContent, driveListFolderTree, driveListVaultContentInFolders } from '../lib/driveApi.js';
 import { idbDeleteMany, idbGetAll, idbPut, idbPutMany } from '../lib/indexedDb.js';
@@ -16,8 +16,8 @@ import { AUTO_SYNC_FOCUS_GAP_MS, AUTO_SYNC_INTERVAL_MS, FETCH_CONCURRENCY, STORE
 // backlink graph. Also seeds state instantly from whatever's cached locally
 // so reopening a previously-loaded vault doesn't reshow a blank sidebar
 // while a fresh listing comes back. Every note body it fetches (to parse
-// wikilinks) is also handed to the RAM-only search index for free — see
-// noteBodyCache below.
+// wikilinks) is also handed to the search index for free — see
+// rememberBody in useVaultIndex.js.
 // ---------------------------------------------------------------------------
 function useVaultSync(token, folder) {
   const [filesMeta, setFilesMeta] = useState([]); // notes AND images
@@ -83,6 +83,8 @@ function useVaultSync(token, folder) {
       const ownFolders = cachedFolders.filter((f) => inVault.has(f.id));
       const ownFiles = cachedFiles.filter((f) => (f.parents || []).some((p) => inVault.has(p)));
       const split = splitInternalVaultData(ownFolders, ownFiles);
+      await seedBodiesFromDevice(split.files);
+      if (cancelled) return;
       const index = buildLinkIndex(split.files, split.folders, folder.id);
       setFilesMeta(split.files);
       setFoldersMeta(split.folders);
@@ -101,6 +103,7 @@ function useVaultSync(token, folder) {
     if (!token || !folder?.id) return;
     setSyncing(true);
     setSyncError('');
+    const epoch = currentIndexEpoch();
     try {
       setSyncProgress({ phase: 'listing-folders', loaded: 0, total: 0 });
       const rawRemoteFolders = await driveListFolderTree(token, folder.id);
@@ -139,7 +142,7 @@ function useVaultSync(token, folder) {
       setSyncProgress({ phase: 'fetching-content', loaded: 0, total: toFetch.length });
       const fetchResults = await mapWithConcurrency(toFetch, FETCH_CONCURRENCY, async (file) => {
         const content = await withRetry(() => driveGetFileContent(token, file.id));
-        noteBodyCache.set(file.id, content); // seed the RAM search/tag index for free
+        rememberBody(file.id, content, file.modifiedTime, epoch); // seed the search/tag index for free
         loaded += 1;
         setSyncProgress({ phase: 'fetching-content', loaded, total: toFetch.length });
         return { fileId: file.id, links: parseWikilinks(content), cachedAt: Date.now() };
@@ -161,14 +164,15 @@ function useVaultSync(token, folder) {
         if (!remoteIds.has(id)) mergedLinks.delete(id);
       }
       const staleFileIds = cachedFiles.map((f) => f.id).filter((id) => !remoteIds.has(id));
-      staleFileIds.forEach((id) => noteBodyCache.delete(id));
+      forgetBodies(staleFileIds);
 
       // Folders have no content to diff — just cache the structure.
       const cachedFolders = await idbGetAll(STORE_FOLDERS);
       const remoteFolderIds = new Set(remoteFolders.map((f) => f.id));
       const staleFolderIds = cachedFolders.map((f) => f.id).filter((id) => !remoteFolderIds.has(id));
 
-      // Persist ONLY metadata + structure + link graph. Content is discarded here.
+      // Metadata + structure + link graph. Note bodies were stored as they
+      // were fetched (rememberBody above).
       await Promise.all([
         idbPutMany(STORE_FILES, remoteFiles),
         idbPutMany(STORE_FOLDERS, remoteFolders),
@@ -273,7 +277,7 @@ function useVaultSync(token, folder) {
       recomputeBacklinks(nextFiles, nextLinks, index);
       idbDeleteMany(STORE_FILES, [id]);
       idbDeleteMany(STORE_LINKS, [id]);
-      noteBodyCache.delete(id);
+      forgetBodies([id]);
       bumpSearchIndexVersion();
     },
     [filesMeta, foldersMeta, folder, linksByFileId, recomputeBacklinks]
@@ -329,7 +333,7 @@ function useVaultSync(token, folder) {
       idbDeleteMany(STORE_FOLDERS, Array.from(toRemove));
       idbDeleteMany(STORE_FILES, removedFileIds);
       idbDeleteMany(STORE_LINKS, removedFileIds);
-      removedFileIds.forEach((fid) => noteBodyCache.delete(fid));
+      forgetBodies(removedFileIds);
       bumpSearchIndexVersion();
       return removedFileIds;
     },

@@ -20,9 +20,15 @@ const SEARCH_HELP = [
 ];
 
 
+const RESULT_PAGE = 50;
+
 const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta, linkIndex, getBody, tagsByFileId, onOpenNote, indexing, ensureIndexed, indexVersion }) {
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set());
+  // Result groups vary in height, so they are paged rather than windowed:
+  // the first RESULT_PAGE files render, and more as the list is scrolled.
+  const [shown, setShown] = useState(RESULT_PAGE);
+  const moreRef = useRef(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [sortDesc, setSortDesc] = useState(false);
@@ -55,6 +61,16 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
     return sortDesc ? r.slice().reverse() : r;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedQuery, filesMeta, linkIndex, getBody, tagsByFileId, sortDesc, caseSensitive, indexVersion]);
+
+  useEffect(() => setShown(RESULT_PAGE), [debouncedQuery, sortDesc]);
+  const hasMore = results.length > shown;
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!hasMore || !el) return undefined;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setShown((n) => n + RESULT_PAGE), { rootMargin: '400px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, shown]);
 
   const toggleCollapsed = (id) =>
     setCollapsed((prev) => {
@@ -130,7 +146,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
           </div>
           <div className="side-panel-body search-results">
             {results.length === 0 && <p className="muted small empty-hint">No matches found.</p>}
-            {results.map(({ file, path, matches }) => {
+            {results.slice(0, shown).map(({ file, path, matches }) => {
               const isCollapsed = collapsed.has(file.id);
               return (
                 <div className="search-result-group" key={file.id}>
@@ -151,6 +167,11 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
                 </div>
               );
             })}
+            {results.length > shown && (
+              <button ref={moreRef} className="link-btn small search-more" onClick={() => setShown((n) => n + RESULT_PAGE)}>
+                Show more ({results.length - shown} left)
+              </button>
+            )}
           </div>
         </>
       ) : (

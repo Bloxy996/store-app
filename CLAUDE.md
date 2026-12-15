@@ -87,6 +87,11 @@ files so people don't silently lose local edits. App settings
 (accent color, frontmatter schema, graph view settings) live in
 `localStorage`.
 
+Every note's body is also kept in IndexedDB (`STORE_BODIES`, written by
+`useVaultIndex.js`'s `rememberBody` with the Drive `modifiedTime` it was
+read at, seeded back by `seedBodiesFromDevice`), so a page load only
+fetches notes that changed. It is cleared on sign-out and vault switch.
+
 ### 3.2 Drive access layer
 
 Frontend Drive REST calls go through `lib/driveApi.js`; backend Drive
@@ -263,6 +268,12 @@ down the tree — see `canvas.css`/`CanvasView.jsx`'s `beginMove`. On
 short notes the on-screen keyboard can cover the last lines — see the
 bottom-pad fix in `CodeMirrorEditor.css`'s mobile breakpoint; apply the
 same pattern to other mobile text-input surfaces if needed.
+
+Long fixed-height lists (file tree, tags) render through
+`components/WindowedList.jsx`; the file tree is flattened to its visible
+rows first (`ExplorerPanel.jsx`'s `flattenVisibleRows`). Lists with
+variable-height rows page instead (Sparks rows, search results). The
+server gzips responses (`compression` in `server/src/app.js`).
 
 ## 5. File structure
 

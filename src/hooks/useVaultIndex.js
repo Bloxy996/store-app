@@ -3,16 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveGetFileContent } from '../lib/driveApi.js';
 import { extractTags } from '../lib/markdownParse.js';
-import { FETCH_CONCURRENCY } from '../lib/vaultConfig.js';
+import { idbClear, idbDeleteMany, idbGetAll, idbPut } from '../lib/indexedDb.js';
+import { FETCH_CONCURRENCY, STORE_BODIES } from '../lib/vaultConfig.js';
 
 
 // ---------------------------------------------------------------------------
-// RAM-only full-text search / tag index. `noteBodyCache` never touches
-// IndexedDB — it exists purely so the current browser tab can search and
-// list tags across the whole vault without re-fetching every note's body
-// on every keystroke. It's rebuilt from Drive each time the page loads
-// (see useVaultSync's sync pass, which seeds it for free) and wiped on
-// sign-out / vault switch by releaseSearchIndex().
+// Full-text search / tag index. `noteBodyCache` (RAM) lets the tab search
+// and list tags across the whole vault without fetching on every
+// keystroke. Each body is also kept in IndexedDB (STORE_BODIES) with the
+// Drive modifiedTime it was read at, so a page load only fetches notes
+// that changed since (useVaultSync's sync pass) instead of the whole
+// vault. Both are wiped on sign-out / vault switch by releaseSearchIndex().
 // ---------------------------------------------------------------------------
 const noteBodyCache = new Map(); // fileId -> content string, RAM only
 
@@ -24,9 +25,50 @@ function bumpSearchIndexVersion() {
 }
 
 
+// Bumped on every wipe. A Drive read that started before a sign-out can
+// finish after it; passing the epoch it started in to rememberBody keeps
+// that late result from being written back.
+let indexEpoch = 0;
+const currentIndexEpoch = () => indexEpoch;
+
 function releaseSearchIndex() {
+  indexEpoch += 1;
   noteBodyCache.clear();
+  idbClear(STORE_BODIES).catch(() => {});
   bumpSearchIndexVersion();
+}
+
+
+// Records a note's body. With the Drive `modifiedTime` the body belongs to,
+// it is also kept on the device; without one the stored copy is dropped (it
+// can no longer be trusted) and the note is fetched again on the next load.
+// Storage failures (quota, private mode) only cost that refetch.
+function rememberBody(fileId, content, modifiedTime, epoch = indexEpoch) {
+  if (epoch !== indexEpoch) return;
+  noteBodyCache.set(fileId, content);
+  (modifiedTime ? idbPut(STORE_BODIES, { fileId, modifiedTime, content }) : idbDeleteMany(STORE_BODIES, [fileId])).catch(() => {});
+}
+
+
+function forgetBodies(fileIds) {
+  fileIds.forEach((id) => noteBodyCache.delete(id));
+  idbDeleteMany(STORE_BODIES, fileIds).catch(() => {});
+}
+
+
+// On startup: fills noteBodyCache from the device for every note in
+// `files` (cached metadata) whose stored body was read at the same
+// modifiedTime. Anything else is left for the sync pass / ensureIndexed.
+async function seedBodiesFromDevice(files) {
+  const rows = await idbGetAll(STORE_BODIES).catch(() => []);
+  const timeById = new Map(files.filter((f) => f.kind === 'note').map((f) => [f.id, f.modifiedTime]));
+  let seeded = 0;
+  rows.forEach((r) => {
+    if (timeById.get(r.fileId) !== r.modifiedTime || noteBodyCache.has(r.fileId)) return;
+    noteBodyCache.set(r.fileId, r.content);
+    seeded += 1;
+  });
+  if (seeded) bumpSearchIndexVersion();
 }
 
 
@@ -54,12 +96,13 @@ function useVaultIndex(token, filesMeta) {
     if (!missing.length) return;
     inFlight.current = true;
     setBuilding(true);
+    const epoch = indexEpoch;
     let loaded = 0;
     setProgress({ loaded: 0, total: missing.length });
     await mapWithConcurrency(missing, FETCH_CONCURRENCY, async (file) => {
       try {
         const content = await withRetry(() => driveGetFileContent(token, file.id));
-        noteBodyCache.set(file.id, content);
+        rememberBody(file.id, content, file.modifiedTime, epoch);
       } catch {
         // leave it unindexed; a later sync/search retry can pick it up
       }
@@ -82,8 +125,8 @@ function useVaultIndex(token, filesMeta) {
   }, [token, filesMeta.length]);
 
   const getBody = useCallback((fileId) => noteBodyCache.get(fileId) || '', []);
-  const updateBody = useCallback((fileId, content) => {
-    noteBodyCache.set(fileId, content);
+  const updateBody = useCallback((fileId, content, modifiedTime) => {
+    rememberBody(fileId, content, modifiedTime);
     bumpSearchIndexVersion();
   }, []);
   const indexedCount = filesMeta.filter((f) => f.kind === 'note' && noteBodyCache.has(f.id)).length;
@@ -145,4 +188,4 @@ function buildTagTree(tagRows) {
     });
 }
 
-export { noteBodyCache, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };
+export { noteBodyCache, rememberBody, currentIndexEpoch, forgetBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };
