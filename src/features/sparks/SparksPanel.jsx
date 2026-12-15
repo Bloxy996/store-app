@@ -176,7 +176,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const showCategory = !!focusFileId || activeCategory === INBOX || activeCategory === ALL;
   const selectedIds = useMemo(() => new Set(visible.filter((s) => selected.has(s.id)).map((s) => s.id)), [visible, selected]);
   // Similarity actions work on the ticked sparks, or the whole list if none.
-  const sortTargets = useMemo(() => (selectedIds.size > 1 ? visible.filter((s) => selectedIds.has(s.id)) : visible), [visible, selectedIds]);
+  const sortTargets = useMemo(() => (selectedIds.size > 0 ? visible.filter((s) => selectedIds.has(s.id)) : visible), [visible, selectedIds]);
   const unsortedCount = useMemo(() => sortTargets.filter((s) => !s.sorted && s.text).length, [sortTargets]);
   const sortedCount = sortTargets.length - unsortedCount;
   const firstSorted = similar ? -1 : visible.findIndex((s) => s.sorted);
@@ -319,7 +319,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     )}
                     <button
                       className="spark-kind-filter"
-                      title={`Order ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} so similar sparks sit together. The order is saved.`}
+                      title={`Order ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'} so similar sparks sit together. The order is saved.`}
                       disabled={!!job || busy || sortTargets.length < 2}
                       onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id), { resort: true })}
                     >
