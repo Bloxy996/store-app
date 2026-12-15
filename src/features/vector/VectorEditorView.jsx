@@ -174,6 +174,18 @@ function ReferenceImageNode({ image, token, selected, onPointerDownImage, onPoin
   );
 }
 
+// The dashed line from the last point to the pointer, in the colour and
+// weight the real line will get. A thin grey guide sits under it so the
+// segment still shows when that colour is transparent or matches the canvas.
+function PreviewLine({ stroke, strokeWidth, ...at }) {
+  return (
+    <>
+      <line className="vector-preview-guide" {...at} />
+      <line className="vector-preview-line" stroke={stroke} strokeWidth={strokeWidth} {...at} />
+    </>
+  );
+}
+
 function VectorEditorView({ file, content, onChange, loading, handlers, linkIndex, allFiles }) {
   const [doc, setDoc] = useState(() => parseVectorContent(content));
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
@@ -2450,7 +2462,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                 the stat is available while DRAWING, not just afterward. */}
             {tool === 'edge' && edgePreviewStart && pointerWorld && (
               <>
-                <line className="vector-preview-line" stroke={activeStyle.color} strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)} x1={edgePreviewStart.x} y1={edgePreviewStart.y} x2={(snapPreview?.point ?? pointerWorld).x} y2={(snapPreview?.point ?? pointerWorld).y} />
+                <PreviewLine stroke={activeStyle.color} strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)} x1={edgePreviewStart.x} y1={edgePreviewStart.y} x2={(snapPreview?.point ?? pointerWorld).x} y2={(snapPreview?.point ?? pointerWorld).y} />
                 <MeasurementLabel
                   x={(edgePreviewStart.x + pointerWorld.x) / 2}
                   y={(edgePreviewStart.y + pointerWorld.y) / 2}
@@ -2480,8 +2492,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                     position, so this preview line — and its distance/angle
                     label — show exactly where the next click will actually
                     land, same as the snap marker/guide lines already do. */}
-                <line
-                  className="vector-preview-line"
+                <PreviewLine
                   stroke={activeStyle.color}
                   strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)}
                   x1={vertexById.get(polylineChain[polylineChain.length - 1]).x}
@@ -2502,8 +2513,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
             )}
             {dragRef.current?.mode === 'spawn-connected' && pointerWorld && vertexById.get(dragRef.current.fromVertexId) && (
               <>
-                <line
-                  className="vector-preview-line"
+                <PreviewLine
                   stroke={activeStyle.color}
                   strokeWidth={Math.max(activeStyle.thickness * viewport.zoom, 1)}
                   x1={vertexById.get(dragRef.current.fromVertexId).x}

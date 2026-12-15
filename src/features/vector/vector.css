@@ -542,6 +542,13 @@
 .vector-free-draft {
   pointer-events: none;
 }
+.vector-preview-guide {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
 .vector-preview-line {
   /* stroke colour and weight come from the line about to be drawn */
   stroke-opacity: 0.7;
