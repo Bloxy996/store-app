@@ -200,6 +200,8 @@ function dedupeSparks(sparks, scopeIds) {
       text: best.text,
       kind: first.kind || others.find((s) => s.kind)?.kind || '',
       noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
+      // Out of the Inbox as soon as any copy of it was triaged.
+      untriaged: group.every((s) => s.untriaged),
       linkedFileIds: Array.from(new Set(group.flatMap((s) => s.linkedFileIds || [])))
     });
   });
