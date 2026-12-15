@@ -203,20 +203,6 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-/* The sorter toggle only takes room when it is on or the row is hovered. */
-.spark-cat-sorter {
-  width: 20px;
-  height: 20px;
-  display: none;
-}
-.spark-cat:hover .spark-cat-sorter,
-.spark-cat:focus-within .spark-cat-sorter,
-.spark-cat-sorter.active {
-  display: flex;
-}
-.spark-cat-sorter.active {
-  color: var(--text-normal);
-}
 
 /* Thousands of rows: skip layout and paint for the ones off screen. */
 .spark-row {
@@ -248,13 +234,6 @@
   font-size: 12.5px;
   line-height: 18px;
   word-break: break-word;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.spark-row-text.open {
-  display: block;
 }
 
 .spark-row-meta {
@@ -284,9 +263,6 @@
 @media (hover: none) {
   .spark-delete-btn {
     opacity: 1;
-  }
-  .spark-cat-sorter {
-    display: flex;
   }
 }
 .spark-more {
@@ -647,4 +623,61 @@ button.spark-thumb-btn {
   .spark-import-section .muted {
     width: auto;
   }
+}
+
+/* Similarity: background job progress, score badge, sorted-block divider. */
+.spark-job {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.spark-job-label {
+  flex-shrink: 0;
+}
+.spark-job-bar {
+  flex: 1;
+  min-width: 40px;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-4);
+  overflow: hidden;
+}
+.spark-job-bar::-webkit-progress-bar {
+  background: var(--bg-4);
+}
+.spark-job-bar::-webkit-progress-value {
+  background: var(--text-muted);
+  transition: width 0.15s linear;
+}
+.spark-job-bar::-moz-progress-bar {
+  background: var(--text-muted);
+}
+.spark-job-error {
+  color: var(--danger, #e06c75);
+}
+.spark-row-score {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.spark-sorted-divider {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-0);
+  color: var(--text-faint);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.spark-kind-filter:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

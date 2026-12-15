@@ -1,9 +1,8 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconDownload, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
+import { IconDownload, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { isProxy } from '../../lib/driveApi.js';
-import { loadSortedCategories, toggleSortedCategory } from '../../lib/sortedCategories.js';
 import { SPARK_KINDS, SPARK_KIND_LABELS } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 
@@ -18,7 +17,6 @@ const ALL = '\u0000all';
 // category with thousands of sparks opens as fast as one with ten.
 const PAGE_SIZE = 200;
 
-const CategorySorterPanel = lazy(() => import('./CategorySorterPanel.jsx').then((m) => ({ default: m.CategorySorterPanel })));
 
 // The Android companion APK is built by CI (see deploy.yml) and published as a
 // GitHub Release asset, which gives it a stable URL that works from any host
@@ -63,23 +61,17 @@ function SparkScreenshotThumb({ token, fileId, onOpen }) {
 // One dense line per spark: text, then kind/category/links on the right
 // (under the text when the pane is narrow). Text is clamped to two lines;
 // clicking it shows the rest.
-const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, onToggle, onOpenNote, onDelete }) {
+const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, onToggle, onOpenNote, onDelete }) {
   return (
     <div className={`spark-row ${selected ? 'selected' : ''}`}>
       {selectable && <input type="checkbox" className="spark-row-check" aria-label="Select" checked={selected} onClick={(e) => onToggle(s.id, index, e.shiftKey)} onChange={() => {}} />}
       {s.screenshotFileId && <SparkScreenshotThumb token={token} fileId={s.screenshotFileId} onOpen={() => onOpenNote(s.screenshotFileId)} />}
       <div className="spark-row-body">
         {s.text && (
-          <div
-            className="spark-row-text"
-            tabIndex={0}
-            onClick={(e) => e.target.tagName !== 'A' && e.currentTarget.classList.toggle('open')}
-            onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && e.currentTarget.classList.toggle('open')}
-          >
-            {linkify(s.text)}
-          </div>
+          <div className="spark-row-text">{linkify(s.text)}</div>
         )}
         <div className="spark-row-meta">
+          {score !== undefined && <span className="spark-row-score" title="Similarity to the phrase">{score.toFixed(2)}</span>}
           {s.kind && <span className="spark-kind-badge">{SPARK_KIND_LABELS[s.kind]}</span>}
           {showCategory && <span className="spark-row-category">{s.category}</span>}
           {(s.linkedFileIds || []).map((fid) => {
@@ -104,7 +96,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage, similarity }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
@@ -118,17 +110,13 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     setSelected(new Set());
     setShown(PAGE_SIZE);
   }, [activeCategory, focusFileId, kindFilter, query]);
-  // Which categories the user has toggled into "sorter" mode (lib/
-  // sortedCategories.js) — any number of them, independently. Re-read from
-  // localStorage into state on toggle so the tree/panel below re-render.
-  const [sortedCategories, setSortedCategories] = useState(() => loadSortedCategories());
-  const activeIsSorted = !!activeCategory && sortedCategories.has(activeCategory);
+  // Result of a "Similar" search: scores for the list as it was when the
+  // search ran. Dropped as soon as the list or the phrase changes.
+  const [similar, setSimilar] = useState(null);
+  useEffect(() => setSimilar(null), [activeCategory, focusFileId, kindFilter, query]);
 
-  const handleToggleSorter = (path, e) => {
-    e.stopPropagation();
-    setSortedCategories(toggleSortedCategory(path));
-  };
-
+  // The list before the text filter: what a Similar search runs against.
+  const visibleAllRef = useRef([]);
   const visible = useMemo(() => {
     let list = sparks;
     if (focusFileId) {
@@ -143,11 +131,18 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
       return [];
     }
     if (page && kindFilter !== 'all') list = list.filter((s) => (s.kind || 'none') === kindFilter);
+    visibleAllRef.current = list;
+    if (similar) {
+      // Best matches first; the typed phrase is the search, not a text filter.
+      return list.filter((s) => similar.has(s.id)).sort((a, b) => similar.get(b.id) - similar.get(a.id));
+    }
     const q = query.trim().toLowerCase();
     if (q) list = list.filter((s) => s.text.toLowerCase().includes(q) || s.category.toLowerCase().includes(q));
-    // Stable sort: sparks imported together keep their document order.
-    return list.slice().sort((a, b) => b.createdAt - a.createdAt);
-  }, [sparks, activeCategory, focusFileId, page, kindFilter, query]);
+    // Unsorted sparks first, newest on top (stable, so sparks imported
+    // together keep their document order); then the similarity-sorted ones
+    // in their stored order, which is the order a sort gave them.
+    return [...list.filter((s) => !s.sorted).sort((a, b) => b.createdAt - a.createdAt), ...list.filter((s) => s.sorted)];
+  }, [sparks, activeCategory, focusFileId, page, kindFilter, query, similar]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   // Ticking with Shift held selects everything between this and the last tick.
@@ -180,6 +175,18 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   // A category's own name is noise on its own rows; show it where it varies.
   const showCategory = !!focusFileId || activeCategory === INBOX || activeCategory === ALL;
   const selectedIds = useMemo(() => new Set(visible.filter((s) => selected.has(s.id)).map((s) => s.id)), [visible, selected]);
+  // Similarity actions work on the ticked sparks, or the whole list if none.
+  const sortTargets = useMemo(() => (selectedIds.size > 1 ? visible.filter((s) => selectedIds.has(s.id)) : visible), [visible, selectedIds]);
+  const unsortedCount = useMemo(() => sortTargets.filter((s) => !s.sorted && s.text).length, [sortTargets]);
+  const sortedCount = sortTargets.length - unsortedCount;
+  const firstSorted = similar ? -1 : visible.findIndex((s) => s.sorted);
+  const job = similarity?.job;
+  const runSimilar = async () => {
+    const phrase = query.trim();
+    if (!phrase) return;
+    const scores = await similarity.findSimilar(phrase, visibleAllRef.current.map((s) => s.id));
+    if (scores) setSimilar(scores);
+  };
   const topicImages = page && triage && activeCategory && activeCategory !== INBOX && activeCategory !== ALL ? triage.topicImageCount(activeCategory) : 0;
 
   return (
@@ -216,6 +223,19 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
           <SparkImportPanel sparks={sparks} saveSparks={saveSparks} triage={triage} onDone={() => setImportOpen(false)} />
         </Suspense>
       )}
+      {page && job && (
+        <div className="spark-job" role="status">
+          <span className="spark-job-label">
+            {job.label}
+            {job.total > 0 && ` ${job.done} / ${job.total}`}
+          </span>
+          <progress className="spark-job-bar" {...(job.total > 0 ? { value: job.done, max: job.total } : {})} />
+          <button className="icon-btn" title="Cancel" onClick={similarity.cancel}>
+            <IconX size={12} />
+          </button>
+        </div>
+      )}
+      {page && similarity?.error && !job && <div className="spark-job spark-job-error">{similarity.error}</div>}
       {focusFileId && (
         <div className="spark-focus-banner">
           Showing sparks linked to this file
@@ -257,22 +277,11 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                   <span className="spark-cat-name">{name}</span>
                   <span className="spark-cat-count">{count}</span>
                 </button>
-                <button
-                  className={`icon-btn spark-cat-sorter ${sortedCategories.has(path) ? 'active' : ''}`}
-                  title={
-                    sortedCategories.has(path)
-                      ? 'Similarity sorter is on for this category (sparks filed directly under it, not nested sub-categories) — click to turn off'
-                      : 'Turn on the similarity sorter for this category (sparks filed directly under it, not nested sub-categories)'
-                  }
-                  onClick={(e) => handleToggleSorter(path, e)}
-                >
-                  <IconSliders size={12} />
-                </button>
               </div>
             ))}
           </div>
         )}
-        {(activeCategory || focusFileId) && !activeIsSorted && (
+        {(activeCategory || focusFileId) && (
           <div className="spark-list">
             {page && triage && (
               <div className="spark-list-tools">
@@ -288,8 +297,36 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     {label}
                   </button>
                 ))}
-                <input className="spark-filter-input" type="search" placeholder="Filter…" aria-label="Filter sparks" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <input
+                  className="spark-filter-input"
+                  type="search"
+                  placeholder="Filter, or find similar…"
+                  aria-label="Filter sparks"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && similarity && !job && runSimilar()}
+                />
                 <span className="spark-list-count">{visible.length}</span>
+                {similarity && (
+                  <>
+                    <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title="Rank this list by how similar each spark is to the typed phrase (Enter)" disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
+                      <IconSearch size={12} /> Similar
+                    </button>
+                    {sortedCount > 0 && unsortedCount > 0 && (
+                      <button className="spark-kind-filter" title="Place the unsorted sparks among the sorted ones, each next to the sparks most like it" disabled={!!job || busy} onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id))}>
+                        <IconSliders size={12} /> Place {unsortedCount}
+                      </button>
+                    )}
+                    <button
+                      className="spark-kind-filter"
+                      title={`Order ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} so similar sparks sit together. The order is saved.`}
+                      disabled={!!job || busy || sortTargets.length < 2}
+                      onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id), { resort: true })}
+                    >
+                      <IconSliders size={12} /> {sortedCount > 0 ? 'Re-sort' : 'Sort'}
+                    </button>
+                  </>
+                )}
                 {topicImages > 0 && (
                   <button className="spark-kind-filter spark-topic-images" title="Open this topic's image board" onClick={() => triage.openTopicImages(activeCategory)}>
                     <IconImage size={12} /> {topicImages} image{topicImages === 1 ? '' : 's'}
@@ -304,8 +341,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             )}
             {visible.length === 0 && <p className="muted small empty-hint">No sparks here.</p>}
             {visible.slice(0, shown).map((s, i) => (
+              <React.Fragment key={s.id}>
+              {i === firstSorted && <div className="spark-sorted-divider">Sorted by similarity</div>}
               <SparkRow
-                key={s.id}
                 spark={s}
                 index={i}
                 token={token}
@@ -316,8 +354,10 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 busy={busy}
                 onToggle={toggleSelected}
                 onOpenNote={onOpenNote}
+                score={similar ? similar.get(s.id) : undefined}
                 onDelete={deleteSpark}
               />
+              </React.Fragment>
             ))}
             {hasMore && (
               <button ref={moreRef} className="spark-more" onClick={() => setShown((n) => n + PAGE_SIZE)}>
@@ -328,11 +368,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
         )}
         {page && !activeCategory && !focusFileId && categoryTree.length > 0 && (
           <p className="muted small empty-hint spark-list">Pick a category to see its sparks.</p>
-        )}
-        {activeIsSorted && (
-          <Suspense fallback={null}>
-            <CategorySorterPanel sparks={sparks} category={activeCategory} busy={busy} saveSparks={saveSparks} />
-          </Suspense>
         )}
       </div>
       <AndroidApkLink />

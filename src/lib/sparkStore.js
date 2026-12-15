@@ -81,6 +81,7 @@ function parseSparkFile(raw) {
         kind: SPARK_KIND_LABELS[meta.k] ? meta.k : '',
         untriaged: meta.u === '1',
         noteId: meta.n || '',
+        sorted: meta.s === '1',
         id: id || makeSparkId(),
         createdAt: Number(createdAt) || Date.now(),
         category: category || '',
@@ -98,6 +99,7 @@ function sparkMetaField(s) {
   if (s.kind) parts.push(`k=${s.kind}`);
   if (s.untriaged) parts.push('u=1');
   if (s.noteId) parts.push(`n=${s.noteId}`);
+  if (s.sorted) parts.push('s=1');
   return parts.length ? [`~${parts.join(';')}`] : [];
 }
 

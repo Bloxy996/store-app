@@ -16,13 +16,9 @@
 // Vercel/Render deploy never had; worth confirming huggingface.co is
 // reachable from wherever this ships.
 //
-// Caching: module-level Map keyed by exact phrase text, same shape as the
-// removed _EMBEDDING_CACHE. Lives only as long as this tab/session does
-// (unlike the old warm Python process) — re-embedding on a fresh session is
-// cheap per-phrase (per the original code's own comment) once the model
-// itself is loaded, so this hasn't been backed by IndexedDB; revisit if
-// profiling ever shows otherwise (see statementsEngine.js's header for the
-// same reasoning applied to the pure-JS caches).
+// Caching: a Map for this session, backed by an IndexedDB store keyed by
+// the exact phrase text, so a list of thousands is only run through the
+// model once per device, not once per session.
 // ---------------------------------------------------------------------------
 
 import { pipeline, env } from '@xenova/transformers';
@@ -50,20 +46,79 @@ function maybeTrimCache() {
   if (embeddingCache.size > MAX_CACHE_ENTRIES) embeddingCache.clear();
 }
 
+const DB_NAME = 'store-spark-embeddings';
+const DB_STORE = 'vectors';
+const BATCH = 16;
+let dbPromise = null;
+
+// Resolves to null when IndexedDB is unavailable; embeddings are then just
+// recomputed each session.
+function openDb() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+  return dbPromise;
+}
+
+async function readStored(phrases) {
+  const db = await openDb();
+  if (!db || !phrases.length) return;
+  await new Promise((resolve) => {
+    const tx = db.transaction(DB_STORE, 'readonly');
+    const store = tx.objectStore(DB_STORE);
+    phrases.forEach((p) => {
+      store.get(p).onsuccess = (e) => e.target.result && embeddingCache.set(p, e.target.result);
+    });
+    tx.oncomplete = resolve;
+    tx.onerror = resolve;
+    tx.onabort = resolve;
+  });
+}
+
+async function writeStored(phrases) {
+  const db = await openDb();
+  if (!db) return;
+  await new Promise((resolve) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    const store = tx.objectStore(DB_STORE);
+    phrases.forEach((p) => store.put(embeddingCache.get(p), p));
+    tx.oncomplete = resolve;
+    tx.onerror = resolve;
+    tx.onabort = resolve;
+  });
+}
+
 // Encodes phrases to embeddings (Float32Array per phrase, mean-pooled +
-// L2-normalized), reusing embeddingCache for any phrase already embedded
-// this session — only genuinely new phrases hit the model. Returns an
-// array of Float32Array in the same order as the input, matching the old
-// embed()'s "stacked in input order" behavior.
-async function embed(phrases) {
+// L2-normalized), in input order. Only phrases not already cached (this
+// session or stored on this device) hit the model, a batch at a time;
+// `onProgress(done, total)` counts those.
+async function embed(phrases, onProgress = () => {}) {
   phrases = Array.from(phrases);
-  const toEncode = phrases.filter((p) => !embeddingCache.has(p));
-  if (toEncode.length) {
+  let missing = Array.from(new Set(phrases.filter((p) => !embeddingCache.has(p))));
+  if (missing.length) {
+    await readStored(missing);
+    missing = missing.filter((p) => !embeddingCache.has(p));
+  }
+  if (missing.length) {
     maybeTrimCache();
+    onProgress(0, missing.length);
     const extractor = await loadExtractor();
-    for (const phrase of toEncode) {
-      const output = await extractor(phrase, { pooling: 'mean', normalize: true });
-      embeddingCache.set(phrase, Float32Array.from(output.data));
+    for (let i = 0; i < missing.length; i += BATCH) {
+      const batch = missing.slice(i, i + BATCH);
+      const output = await extractor(batch, { pooling: 'mean', normalize: true });
+      const width = output.data.length / batch.length;
+      batch.forEach((p, k) => embeddingCache.set(p, Float32Array.from(output.data.subarray(k * width, (k + 1) * width))));
+      await writeStored(batch);
+      onProgress(Math.min(i + BATCH, missing.length), missing.length);
     }
   }
   return phrases.map((p) => embeddingCache.get(p));
@@ -85,10 +140,4 @@ function cosineSimilarity(a, b) {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-// Cosine similarity of one embedding against a list of others — mirrors
-// the removed Python version's _cos_sim_row.
-function cosineSimilarityRow(anchorEmb, otherEmbs) {
-  return otherEmbs.map((e) => cosineSimilarity(anchorEmb, e));
-}
-
-export { embed, cosineSimilarity, cosineSimilarityRow };
+export { embed, cosineSimilarity };
