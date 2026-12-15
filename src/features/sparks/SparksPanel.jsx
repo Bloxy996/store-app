@@ -203,7 +203,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     const { path, value } = renaming;
     const to = cleanCategoryPath(value);
     setRenaming(null);
-    if (!to || to === path) return;
+    if (busy || !to || to === path) return;
     if (to.startsWith(`${path}/`)) {
       window.alert('A category cannot be moved inside itself.');
       return;
@@ -224,6 +224,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const dropOnCategory = async (e, target) => {
     e.preventDefault();
     setDropPath(null);
+    // Another save (e.g. a capture) is running: a write now could undo it.
+    if (busy) return;
     const from = e.dataTransfer.getData(DRAG_CATEGORY);
     if (from) {
       const to = `${target}/${from.slice(from.lastIndexOf('/') + 1)}`;
