@@ -30,6 +30,8 @@
 // spark.txt itself stays tiny and diffable.
 // ---------------------------------------------------------------------------
 
+import { duplicateKey, formattingDensity } from './phraseText.js';
+
 const SPARK_FOLDER_NAME = '.store';
 const SPARK_ATTACHMENTS_FOLDER_NAME = 'spark-attachments';
 const SPARK_FILE_NAME = 'spark.txt';
@@ -125,6 +127,46 @@ function serializeSparkFile(sparks) {
 // `linkedFileIds`, EXCEPT when a screenshot is attached — a screenshot is
 // one artifact, so it becomes exactly one spark, and the whole textarea
 // value (not split) becomes that spark's caption instead.
+// Checks freshly captured sparks against the stored ones (and each other)
+// before they are added. Two texts are duplicates when they match once
+// case, punctuation and spacing are ignored. A duplicate is not added: it
+// is skipped, or, when it is the more carefully written of the two (more
+// punctuation/capitals), its text replaces the stored spark's. Sparks with
+// a screenshot are never treated as duplicates.
+// -> { sparks: stored list with any replaced text, added: sparks to append,
+//      report: [{ text, action: 'added' | 'skipped' | 'replaced', matched, category }] }
+function dedupeCapture(existing, fresh) {
+  const sparks = existing.slice();
+  const byKey = new Map();
+  sparks.forEach((s, i) => {
+    const key = s.text && !s.screenshotFileId ? duplicateKey(s.text) : '';
+    if (key && !byKey.has(key)) byKey.set(key, i);
+  });
+  const added = [];
+  const addedKeys = new Map();
+  const report = [];
+  fresh.forEach((s) => {
+    const key = s.text && !s.screenshotFileId ? duplicateKey(s.text) : '';
+    if (key && byKey.has(key)) {
+      const at = byKey.get(key);
+      const old = sparks[at];
+      if (formattingDensity(s.text) > formattingDensity(old.text)) {
+        sparks[at] = { ...old, text: s.text };
+        report.push({ text: s.text, action: 'replaced', matched: old.text, category: old.category });
+      } else {
+        report.push({ text: s.text, action: 'skipped', matched: old.text, category: old.category });
+      }
+    } else if (key && addedKeys.has(key)) {
+      report.push({ text: s.text, action: 'skipped', matched: addedKeys.get(key).text, category: s.category });
+    } else {
+      if (key) addedKeys.set(key, s);
+      added.push(s);
+      report.push({ text: s.text, action: 'added' });
+    }
+  });
+  return { sparks, added, report };
+}
+
 function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId }) {
   const cleanCategory = sanitizeSparkField(category);
   const now = Date.now();
@@ -320,6 +362,7 @@ export {
   sanitizeSparkField,
   safeFileName,
   mergeSparks,
+  dedupeCapture,
   sparkNoteName,
   ideaNoteTemplate,
   parseSparkFile,

@@ -7,6 +7,7 @@ import { SPARK_KINDS, SPARK_KIND_LABELS } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 
 const SparkSelectionBar = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkSelectionBar })));
+const SparkLookupPanel = lazy(() => import('./SparkLookupPanel.jsx').then((m) => ({ default: m.SparkLookupPanel })));
 const SparkImportPanel = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkImportPanel })));
 
 // Pseudo-category for the triage inbox (sparks not looked at yet).
@@ -100,6 +101,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
+  const [lookupOpen, setLookupOpen] = useState(false);
   // Triage (page only): a kind filter and the ticked sparks.
   const [kindFilter, setKindFilter] = useState('all');
   const [selected, setSelected] = useState(() => new Set());
@@ -212,9 +214,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             busy={busy}
             autoFocus={autoOpenCapture}
             canAttachScreenshot={!isProxy(token)}
-            onSubmit={async (payload) => {
-              await addSparkCapture(payload);
-            }}
+            checkSpelling={page ? similarity?.checkSpelling : undefined}
+            checking={!!similarity?.job}
+            onSubmit={(payload) => addSparkCapture(payload)}
           />
         </div>
       )}
@@ -312,6 +314,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title="Rank this list by how similar each spark is to the typed phrase (Enter)" disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
                       <IconSearch size={12} /> Similar
                     </button>
+                    <button className={`spark-kind-filter ${lookupOpen ? 'active' : ''}`} title="Look up several phrases at once: the closest sparks in this list for each" onClick={() => setLookupOpen((v) => !v)}>
+                      <IconSearch size={12} /> Lookup
+                    </button>
                     {sortedCount > 0 && unsortedCount > 0 && (
                       <button className="spark-kind-filter" title="Place the unsorted sparks among the sorted ones, each next to the sparks most like it" disabled={!!job || busy} onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id))}>
                         <IconSliders size={12} /> Place {unsortedCount}
@@ -337,6 +342,11 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             {page && triage && selectedIds.size > 0 && (
               <Suspense fallback={null}>
                 <SparkSelectionBar sparks={sparks} selectedIds={selectedIds} onClear={() => setSelected(new Set())} saveSparks={saveSparks} busy={busy} triage={triage} />
+              </Suspense>
+            )}
+            {page && similarity && lookupOpen && (
+              <Suspense fallback={null}>
+                <SparkLookupPanel sparks={sparks} scopeIds={() => visibleAllRef.current.map((s) => s.id)} similarity={similarity} showCategory={showCategory} />
               </Suspense>
             )}
             {visible.length === 0 && <p className="muted small empty-hint">No sparks here.</p>}

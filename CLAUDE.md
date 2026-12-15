@@ -34,7 +34,8 @@ caching, or anything else that's a better fit there than in the browser.
   (`lib/statementsEngine.js`, `lib/statementsEmbeddings.js`,
   `lib/similarityWorker.js` — `@xenova/transformers` running the same
   all-MiniLM-L6-v2 model as an ONNX build in a Web Worker, plus
-  `string-similarity-js`). Scoring differs from the old Python version
+  `string-similarity-js`, and `nspell`/`dictionary-en` for spell check).
+  Scoring differs from the old Python version
   (Dice vs Ratcliff/Obershelp; see `statementsEngine.js`'s header). The
   MiniLM weights (Hugging Face CDN) load at runtime on first use, not
   precached, so first use needs network once. `@xenova/transformers` is
@@ -204,7 +205,14 @@ shows unsorted sparks first (newest on top), then the sorted block. On
 the list toolbar, acting on the ticked sparks or else the whole filtered
 list: **Sort/Re-sort** orders the set from scratch, **Place N** inserts
 the unsorted ones among the sorted ones, **Similar** ranks the list
-against the typed phrase (view only, nothing saved). A sort only permutes
+against the typed phrase (view only, nothing saved), **Lookup** opens
+`SparkLookupPanel.jsx` (several phrases at once, N closest sparks each).
+The capture form has **Spelling** (`lib/spellcheck.js`, nspell +
+`dictionary-en`, also run in the worker). Capturing checks for
+duplicates on the main thread (`sparkStore.js`'s `dedupeCapture`, keys
+from `lib/phraseText.js`): a line that is already a spark anywhere is
+reported and skipped, or replaces the stored text when it is the more
+carefully written one; `addSparkCapture` returns `{ added, report }`. A sort only permutes
 the slots its sparks already occupy, and moves whole spark objects, so
 other sparks and all metadata are untouched. All of it runs in a Web
 Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
@@ -256,7 +264,7 @@ src/
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
     sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
-    statementsEngine.js, statementsEmbeddings.js
+    statementsEngine.js, statementsEmbeddings.js, spellcheck.js, phraseText.js
 
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
@@ -270,7 +278,7 @@ src/
 
   features/
     onboarding/, sidebar/, search/, tags/, bookmarks/, toc/
-    sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx (3.9)
+    sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx, SparkLookupPanel.jsx (3.9)
     tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
     panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
                      layout saved per vault in localStorage `store_layout_<folderId>`)
