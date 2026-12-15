@@ -33,6 +33,7 @@ import {
   addVertex,
   bindVertexOntoEdge,
   compileVectorSvg,
+  frameCount, activeFrameIndex, frameDrawing, switchFrame, addFrame, deleteFrame, moveFrame, setFps,
   contrastDotColor,
   copySelection,
   deleteCircles,
@@ -227,6 +228,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // guide for 0px-weight edges/circles, selection UI) so the canvas reads
   // exactly like the exported SVG. Edit mode is the default.
   const [viewMode, setViewMode] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [onionSkin, setOnionSkin] = useState(true);
   const [activeLayerId, setActiveLayerId] = useState(null); // null = "use doc.layers[0]" (see safeActiveLayerId) — lets a freshly-loaded/undone doc always resolve to a real layer without a mount-order race
   const [snapCrossLayer, setSnapCrossLayer] = useState(true);
   const [layersPanelOpen, setLayersPanelOpen] = useState(false);
@@ -307,6 +310,52 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     onChange(serializeVectorState(next));
     setHistoryTick((t) => t + 1);
   }, [doc, onChange]);
+
+  const clearSelection = () => {
+    setSelectedVertexIds(new Set());
+    setSelectedEdgeIds(new Set());
+    setSelectedFillIds(new Set());
+    setSelectedCircleIds(new Set());
+    setSelectedImageId(null);
+    setLocalEditGroupId(null);
+    setEditingTextId(null);
+  };
+
+  // Moving between frames is navigation, not an edit: no undo step and no
+  // save. Ids only mean something inside one frame, so the selection and
+  // any half-finished gesture are dropped.
+  const frames = frameCount(doc);
+  const frameAt = activeFrameIndex(doc);
+  const goToFrame = (index) => {
+    if (index === frameAt || index < 0 || index >= frames) return;
+    clearSelection();
+    clearToolInProgress();
+    setDoc((d) => switchFrame(d, index));
+  };
+  const editFrames = (next) => {
+    clearSelection();
+    clearToolInProgress();
+    commitState(next);
+  };
+
+  const fps = doc.fps || 8;
+  useEffect(() => {
+    if (!playing) return undefined;
+    if (frames < 2) {
+      setPlaying(false);
+      return undefined;
+    }
+    const timer = setInterval(() => setDoc((d) => switchFrame(d, (activeFrameIndex(d) + 1) % frameCount(d))), 1000 / fps);
+    return () => clearInterval(timer);
+  }, [playing, fps, frames]);
+
+  const togglePlay = () => {
+    if (!playing) {
+      clearSelection();
+      clearToolInProgress();
+    }
+    setPlaying((p) => !p);
+  };
 
   const grid = useMemo(() => {
     const g = new SpatialGrid();
@@ -1723,7 +1772,13 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // Keyboard
   // ---------------------------------------------------------------------
   const onKeyDown = (e) => {
-    if (viewMode) return; // View mode is look-only — undo/redo/shortcuts don't apply since nothing can be selected or edited
+    if ((e.key === ',' || e.key === '.') && !e.ctrlKey && !e.metaKey && !editingTextId && frames > 1) {
+      e.preventDefault();
+      setPlaying(false);
+      goToFrame((frameAt + (e.key === ',' ? frames - 1 : 1)) % frames);
+      return;
+    }
+    if (viewMode || playing) return; // View mode is look-only — undo/redo/shortcuts don't apply since nothing can be selected or edited
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       if (selectedImageId) deleteSelectedImage();
@@ -2018,7 +2073,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       <div className="vector-body">
       <VectorToolRail
         tool={tool}
-        disabled={viewMode}
+        disabled={viewMode || playing}
         onSetTool={(t) => {
           setTool(t);
           clearToolInProgress();
@@ -2053,6 +2108,21 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                 through the select tool (see onReferenceImagePointerDown
                 below). A drawing aid only: hidden in view mode, and never
                 part of the exported SVG (compileVectorSvg). */}
+            {!viewMode && !playing && onionSkin && frames > 1 && [[frameAt + 1, 'next'], [frameAt - 1, 'prev']].map(([i, which]) => {
+              const ghost = frameDrawing(doc, i);
+              if (!ghost) return null;
+              const at = new Map(ghost.vertices.map((v) => [v.id, v]));
+              return (
+                <g key={which} className={`vector-onion ${which}`}>
+                  {ghost.edges.map((e) => {
+                    const a = at.get(e.v1);
+                    const b = at.get(e.v2);
+                    return a && b ? <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={Math.max(e.style.thickness, 1)} /> : null;
+                  })}
+                  {ghost.circles.map((c) => <circle key={c.id} cx={c.cx} cy={c.cy} r={c.r} strokeWidth={Math.max(c.style.thickness, 1)} />)}
+                </g>
+              );
+            })}
             {!viewMode && doc.referenceImages.map((img) => (
               <ReferenceImageNode
                 key={img.id}
@@ -2835,6 +2905,44 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
           </div>
         </div>
       )}
+      </div>
+      <div className="vector-frames" role="toolbar" aria-label="Animation frames">
+        <button className="icon-btn" title={playing ? 'Stop' : 'Play'} aria-pressed={playing} disabled={frames < 2} onClick={togglePlay}>
+          {playing ? '■' : '▶'}
+        </button>
+        <div className="vector-frame-list">
+          {Array.from({ length: frames }, (_, i) => (
+            <button
+              key={i}
+              className={`vector-frame ${i === frameAt ? 'active' : ''}`}
+              aria-current={i === frameAt}
+              title={`Frame ${i + 1}`}
+              onClick={() => {
+                setPlaying(false);
+                goToFrame(i);
+              }}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </div>
+        <fieldset className="vector-frames-edit" disabled={viewMode || playing}>
+          <button className="btn-ghost" title="Add an empty frame after this one" onClick={() => editFrames(addFrame(doc, false))}>+ Frame</button>
+          <button className="btn-ghost" title="Add a copy of this frame after it" onClick={() => editFrames(addFrame(doc, true))}>Duplicate</button>
+          <button className="icon-btn" title="Move frame earlier" disabled={frameAt === 0} onClick={() => editFrames(moveFrame(doc, -1))}>←</button>
+          <button className="icon-btn" title="Move frame later" disabled={frameAt === frames - 1} onClick={() => editFrames(moveFrame(doc, 1))}>→</button>
+          <button className="icon-btn" title="Delete this frame" disabled={frames < 2} onClick={() => editFrames(deleteFrame(doc))}>
+            <IconTrash size={13} />
+          </button>
+          <label className="vector-frames-fps" title="Frames per second">
+            <input type="number" min="1" max="60" value={fps} onChange={(e) => commitState(setFps(doc, e.target.value))} />
+            fps
+          </label>
+        </fieldset>
+        <label className="vector-frames-onion" title="Show the previous and next frame faintly behind this one">
+          <input type="checkbox" checked={onionSkin} onChange={(e) => setOnionSkin(e.target.checked)} />
+          Onion skin
+        </label>
       </div>
     </div>
   );

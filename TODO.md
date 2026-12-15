@@ -5,20 +5,6 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
-- **Vector editor: frame-by-frame animation + onion skinning.** The
-  `.vec` format/editor (`features/vector/`) currently holds one static
-  document. Add a way to define a sequence of frames and play/step
-  through them, with onion skinning (previous/next frame(s) shown faint,
-  behind the current one, while editing) as the drawing aid while doing
-  it. Needs a real design pass before starting, not just a straight
-  build — in particular: how a frame relates to the current single-`doc`
-  model (each frame a full `parseVectorContent`-shaped snapshot? a diff
-  against the previous frame? a new top-level array alongside
-  `layers`?), how onion-skinning is rendered (how many frames back/
-  forward, opacity falloff, toggle vs. always-on), how this interacts
-  with existing layers/groups, and whether frame data changes the `.vec`
-  JSON schema in a way that needs a version field for backward
-  compatibility with existing saved files.
 - **Vector files: embeddable "linked" view with an edit button.** When a
   vector (`.vec`) file is referenced/embedded for *viewing* (as opposed
   to opened directly in the vector editor), show it as a rendered image
@@ -203,6 +189,11 @@ _(none)_
   6. Start a sort on All sparks and press the X on the progress bar: it stops and nothing changes. Start it again and close the Sparks tab: reopening shows it finished.
   7. Check kinds, Inbox state, linked notes and screenshots are unchanged on sorted sparks. A category that used the old sorter still shows as sorted.
   Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the MiniLM model. Spellcheck and the duplicate report from the old sorter panel were removed.
+- **Vector animation: frames and onion skinning.** Checked in a browser against a stub backend at desktop and phone widths; real touch and real Drive unverified.
+  1. Open a `.vec` file: the strip under the canvas shows frame 1. Duplicate, then move a few points: frame 1 shows faintly behind frame 2.
+  2. + Frame adds an empty frame 3; draw on it. `,` and `.` step between frames; Play loops them at the set fps.
+  3. Reload: all frames are still there. A `.vec` file saved before this opens as one frame and saves unchanged in shape until a frame is added.
+  4. SVG/PNG export gives the frame being shown.
 - **Vector editor: Draw tool, Edge tool on empty canvas; whiteboard removed.**
   1. Open a `.vec` file, press D, draw a curve: on release it becomes points and lines. Raise Smoothing and draw again: fewer points. One Ctrl+Z removes the whole stroke.
   2. Start or end a stroke near an existing point: it joins that point.
