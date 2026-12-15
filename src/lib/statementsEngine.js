@@ -240,7 +240,9 @@ async function sortOrder(texts, weights, onProgress = () => {}) {
   const w = weights || DEFAULT_WEIGHTS;
   const groups = new Map();
   texts.forEach((t, i) => {
-    const norm = normalize(t || '');
+    // normalize() keeps only ASCII letters and digits; fall back to the raw
+    // text so sparks in other scripts are not all treated as one.
+    const norm = normalize(t || '') || (t || '').trim().toLowerCase();
     if (!groups.has(norm)) groups.set(norm, []);
     groups.get(norm).push(i);
   });
