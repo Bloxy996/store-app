@@ -90,18 +90,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `vite-plugin-pwa` from `generateSW` to `injectManifest` — a caching-behavior
   change to make deliberately (CLAUDE.md 3.1/3.2). The file picker's Recent
   tab covers the need meanwhile.
-- **Compress `server/` responses.** No `compression` middleware in
-  `server/src/app.js`; JSON/text typically shrinks 70-80%. Mechanical,
-  backend-only, direct mobile-data win.
-- **Persist note bodies in IndexedDB.** `useVaultIndex.js`'s RAM-only
-  `noteBodyCache` is rebuilt from Drive every page load because only
-  metadata/link graph are cached locally (CLAUDE.md 3.1 permits more).
-  Persist bodies diffed by `modifiedTime`, as `useVaultSync.js` does for
-  the link graph, so only changed notes are refetched.
-- **Virtualize the file tree and other large lists.** CLAUDE.md section 4
-  asks for it, but `ExplorerPanel.jsx` (and `features/search/`,
-  `features/tags/`) render every node as real DOM, so DOM/memory grow with
-  vault size, worst on mobile.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -140,6 +128,11 @@ _(none)_
 
 ## Verify
 
+- **Speed: compressed server responses, note bodies kept on the device, windowed file tree and tags, paged search results.** Checked in a browser against a stub backend with 3,000 notes at desktop width: the tree keeps about 60-90 rows mounted while scrolling to the middle and the end, Tags and Search behave the same, and a reload fetched 3 note bodies instead of 3,000. gzip checked on the Express app locally. Not checked: phone width, drag-and-drop in the tree after the change, a row menu near the edge of the window, real Drive, the deployed server.
+  1. Open a large vault, Expand all, scroll the file tree top to bottom: rows appear without gaps and drag-and-drop onto a folder still works.
+  2. Reload: Search and Tags are complete straight away, with no "Indexing store…" for notes that did not change.
+  3. Search for a common word: 50 files show, more load as you scroll.
+  4. In the browser's network tab, `/api/drive/*` JSON responses carry `content-encoding`.
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
   1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
