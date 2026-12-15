@@ -67,6 +67,7 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             onSubmit={async (payload) => {
               const result = await onSubmit(payload);
               setReport(result?.report || null);
+              setShared(null); // the shared picture belongs to this capture only
               setSaved(true);
               return result;
             }}
