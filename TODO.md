@@ -162,6 +162,11 @@ _(none)_
   2. + Frame adds an empty frame 3; draw on it. `,` and `.` step between frames; Play loops them at the set fps.
   3. Reload: all frames are still there. A `.vec` file saved before this opens as one frame and saves unchanged in shape until a frame is added.
   4. SVG/PNG export gives the frame being shown.
+- **Vector editor: moving the view, measurement labels, grid dots.** Checked in a browser against a stub backend with emulated touch; a real phone is unverified.
+  1. Pick the Pan tool (H) and drag: the view moves and nothing is selected or drawn. In View mode a plain drag pans.
+  2. On a touch screen, with any tool, drag with two fingers: the view pans; pinch: it zooms around the fingers. A stroke or move started by the first finger is dropped, not applied.
+  3. Select an edge: its label is one grey row (length · rotation) on a dark pill, not accent-coloured.
+  4. On the default dark canvas the grid dots are grey, not pure white; on a white canvas they are grey, not black.
 - **Vector editor: Draw tool, Edge tool on empty canvas; whiteboard removed.**
   1. Open a `.vec` file, press D, draw a curve: on release it becomes points and lines. Raise Smoothing and draw again: fewer points. One Ctrl+Z removes the whole stroke.
   2. Start or end a stroke near an existing point: it joins that point.
