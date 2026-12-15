@@ -29,18 +29,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
-- **Compress `server/` responses.** No `compression` middleware in
-  `server/src/app.js`; JSON/text typically shrinks 70-80%. Mechanical,
-  backend-only, direct mobile-data win.
-- **Persist note bodies in IndexedDB.** `useVaultIndex.js`'s RAM-only
-  `noteBodyCache` is rebuilt from Drive every page load because only
-  metadata/link graph are cached locally (CLAUDE.md 3.1 permits more).
-  Persist bodies diffed by `modifiedTime`, as `useVaultSync.js` does for
-  the link graph, so only changed notes are refetched.
-- **Virtualize the file tree and other large lists.** CLAUDE.md section 4
-  asks for it, but `ExplorerPanel.jsx` (and `features/search/`,
-  `features/tags/`) render every node as real DOM, so DOM/memory grow with
-  vault size, worst on mobile.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -65,6 +53,11 @@ _(none)_
   1. Sparks page → New spark, type a few words: after a moment up to 5 "Similar sparks you already have" show with their category and score, following the line the caret is on.
   2. On Android, tap the accessibility button (or widget / tile): the sheet has Add and Find. Find → type words → tap a spark → change its text or category → Save; Delete removes it.
   3. Install the site as an app on Android (Chrome → Install app; reinstall if it was installed before this change). Take a screenshot → Share → store: the capture form opens with the picture attached; add a caption and category and save.
+- **Speed: compressed server responses, note bodies kept on the device, windowed file tree and tags, paged search results.** Checked in a browser against a stub backend with 3,000 notes at desktop width: the tree keeps about 60-90 rows mounted while scrolling to the middle and the end, Tags and Search behave the same, and a reload fetched 3 note bodies instead of 3,000. gzip checked on the Express app locally. Not checked: phone width, drag-and-drop in the tree after the change, a row menu near the edge of the window, real Drive, the deployed server.
+  1. Open a large vault, Expand all, scroll the file tree top to bottom: rows appear without gaps and drag-and-drop onto a folder still works.
+  2. Reload: Search and Tags are complete straight away, with no "Indexing store…" for notes that did not change.
+  3. Search for a common word: 50 files show, more load as you scroll.
+  4. In the browser's network tab, `/api/drive/*` JSON responses carry `content-encoding`.
 - **Graph view on d3-force.** Checked in a browser against a stub backend with 3,012 notes: the graph renders and settles. Dragging a node, the settings sliders, phone width and a real vault are unverified.
   1. Open Graph view on a large vault: the nodes spread out and come to rest within a few seconds, and panning stays smooth.
   2. Drag a node: its neighbours follow and settle again. Change the repel and link sliders: the layout reacts.

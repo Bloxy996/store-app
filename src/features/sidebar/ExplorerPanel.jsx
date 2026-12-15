@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 
 import { ASSET_KIND_ICONS, IconTimeline, IconFlowKind, IconCanvasKind, IconChevronDown, IconChevronRight, IconDatabase, IconEdit, IconFilePlus, IconFolderPlus, IconMoreVertical, IconOfflineAvailable, IconPlus, IconStar, IconStarFilled, IconTrash, IconUpload, IconVectorKind } from '../../components/icons.jsx';
+import { WindowedList } from '../../components/WindowedList.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { opensInEditorPane } from '../../lib/vaultConfig.js';
 
@@ -196,12 +197,11 @@ function TreeItemMenuPanel({ isFolder, canUpload, onNewNote, onNewDatabase, onNe
 }
 
 
-// Memoized so that expanding/collapsing one folder, or a state change
-// elsewhere in the app, doesn't re-render every row in a large vault's tree.
-// The recursive self-reference below uses the outer `TreeNode` (the memoized
-// wrapper) rather than the inner `TreeNodeImpl` name, so nested rows get the
-// same memoization benefit as top-level ones — a named function expression
-// would otherwise shadow itself and let recursive calls skip the memo.
+// One row of the tree (a file, or a folder without its children). The
+// panel flattens the expanded tree into rows (flattenVisibleRows) and
+// renders only the ones near the viewport (WindowedList), so the DOM stays
+// small however large the vault is. Memoized so a state change elsewhere
+// doesn't re-render every mounted row.
 const TreeNode = React.memo(function TreeNodeImpl({
   node,
   depth,
@@ -352,41 +352,23 @@ const TreeNode = React.memo(function TreeNodeImpl({
           onClose={() => setMenuOpen(false)}
         />
       )}
-      {isOpen &&
-        node.children.map((child) => (
-          <TreeNode
-            key={child.id}
-            node={child}
-            depth={depth + 1}
-            currentIds={currentIds}
-            expanded={expanded}
-            onToggleExpand={onToggleExpand}
-            onOpenFile={onOpenFile}
-            onOpenImage={onOpenImage}
-            onCreateNote={onCreateNote}
-            onCreateDatabase={onCreateDatabase}
-            onCreateCanvas={onCreateCanvas}
-            onCreateDiagram={onCreateDiagram}
-            onCreateVector={onCreateVector}
-            onCreateFolder={onCreateFolder}
-            onUploadFiles={onUploadFiles}
-            onRename={onRename}
-            onDelete={onDelete}
-            onMoveNode={onMoveNode}
-            canUpload={canUpload}
-            bookmarks={bookmarks}
-            onToggleBookmark={onToggleBookmark}
-            dragState={dragState}
-            setDragState={setDragState}
-            isOfflineExplicit={isOfflineExplicit}
-            isOfflineEffective={isOfflineEffective}
-            onToggleOffline={onToggleOffline}
-            offlineMode={offlineMode}
-          />
-        ))}
     </div>
   );
 });
+
+
+// The rows the tree shows right now, top to bottom: every root node, and
+// the children of each expanded folder under its parent.
+function flattenVisibleRows(tree, expanded) {
+  const rows = [];
+  const walk = (nodes, depth) =>
+    nodes.forEach((node) => {
+      rows.push({ node, depth });
+      if (node.type === 'folder' && expanded.has(node.id)) walk(node.children, depth + 1);
+    });
+  walk(tree, 0);
+  return rows;
+}
 
 
 function collectAllFolderIds(tree) {
@@ -439,6 +421,8 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
+  const rows = useMemo(() => flattenVisibleRows(tree, expanded), [tree, expanded]);
+  const bodyRef = useRef(null);
   const collapseAll = () => setExpanded(new Set());
   const expandAll = () => setExpanded(new Set(collectAllFolderIds(tree)));
 
@@ -472,13 +456,14 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
         )}
       </div>
       <div
+        ref={bodyRef}
         className="side-panel-body file-tree"
         onDragOver={(e) => {
           e.preventDefault();
           if (dragState.overId !== vaultRootId) setDragState((s) => ({ ...s, overId: vaultRootId }));
         }}
         onDrop={(e) => {
-          if (e.target !== e.currentTarget) return;
+          if (e.target.closest('.tree-row')) return;
           e.preventDefault();
           setDragState({ draggingId: null, overId: null });
           const raw = e.dataTransfer.getData(DND_MIME);
@@ -487,11 +472,14 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
           onMoveNode(dragged.id, dragged.type, vaultRootId);
         }}
       >
-        {tree.map((node) => (
+        <WindowedList
+          count={rows.length}
+          scrollRef={bodyRef}
+          renderRow={(i) => (
           <TreeNode
-            key={node.id}
-            node={node}
-            depth={0}
+            key={rows[i].node.id}
+            node={rows[i].node}
+            depth={rows[i].depth}
             currentIds={currentIds}
             expanded={expanded}
             onToggleExpand={toggleExpand}
@@ -517,7 +505,8 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
             onToggleOffline={onToggleOffline}
             offlineMode={offlineMode}
           />
-        ))}
+          )}
+        />
         {tree.length === 0 && <p className="muted small empty-hint">Empty store — use + to add a note.</p>}
         <div className={`root-drop-zone ${dragState.overId === vaultRootId ? 'drag-over' : ''}`} />
       </div>
@@ -525,4 +514,4 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
   );
 });
 
-export { DND_MIME, AddMenuButton, AddMenuPanel, TreeItemMenuPanel, TreeNode, collectAllFolderIds, ExplorerPanel };
+export { DND_MIME, AddMenuButton, AddMenuPanel, TreeItemMenuPanel, TreeNode, flattenVisibleRows, collectAllFolderIds, ExplorerPanel };

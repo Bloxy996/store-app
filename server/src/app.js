@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cors from 'cors';
 import express from 'express';
 
@@ -29,6 +30,11 @@ function createApp() {
       credentials: true
     })
   );
+
+  // gzip/brotli for JSON and text (file lists, note bodies): typically a
+  // 70-80% cut on the wire. Images and other already-compressed types are
+  // skipped by the default filter.
+  app.use(compression());
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
 
