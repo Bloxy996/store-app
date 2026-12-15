@@ -114,7 +114,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [tagFilter, setTagFilter] = useState('');
   const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
   // The filtered tag may lose its last spark (removed, deleted, renamed).
-  const activeTag = tagFilter && knownTags.some((k) => k.tag.toLowerCase() === tagFilter.toLowerCase()) ? tagFilter : '';
+  // The tag as the dropdown spells it, so a click on `boss` selects `Boss`.
+  const activeTag = (tagFilter && knownTags.find((k) => k.tag.toLowerCase() === tagFilter.toLowerCase())?.tag) || '';
+  // A filter whose tag is gone is dropped, not kept to come back later.
+  useEffect(() => {
+    if (loaded && tagFilter && !activeTag) setTagFilter('');
+  }, [loaded, tagFilter, activeTag]);
   const sparksRef = useRef(sparks);
   sparksRef.current = sparks;
   const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
