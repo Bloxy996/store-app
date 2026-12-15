@@ -1655,6 +1655,8 @@ export default function App() {
       addSparkCapture: sparks.addSparkCapture,
       deleteSpark: sparks.deleteSpark,
       saveSparks: sparks.saveSparks,
+      renameCategory: sparks.renameCategory,
+      saveCategoryOrder: sparks.saveCategoryOrder,
       filesMeta: sync.filesMeta,
       getBody: vaultIndex.getBody,
       onOpenNote: (id) => openFileInPane(activePaneId, id),
@@ -1662,7 +1664,7 @@ export default function App() {
       onClearFocusFile: () => setSparkFocusFileId(null),
       autoOpenCapture: quickSparkRequested
     }),
-    [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
+    [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise

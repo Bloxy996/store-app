@@ -228,7 +228,7 @@ function SparkImportPanel({ sparks, saveSparks, triage, onDone }) {
       </div>
       {!parsed && (
         <>
-          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category. Images are saved as that topic's image board.</p>
+          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. Images are saved as that topic's image board.</p>
           <button className="ws-btn" disabled={!!status} onClick={() => fileInput.current?.click()}>
             <IconUpload size={13} /> Choose a .docx file
           </button>
@@ -240,7 +240,7 @@ function SparkImportPanel({ sparks, saveSparks, triage, onDone }) {
           <input className="spark-input" placeholder="Put everything under this category (optional)" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
           <div className="spark-import-sections">
             {parsed.map((s, i) => (
-              <label key={i} className="spark-import-section">
+              <label key={i} className="spark-import-section" style={{ paddingLeft: (s.category.split('/').length - 1) * 14 }}>
                 <input type="checkbox" checked={s.on} onChange={(e) => setParsed(parsed.map((p, j) => (j === i ? { ...p, on: e.target.checked } : p)))} />
                 <input className="spark-input" value={s.category} aria-label="Category" onChange={(e) => setParsed(parsed.map((p, j) => (j === i ? { ...p, category: e.target.value } : p)))} />
                 <span className="muted small">
