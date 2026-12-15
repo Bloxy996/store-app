@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { SparkCaptureForm } from './SparkCaptureForm.jsx';
+import { CaptureReport, SparkCaptureForm } from './SparkCaptureForm.jsx';
 
 // `?embed=spark` — the compact capture sheet the Android companion opens
 // over whatever app you're in (a partial Chrome Custom Tab, see
@@ -19,6 +19,7 @@ function leave(host) {
 
 function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getBody, onSubmit }) {
   const [saved, setSaved] = useState(false);
+  const [report, setReport] = useState(null);
   return (
     <div className="spark-embed">
       <div className="spark-embed-head">
@@ -28,6 +29,7 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
       {saved ? (
         <div className="spark-embed-saved">
           <div>Saved</div>
+          <CaptureReport report={report} />
           <button className="btn-primary" onClick={() => leave('done')}>Done</button>
           <button className="btn-secondary" onClick={() => setSaved(false)}>Add another</button>
         </div>
@@ -41,8 +43,10 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             autoFocus
             canAttachScreenshot={!isProxy(token)}
             onSubmit={async (payload) => {
-              await onSubmit(payload);
+              const result = await onSubmit(payload);
+              setReport(result?.report || null);
               setSaved(true);
+              return result;
             }}
           />
           {!loaded && <div className="muted small">Loading your sparks…</div>}

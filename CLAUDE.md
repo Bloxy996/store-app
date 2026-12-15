@@ -8,7 +8,7 @@ Task tracking lives in `TODO.md` (workflow: section 9), not here.
 
 **store** (lowercase) — a note/file app that reads and writes `.md` notes
 (and `.base` database, `.canvas` board, `.vec` vector art, `.flow`
-flowchart, `.board` whiteboard files) to the
+flowchart, `.board` whiteboard, `.timeline` files) to the
 user's Google Drive. React SPA + PWA, backed by a real Node/Express
 server (`server/`) — see section 2's "Hosting" bullet for where it
 deploys. The backend is not limited to being an OAuth relay — it's a
@@ -34,7 +34,8 @@ caching, or anything else that's a better fit there than in the browser.
   (`lib/statementsEngine.js`, `lib/statementsEmbeddings.js`,
   `lib/similarityWorker.js` — `@xenova/transformers` running the same
   all-MiniLM-L6-v2 model as an ONNX build in a Web Worker, plus
-  `string-similarity-js`). Scoring differs from the old Python version
+  `string-similarity-js`, and `nspell`/`dictionary-en` for spell check).
+  Scoring differs from the old Python version
   (Dice vs Ratcliff/Obershelp; see `statementsEngine.js`'s header). The
   MiniLM weights (Hugging Face CDN) load at runtime on first use, not
   precached, so first use needs network once. `@xenova/transformers` is
@@ -123,6 +124,10 @@ not a rule to route around.
 | Offline root expansion / conflict-copy names | `lib/offlineRules.js` |
 | DB row group-by/aggregate | `dbState.js`'s `aggregateDbRows` |
 | Frontmatter schema | `lib/frontmatterSchema.js` |
+| Three-way text merge for sync conflicts | `lib/merge3.js` (used by `lib/conflict.js`) |
+| Projects / General scope | `lib/workspace.js` + `hooks/useWorkspace.js` |
+| Spark line format, categories | `lib/sparkStore.js` |
+| Graph layout | `features/graph/useForceGraph.js` (d3-force) |
 
 New cross-cutting calculations: one file in `lib/`, imported where
 needed, rather than copy-pasted.
@@ -150,8 +155,8 @@ backed by a real Drive file can follow the same pseudo-file pattern.
 
 ### 3.7 File length
 
-Large files (`App.jsx` ~1650 lines, `VectorEditorView.jsx` ~2680,
-`markdownRender.jsx` ~770) exist because splitting them means extracting
+Large files (`App.jsx` ~2220 lines, `VectorEditorView.jsx` ~2730,
+`markdownRender.jsx` ~790) exist because splitting them means extracting
 stateful hooks by hand with no test suite yet — real work, not a "must
 never grow" line. Split when it's convenient or when a section is
 genuinely reusable elsewhere; don't block a feature on a refactor first.
@@ -209,7 +214,14 @@ shows unsorted sparks first (newest on top), then the sorted block. On
 the list toolbar, acting on the ticked sparks or else the whole filtered
 list: **Sort/Re-sort** orders the set from scratch, **Place N** inserts
 the unsorted ones among the sorted ones, **Similar** ranks the list
-against the typed phrase (view only, nothing saved). A sort only permutes
+against the typed phrase (view only, nothing saved), **Lookup** opens
+`SparkLookupPanel.jsx` (several phrases at once, N closest sparks each).
+The capture form has **Spelling** (`lib/spellcheck.js`, nspell +
+`dictionary-en`, also run in the worker). Capturing checks for
+duplicates on the main thread (`sparkStore.js`'s `dedupeCapture`, keys
+from `lib/phraseText.js`): a line that is already a spark anywhere is
+reported and skipped, or replaces the stored text when it is the more
+carefully written one; `addSparkCapture` returns `{ added, report }`. A sort only permutes
 the slots its sparks already occupy, and moves whole spark objects, so
 other sparks and all metadata are untouched. All of it runs in a Web
 Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
@@ -236,7 +248,10 @@ a YouTube-audio-to-vault downloader via yt-dlp/ffmpeg, was removed.)
 
 Priority, not just a desktop app: code-split anything outside the
 note-editing hot path (graph, help modal, palette, database, canvas, and
-vector are already `React.lazy`); CodeMirror already virtualizes; prefer CSS
+vector are already `React.lazy`, but `vite.config.js` sets
+`codeSplitting: false` for a Rolldown init-order bug, so today they still
+ship in the one main bundle; only the similarity worker is its own chunk);
+CodeMirror already virtualizes; prefer CSS
 transforms over layout-triggering properties in hot UI (status bar, pane
 header, query blocks); keep large lists virtualized/paginated as vaults
 grow. Touch-action on drag surfaces (canvas) only narrows, never loosens,
@@ -265,14 +280,15 @@ src/
     vaultConfig.js, concurrency.js, indexedDb.js, driveApi.js,
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
+    workspace.js, conflict.js, merge3.js, localFiles.js,
     sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
-    statementsEngine.js, statementsEmbeddings.js
+    statementsEngine.js, statementsEmbeddings.js, spellcheck.js, phraseText.js
 
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
     useClickOutside.js, useFrontmatterSchema.js, useAppUpdate.js,
-    useOfflineSync.js, useSparks.js, useSparkSimilarity.js
+    useOfflineSync.js, useSparks.js, useSparkSimilarity.js, useWorkspace.js
 
   components/                       — generic View pieces: icons.jsx, DropdownMenu.css,
     ActivityBar, StatusBar, PropertiesPanel, InlineMentions, LinkEmbeds,
@@ -280,11 +296,15 @@ src/
     ImageViewer.css, MiniMarkdownEditor, ResizeHandle
 
   features/
-    onboarding/, sidebar/, search/, tags/, bookmarks/, toc/
-    sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx (3.9)
+    onboarding/     OnboardingFlow, ProxyFolderBrowser (proxy-mode folder pick)
+    sidebar/        ExplorerPanel (file tree, add menu); search/ SearchPanel; tags/ TagsPanel;
+                     bookmarks/ BookmarksPanel; toc/ TocPanel
+    sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
+                     SparkTriage.jsx, SparkFileMentions.jsx, SparkLookupPanel.jsx (3.9)
     tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
     panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
-                     layout saved per vault in localStorage `store_layout_<folderId>`)
+                     layout saved per vault in localStorage `store_layout_<folderId>`),
+                     ConflictBanner, PopoutWindow + PopoutNotePane (note in its own window)
     rightbar/       RightSidebar.jsx — outline/links/local graph/info for the active file
     editor/         CodeMirrorNoteEditor, EditorContent (3.6), NoteTitleField,
                      inlinePreviewPlugin, wysiwygBlocks, wikilinkCompletion,
@@ -298,7 +318,7 @@ src/
                      diagram.css — shared by flowchart/ and whiteboard/
     flowchart/      flowState.js (.flow schema, edge geometry), FlowchartView
     whiteboard/     boardState.js (.board schema, hit-testing), WhiteboardView
-    projects/       workspacePaneFiles.js, HomeView, ProjectForm, ScopeSwitcher,
+    projects/       workspacePaneFiles.js, projectIcons.jsx, HomeView, ProjectForm, ScopeSwitcher,
                      workspace.css (3.11)
     codex/          CodexView (3.11)
     timeline/       timelineState.js (.timeline schema + layout), TimelineView
@@ -307,8 +327,9 @@ src/
     canvas/         canvasState.js, CanvasToolbar, CanvasFilePickerModal,
                      CanvasNode, CanvasView
     vector/         vectorState.js, vectorTopology.js, vectorGeometry.jsx,
-                     VectorToolbar, VectorEditorView (3.7)
-    graph/          useForceGraph.js, graphSettings.js, graphPaneFile.js (3.6),
+                     VectorToolbar, ColorAlphaPopup, VectorEditorView (3.7)
+    graph/          useForceGraph.js (d3-force simulation, Barnes-Hut repulsion,
+                     so thousands of nodes stay smooth), graphSettings.js, graphPaneFile.js (3.6),
                      GraphView.jsx
     compile/        compileVault.js (vault <-> XML for LLM mass-editing), CompilePanel.jsx
     palette/        PaletteModal.jsx
@@ -335,8 +356,8 @@ vercel.json                          — Vercel build+rewrite config for hosting
 
 android/                             — separate Gradle project (3.9)
   README.md
-  app/src/main/kotlin/.../SparkConfig.kt, SparkWidgetProvider.kt,
-    SparkTileService.kt, SparkAccessibilityService.kt
+  app/src/main/kotlin/.../MainActivity.kt, SparkCaptureActivity.kt, SparkConfig.kt,
+    SparkWidgetProvider.kt, SparkTileService.kt, SparkAccessibilityService.kt
   app/src/main/res/                  — widget layout, icon, strings
 ```
 
@@ -358,9 +379,19 @@ work when a shortcut, markdown syntax, or feature behavior changes.
 - Token-budget passes (trimming file size for `compile/`'s LLM export,
   not just humans): `components/icons.jsx` is done. Largest remaining,
   if it's ever worth doing: `features/vector/VectorEditorView.jsx`
-  (~2680), `App.jsx` (~1650), `features/vector/vectorState.js` (~1130),
-  `lib/markdownRender.jsx` (~768), `features/vector/vectorTopology.js`
+  (~2730), `App.jsx` (~2220), `features/vector/vectorState.js` (~1140),
+  `lib/markdownRender.jsx` (~790), `features/vector/vectorTopology.js`
   (~730).
+- Library audit (hand-rolled vs a package), so it isn't redone blind.
+  Swapped: graph layout to `d3-force` (O(n log n) repulsion; ~78 to ~14
+  ms/tick at 3,000 nodes, +13 kB / +5 kB gzip). Kept hand-rolled on
+  purpose: `markdownRender.jsx`/`markdownParse.js` (wikilinks, embeds,
+  queries, inline fields are app-specific; markdown-it/remark plus plugins
+  would be larger and still need most of this code), `queryEngine.js` (own
+  language), `vectorTopology.js`/`vectorGeometry.jsx` (tied to the `.vec`
+  planar-graph model), `merge3.js`, `zipExport.js`, `docxImport.js`
+  (each ~100-150 lines; a package would cost more bytes than it saves).
+  Revisit `zipExport.js` -> `fflate` only if exports need compression.
 
 ## 8. Standing audits
 

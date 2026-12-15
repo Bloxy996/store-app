@@ -3,7 +3,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { CANCELLED, cancelSimilarityJobs, runSimilarityJob } from '../lib/similarity.js';
 
 // Similarity actions for sparks: sort a set of sparks, place unsorted ones
-// into a sorted set, and rank sparks against a phrase. The work runs in a
+// into a sorted set, rank sparks against one or several phrases, and spell
+// check text. The work runs in a
 // Web Worker (lib/similarity.js); this hook lives in App.jsx so a job keeps
 // going, and its result is still saved, after the Sparks tab is closed.
 // `job` is { label, done, total } while one is running, else null.
@@ -85,7 +86,26 @@ function useSparkSimilarity(sparks, saveSparks, busy) {
     [run]
   );
 
-  return useMemo(() => ({ job, error, sortSparks, findSimilar, cancel: cancelSimilarityJobs }), [job, error, sortSparks, findSimilar]);
+  // For each phrase in `queries`, the `n` sparks (among these ids) most like
+  // it. Resolves to [{ query, matches: [{ id, score }] }], or null.
+  const lookupSimilar = useCallback(
+    async (queries, ids, n) => {
+      const idSet = new Set(ids);
+      const picked = latest.current.filter((s) => idSet.has(s.id) && s.text);
+      if (!picked.length || !queries.length) return [];
+      const found = await run('Looking up', 'lookup', { queries, texts: picked.map((s) => s.text), n });
+      return found && found.map((r) => ({ query: r.query, matches: r.matches.map((m) => ({ id: picked[m.index].id, score: m.score })) }));
+    },
+    [run]
+  );
+
+  // Resolves to [{ phrase, issues: [{ word, suggestion }] }], or null.
+  const checkSpelling = useCallback((phrases) => run('Checking spelling', 'spell', { phrases }), [run]);
+
+  return useMemo(
+    () => ({ job, error, sortSparks, findSimilar, lookupSimilar, checkSpelling, cancel: cancelSimilarityJobs }),
+    [job, error, sortSparks, findSimilar, lookupSimilar, checkSpelling]
+  );
 }
 
 export { useSparkSimilarity };
