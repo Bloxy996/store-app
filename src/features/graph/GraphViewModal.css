@@ -781,3 +781,30 @@
 .md-table tr:nth-child(even) td {
   background: color-mix(in srgb, var(--bg-2) 40%, transparent);
 }
+
+/* Embedded drawing (LinkEmbeds.jsx's VectorEmbed): the compiled SVG with an
+   Edit button pinned to its bottom-right corner. */
+.vector-embed {
+  position: relative;
+  cursor: default;
+  border: 1px solid var(--border);
+}
+.vector-embed-edit {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  opacity: 0.85;
+}
+.vector-embed-edit:hover {
+  opacity: 1;
+  background: var(--bg-3);
+}

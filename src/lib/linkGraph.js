@@ -1,4 +1,4 @@
-import { isAssetName, isImageName, opensInEditorPane } from './vaultConfig.js';
+import { classifyKind, isAssetName, isImageName, opensInEditorPane } from './vaultConfig.js';
 import { PROJECTS_FOLDER_NAME } from './workspace.js';
 
 
@@ -69,6 +69,18 @@ function resolveLinkTarget(rawTarget, linkIndex) {
   const target = String(rawTarget || '').trim();
   const isAsset = isAssetName(target);
   const isImage = isImageName(target);
+  // A page kind written with its extension ([[Drawing.vec]], [[Data.base]])
+  // is the page itself: pages are indexed without their extension.
+  const page = isAsset && opensInEditorPane(classifyKind(target)) ? target.replace(/\.[^.]+$/, '') : null;
+  if (page !== null) {
+    const hit = resolveLinkTarget(page, linkIndex);
+    const sameFile = (f) => f.name.toLowerCase() === target.split('/').pop().toLowerCase();
+    if (hit.status === 'resolved' && sameFile(hit.file)) return hit;
+    if (hit.status === 'ambiguous') {
+      const exact = hit.candidates.filter(sameFile);
+      if (exact.length === 1) return { status: 'resolved', file: exact[0] };
+    }
+  }
   const cleaned = isAsset ? target : target.replace(/\.md$/i, '');
 
   if (cleaned.includes('/')) {
