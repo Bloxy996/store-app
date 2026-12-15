@@ -352,6 +352,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     commitState(next);
   };
 
+  const hiddenLayerIds = new Set(doc.layers.filter((l) => !l.visible).map((l) => l.id));
   const fps = doc.fps || 8;
   useEffect(() => {
     if (!playing) return undefined;
@@ -2127,14 +2128,15 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
               const ghost = frameDrawing(doc, i);
               if (!ghost) return null;
               const at = new Map(ghost.vertices.map((v) => [v.id, v]));
+              const shown = (it) => !hiddenLayerIds.has(it.layerId);
               return (
                 <g key={which} className={`vector-onion ${which}`}>
-                  {ghost.edges.map((e) => {
+                  {ghost.edges.filter(shown).map((e) => {
                     const a = at.get(e.v1);
                     const b = at.get(e.v2);
                     return a && b ? <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={Math.max(e.style.thickness, 1)} /> : null;
                   })}
-                  {ghost.circles.map((c) => <circle key={c.id} cx={c.cx} cy={c.cy} r={c.r} strokeWidth={Math.max(c.style.thickness, 1)} />)}
+                  {ghost.circles.filter(shown).map((c) => <circle key={c.id} cx={c.cx} cy={c.cy} r={c.r} strokeWidth={Math.max(c.style.thickness, 1)} />)}
                 </g>
               );
             })}
