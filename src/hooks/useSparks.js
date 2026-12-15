@@ -8,6 +8,7 @@ import {
   SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FILE_NAME,
   SPARK_INBOX_PREFIX,
+  reconcileSparks,
   SPARK_FOLDER_NAME,
   buildSparkCategoryTree,
   buildSparksByFileId,
@@ -32,6 +33,12 @@ import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/
 // eagerly on load — most sessions never open the Sparks panel, so most
 // vaults never need this folder to exist at all.
 // ---------------------------------------------------------------------------
+// Categories that used the old per-category sorter keep their order.
+function readSparks(raw) {
+  const legacy = loadLegacySortedCategories();
+  return parseSparkFile(raw).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s));
+}
+
 function useSparks(token, folder, sync) {
   const [sparks, setSparks] = useState([]);
   const [categoryOrder, setCategoryOrder] = useState([]);
@@ -49,11 +56,15 @@ function useSparks(token, folder, sync) {
   const [inboxRetry, setInboxRetry] = useState(0);
   // Bumped whenever the store changes, so work started before can tell.
   const storeGenRef = useRef(0);
+  // spark.txt as this tab last read or wrote it; persist compares Drive's
+  // copy against it so another tab's or device's changes aren't overwritten.
+  const lastRawRef = useRef('');
 
   useEffect(() => {
     idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null };
     inboxSeenRef.current = '';
     storeGenRef.current += 1;
+    lastRawRef.current = '';
     setSparks([]);
     setCategoryOrder([]);
     setLoaded(false);
@@ -94,9 +105,8 @@ function useSparks(token, folder, sync) {
     driveGetFileContent(token, sparkFile.id)
       .then((raw) => {
         if (cancelled) return;
-        // Categories that used the old per-category sorter keep their order.
-        const legacy = loadLegacySortedCategories();
-        setSparks(parseSparkFile(raw).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s)));
+        lastRawRef.current = raw;
+        setSparks(readSparks(raw));
         setLoaded(true);
       })
       .catch((err) => {
@@ -135,10 +145,16 @@ function useSparks(token, folder, sync) {
   const persist = useCallback(
     async (nextSparks) => {
       const { sparkFileId } = await ensureSparkFile();
-      await driveUpdateFileContent(token, sparkFileId, serializeSparkFile(nextSparks));
+      // This rewrites spark.txt whole, so first take in whatever changed on
+      // Drive since this tab's copy (another tab, another device).
+      const raw = await driveGetFileContent(token, sparkFileId);
+      const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(readSparks(lastRawRef.current), nextSparks, readSparks(raw));
+      const body = serializeSparkFile(next);
+      await driveUpdateFileContent(token, sparkFileId, body);
+      lastRawRef.current = body;
       clearLegacySortedCategories();
-      sparksRef.current = nextSparks;
-      setSparks(nextSparks);
+      sparksRef.current = next;
+      setSparks(next);
     },
     [token, ensureSparkFile]
   );
@@ -177,12 +193,11 @@ function useSparks(token, folder, sync) {
         // device may have folded earlier files since this tab loaded. A
         // failed read stops here, before any write.
         const sparkFileId = idsRef.current.sparkFileId;
-        const legacy = loadLegacySortedCategories();
-        const base = sparkFileId
-          ? parseSparkFile(await driveGetFileContent(token, sparkFileId)).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s))
-          : sparksRef.current;
+        const raw = sparkFileId ? await driveGetFileContent(token, sparkFileId) : null;
         // The store was switched while reading: not this store's sparks.
         if (storeGenRef.current !== gen) return;
+        const base = raw === null ? sparksRef.current : readSparks(raw);
+        if (raw !== null) lastRawRef.current = raw;
         const have = new Set(base.map((s) => s.id));
         const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);

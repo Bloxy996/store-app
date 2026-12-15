@@ -233,7 +233,10 @@ once and never changed, so no save can overwrite another. `useSparks.js`
 folds them into the sparks (one copy per spark id, then `dedupeCapture`)
 and trashes a file only after `spark.txt` is saved; on any failure the
 files stay and it tries again. Keep it that way: no shared file that both
-sides rewrite. `SparkLinkPhone.jsx` is the `?link=phone` page that
+sides rewrite. Every web save of `spark.txt` (`useSparks.js`'s `persist`)
+first re-reads it and, if it changed since this tab last read or wrote it,
+merges by spark id (`sparkStore.js`'s `reconcileSparks`) so two tabs or
+devices don't overwrite each other. `SparkLinkPhone.jsx` is the `?link=phone` page that
 hands the key to the app through `storesparks://link`.
 The compact view also has a Find tab (`SparkFinder.jsx`: search, edit,
 delete existing sparks). While a spark is typed, `SparkCaptureForm.jsx`

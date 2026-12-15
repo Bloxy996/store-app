@@ -209,6 +209,29 @@ function dedupeCapture(existing, fresh) {
   return { sparks, added, report };
 }
 
+// Three-way merge by spark id, for saving a list when spark.txt changed on
+// Drive since this tab read it. `base` is what this tab last read or wrote,
+// `mine` the list being saved, `theirs` what Drive holds now. This tab's
+// edits and deletes win; everything it left alone follows Drive.
+function reconcileSparks(base, mine, theirs) {
+  const line = (s) => serializeSparkFile([s]);
+  const baseById = new Map(base.map((s) => [s.id, line(s)]));
+  const theirsById = new Map(theirs.map((s) => [s.id, s]));
+  const mineIds = new Set(mine.map((s) => s.id));
+  const out = [];
+  mine.forEach((s) => {
+    const untouched = baseById.get(s.id) === line(s);
+    const theirSpark = theirsById.get(s.id);
+    if (!theirSpark) {
+      if (!untouched) out.push(s);
+    } else out.push(untouched ? theirSpark : s);
+  });
+  theirs.forEach((s) => {
+    if (!mineIds.has(s.id) && !baseById.has(s.id)) out.push(s);
+  });
+  return out;
+}
+
 // Removes duplicates among the sparks in `scopeIds` (same rule as
 // dedupeCapture). The first of each group, in `scopeIds` order (the order
 // on screen), stays where it is and takes the
@@ -480,7 +503,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { SPARK_INBOX_PREFIX, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,
