@@ -12,8 +12,19 @@ function normalizePhrase(phrase) {
 
 // Key under which two texts count as the same spark: normalizePhrase, or
 // the trimmed lowercase text when that leaves nothing (non-Latin scripts).
+// Two phrases are the same spark when they differ only in case, spacing and
+// punctuation. Letters of any script count, and so does a separator inside a
+// number ("1.5" is not "15").
 function duplicateKey(phrase) {
-  return normalizePhrase(phrase) || (phrase || '').trim().toLowerCase();
+  const text = (phrase || '').toLowerCase();
+  const key = text
+    .replace(/[^\p{L}\p{N}\s]/gu, (ch, i) =>
+      /\p{N}/u.test(text[i - 1] || '') && /\p{N}/u.test(text[i + 1] || '') ? ch : ''
+    )
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(' ');
+  return key || text.trim();
 }
 
 // How much punctuation and capitalisation a phrase carries. Of two
