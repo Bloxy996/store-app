@@ -206,7 +206,13 @@ _(none)_
   5. Type a phrase in the filter box and press Enter: the list is ranked by similarity with a score per row; edit the phrase and it returns to a normal text filter.
   6. Start a sort on All sparks and press the X on the progress bar: it stops and nothing changes. Start it again and close the Sparks tab: reopening shows it finished.
   7. Check kinds, Inbox state, linked notes and screenshots are unchanged on sorted sparks. A category that used the old sorter still shows as sorted.
-  Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the MiniLM model. Spellcheck and the duplicate report from the old sorter panel were removed.
+  Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the MiniLM model.
+- **Sparks: spelling, duplicate report on capture, multi-phrase lookup.**
+  1. New spark → type a line with a misspelling → Spelling: a chip per misspelt word; clicking one fixes the text.
+  2. Add several lines where one already exists (different capitals/punctuation) and one repeats within the batch: the form reports them as skipped or replaced and only the new ones are added. Same from the Android quick-add sheet.
+  3. Lookup on the list toolbar → two phrases, Results per phrase 3 → Look up: three sparks under each phrase, with scores; the progress bar shows while it runs.
+  4. Sort a list, reload, add and Place a spark, delete one, mark some as Idea, reload again: the sorted block keeps its order throughout.
+  Note: machine-checked 1 to 4 (not the Android sheet) against a stub backend with 441 sparks. Spell check needs network once for the dictionary.
 - **Tools: local-disk reader (`reader.py` port).**
   1. Open Tools and pick a folder on your drive (File System Access API: Chromium browsers only).
   2. It produces the XML export like Compile does, and applying edited XML writes back to that folder.
