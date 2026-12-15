@@ -346,7 +346,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             )}
             {page && similarity && lookupOpen && (
               <Suspense fallback={null}>
-                <SparkLookupPanel sparks={sparks} scopeIds={() => visibleAllRef.current.map((s) => s.id)} similarity={similarity} showCategory={showCategory} />
+                <SparkLookupPanel sparks={sparks} scopeIds={() => visible.map((s) => s.id)} similarity={similarity} showCategory={showCategory} />
               </Suspense>
             )}
             {visible.length === 0 && <p className="muted small empty-hint">No sparks here.</p>}
