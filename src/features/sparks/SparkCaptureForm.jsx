@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconCheck, IconImage, IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
-import { allSparkCategoryPaths } from '../../lib/sparkStore.js';
+import { allSparkCategoryPaths, allSparkTags, cleanSparkTags } from '../../lib/sparkStore.js';
 import { searchNotesForLink } from '../../lib/search.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
+import { SparkTagEditor } from './SparkTags.jsx';
 
 // ---------------------------------------------------------------------------
 // Category input: a plain text field + an inline suggestion list filtered
@@ -150,6 +151,8 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   const [report, setReport] = useState(null);
   const [spelling, setSpelling] = useState(null);
   const [category, setCategory] = useState('');
+  const [tags, setTags] = useState([]);
+  const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
   const [textLines, setTextLines] = useState('');
   const [linkedFileIds, setLinkedFileIds] = useState([]);
   const [screenshotFile, setScreenshotFile] = useState(null);
@@ -195,6 +198,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
 
   const reset = () => {
     setCategory('');
+    setTags([]);
     setTextLines('');
     setLinkedFileIds([]);
     setScreenshotFile(null);
@@ -204,7 +208,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    const result = await onSubmit({ category, textLines, linkedFileIds, screenshotFile });
+    const result = await onSubmit({ category, textLines, linkedFileIds, screenshotFile, tags });
     setReport(result?.report || null);
     setSpelling(null);
     reset();
@@ -226,6 +230,9 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   return (
     <div className="spark-capture-form">
       <CategoryField value={category} onChange={setCategory} existingPaths={existingPaths} />
+      <div className="spark-capture-tags">
+        <SparkTagEditor tags={tags} known={knownTags} onAdd={(more) => setTags((t) => cleanSparkTags([...t, ...more]))} onRemove={(tag) => setTags((t) => t.filter((x) => x !== tag))} />
+      </div>
       {screenshotFile ? (
         <div className="spark-screenshot-preview">
           <IconImage size={13} />

@@ -3,8 +3,9 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { IconChevronDown, IconEraser, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { isProxy } from '../../lib/driveApi.js';
-import { SPARK_KINDS, SPARK_KIND_LABELS, cleanCategoryPath, dedupeSparks, shiftCategoryOrder } from '../../lib/sparkStore.js';
+import { SPARK_KINDS, SPARK_KIND_LABELS, addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
+import { SparkTagEditor } from './SparkTags.jsx';
 
 const SparkSelectionBar = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkSelectionBar })));
 const SparkLookupPanel = lazy(() => import('./SparkLookupPanel.jsx').then((m) => ({ default: m.SparkLookupPanel })));
@@ -65,7 +66,7 @@ function SparkScreenshotThumb({ token, fileId, onOpen }) {
 // One dense line per spark: text, then kind/category/links on the right
 // (under the text when the pane is narrow). Text is clamped to two lines;
 // clicking it shows the rest.
-const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, onToggle, onOpenNote, onDelete, onDragStart }) {
+const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag }) {
   return (
     <div className={`spark-row ${selected ? 'selected' : ''}`}>
       {selectable && <span className="spark-row-grip" draggable title="Drag onto a category to move" onDragStart={(e) => onDragStart(e, s.id)} />}
@@ -79,6 +80,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
           {score !== undefined && <span className="spark-row-score" title="Similarity to the phrase">{score.toFixed(2)}</span>}
           {s.kind && <span className="spark-kind-badge">{SPARK_KIND_LABELS[s.kind]}</span>}
           {showCategory && <span className="spark-row-category">{s.category}</span>}
+          <SparkTagEditor tags={s.tags} known={knownTags} disabled={busy} onAdd={(tags) => onAddTags(s.id, tags)} onRemove={(tag) => onRemoveTag(s.id, tag)} onPick={onPickTag} />
           {(s.linkedFileIds || []).map((fid) => {
             const name = fileNames.get(fid);
             if (!name) return null;
@@ -91,7 +93,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
           })}
         </div>
       </div>
-      <button className="icon-btn spark-delete-btn" title="Delete spark" onClick={() => onDelete(s.id)}>
+      <button className="icon-btn spark-delete-btn" title="Delete spark" disabled={busy} onClick={() => onDelete(s.id)}>
         {busy ? <IconLoader size={12} /> : <IconTrash size={12} />}
       </button>
     </div>
@@ -108,6 +110,20 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [lookupOpen, setLookupOpen] = useState(false);
   // Triage (page only): a kind filter and the ticked sparks.
   const [kindFilter, setKindFilter] = useState('all');
+  // '' = any; otherwise only sparks carrying this tag.
+  const [tagFilter, setTagFilter] = useState('');
+  const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
+  // The filtered tag may lose its last spark (removed, deleted, renamed).
+  // The tag as the dropdown spells it, so a click on `boss` selects `Boss`.
+  const activeTag = (tagFilter && knownTags.find((k) => k.tag.toLowerCase() === tagFilter.toLowerCase())?.tag) || '';
+  // A filter whose tag is gone is dropped, not kept to come back later.
+  useEffect(() => {
+    if (loaded && tagFilter && !activeTag) setTagFilter('');
+  }, [loaded, tagFilter, activeTag]);
+  const sparksRef = useRef(sparks);
+  sparksRef.current = sparks;
+  const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
+  const removeTag = useCallback((id, tag) => saveSparks(sparksRef.current.map((s) => (s.id === id ? removeSparkTag(s, tag) : s))), [saveSparks]);
   const [selected, setSelected] = useState(() => new Set());
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -115,11 +131,11 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   useEffect(() => {
     setSelected(new Set());
     setShown(PAGE_SIZE);
-  }, [activeCategory, focusFileId, kindFilter, query]);
+  }, [activeCategory, focusFileId, kindFilter, activeTag, query]);
   // Result of a "Similar" search: scores for the list as it was when the
   // search ran. Dropped as soon as the list or the phrase changes.
   const [similar, setSimilar] = useState(null);
-  useEffect(() => setSimilar(null), [activeCategory, focusFileId, kindFilter, query]);
+  useEffect(() => setSimilar(null), [activeCategory, focusFileId, kindFilter, activeTag, query]);
 
   // The list before the text filter: what a Similar search runs against.
   const visibleAllRef = useRef([]);
@@ -137,18 +153,19 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
       return [];
     }
     if (page && kindFilter !== 'all') list = list.filter((s) => (s.kind || 'none') === kindFilter);
+    if (activeTag) list = list.filter((s) => hasSparkTag(s, activeTag));
     visibleAllRef.current = list;
     if (similar) {
       // Best matches first; the typed phrase is the search, not a text filter.
       return list.filter((s) => similar.has(s.id)).sort((a, b) => similar.get(b.id) - similar.get(a.id));
     }
     const q = query.trim().toLowerCase();
-    if (q) list = list.filter((s) => s.text.toLowerCase().includes(q) || s.category.toLowerCase().includes(q));
+    if (q) list = list.filter((s) => s.text.toLowerCase().includes(q) || s.category.toLowerCase().includes(q) || (s.tags || []).some((t) => t.toLowerCase().includes(q)));
     // Unsorted sparks first, newest on top (stable, so sparks imported
     // together keep their document order); then the similarity-sorted ones
     // in their stored order, which is the order a sort gave them.
     return [...list.filter((s) => !s.sorted).sort((a, b) => b.createdAt - a.createdAt), ...list.filter((s) => s.sorted)];
-  }, [sparks, activeCategory, focusFileId, page, kindFilter, query, similar]);
+  }, [sparks, activeCategory, focusFileId, page, kindFilter, activeTag, query, similar]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   // Ticking with Shift held selects everything between this and the last tick.
@@ -412,6 +429,14 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     {label}
                   </button>
                 ))}
+                {knownTags.length > 0 && (
+                  <select className={`spark-tag-filter ${activeTag ? 'active' : ''}`} aria-label="Filter by tag" title="Show only sparks with this tag" value={activeTag} onChange={(e) => setTagFilter(e.target.value)}>
+                    <option value="">Any tag</option>
+                    {knownTags.map((k) => (
+                      <option key={k.tag} value={k.tag}>{k.tag} ({k.count})</option>
+                    ))}
+                  </select>
+                )}
                 <input
                   className="spark-filter-input"
                   type="search"
@@ -488,6 +513,10 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 score={similar ? similar.get(s.id) : undefined}
                 onDelete={deleteSpark}
                 onDragStart={startSparkDrag}
+                knownTags={knownTags}
+                onAddTags={addTags}
+                onRemoveTag={removeTag}
+                onPickTag={page && triage ? setTagFilter : undefined}
               />
               </React.Fragment>
             ))}

@@ -41,6 +41,11 @@ _(none)_
 
 ## Verify
 
+- **Sparks: tags.** Checked in a browser against a stub backend with 443 sparks at desktop width: add tags on a row (several with commas, a leading # dropped), remove one, filter by clicking a tag, add and remove a tag for three ticked sparks, tags still there after a reload, the spark text unchanged. Phone width only looked at. Not checked: tags in the New spark form and the Android quick sheet, Merge/Dedupe keeping tags, real touch, real Drive.
+  1. Sparks page → All sparks → point at a row → + → type `combat, boss` → Enter: two tags on the row; × removes one.
+  2. Tick several sparks → Tags + in the selection bar → `later`: all get it; × on a tag there removes it from all.
+  3. Click a tag (or the Any tag box): only sparks with it are listed.
+  4. New spark → + tag → add: the new sparks carry the tags. Reload: tags are still there.
 - **File tree: root row, multi-select, move and delete several.** Checked in a browser against a stub backend at desktop and phone widths (drags were scripted events, and the Drive move call was faked because the stub has no move): Ctrl-click, Shift-click range, Esc and empty-space deselect, dragging two selected files into a folder, dragging a file onto the root row, Select mode with Move to… and Delete at phone width. Not checked: Undo after a multi-delete (the stub can't untrash), Ctrl+A, real mouse/touch drags, a 3,000-note tree, real Drive.
   1. The tree's first row is the store or project name; collapse and expand it. Drag a file from a folder onto it: the file moves to the top level.
   2. Ctrl/Cmd-click three rows, drag one of them onto a folder: all three move. Drop on a file inside a folder: they land in that folder.

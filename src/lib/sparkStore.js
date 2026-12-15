@@ -20,9 +20,10 @@
 //   id \t createdAt \t category \t linkedFileIds(comma) \t screenshotFileId [\t ~meta] \t text
 //
 // `~meta` is an optional extra field, written only when a spark has triage
-// data: `~k=<kind>;u=1;n=<noteFileId>` (kind: see SPARK_KINDS; u: waiting in
-// the triage inbox; n: the note this spark was promoted to). Lines without
-// it are exactly the old format.
+// data: `~k=<kind>;u=1;n=<noteFileId>;t=<tag>,<tag>` (kind: see SPARK_KINDS;
+// u: waiting in the triage inbox; n: the note this spark was promoted to;
+// t: the spark's tags, kept here and never in its text). Lines without it
+// are exactly the old format.
 //
 // Screenshot bytes are never inlined here — they're uploaded as their own
 // image file (via driveUploadBinary, same as any other vault image) into
@@ -62,6 +63,34 @@ function sanitizeSparkField(s) {
   return (s || '').replace(/[\t\n\r]+/g, ' ').trim();
 }
 
+// One tag: no leading #, and none of the characters the metadata field
+// uses as separators.
+const cleanSparkTag = (tag) => String(tag || '').replace(/[\t\n\r;,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^#+\s*/, '');
+// A list of tags (or a comma-separated string) -> clean, no repeats
+// (ignoring capitals; the first spelling wins).
+function cleanSparkTags(tags) {
+  const seen = new Set();
+  return (Array.isArray(tags) ? tags : String(tags || '').split(','))
+    .map(cleanSparkTag)
+    .filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
+}
+const hasSparkTag = (spark, tag) => (spark.tags || []).some((t) => t.toLowerCase() === tag.toLowerCase());
+const addSparkTags = (spark, tags) => ({ ...spark, tags: cleanSparkTags([...(spark.tags || []), ...tags]) });
+const removeSparkTag = (spark, tag) => ({ ...spark, tags: (spark.tags || []).filter((t) => t.toLowerCase() !== tag.toLowerCase()) });
+// Every tag in use, most used first: [{ tag, count }].
+function allSparkTags(sparks) {
+  const counts = new Map();
+  sparks.forEach((s) =>
+    (s.tags || []).forEach((t) => {
+      const key = t.toLowerCase();
+      const row = counts.get(key);
+      if (row) row.count += 1;
+      else counts.set(key, { tag: t, count: 1 });
+    })
+  );
+  return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
 function parseSparkFile(raw) {
   if (!raw) return [];
   return raw
@@ -89,6 +118,7 @@ function parseSparkFile(raw) {
         untriaged: meta.u === '1',
         noteId: meta.n || '',
         sorted: meta.s === '1',
+        tags: cleanSparkTags(meta.t),
         id: id || makeSparkId(),
         createdAt: Number(createdAt) || Date.now(),
         category: category || '',
@@ -107,6 +137,8 @@ function sparkMetaField(s) {
   if (s.untriaged) parts.push('u=1');
   if (s.noteId) parts.push(`n=${s.noteId}`);
   if (s.sorted) parts.push('s=1');
+  const tags = cleanSparkTags(s.tags);
+  if (tags.length) parts.push(`t=${tags.join(',')}`);
   return parts.length ? [`~${parts.join(';')}`] : [];
 }
 
@@ -202,14 +234,16 @@ function dedupeSparks(sparks, scopeIds) {
       noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
       // Out of the Inbox as soon as any copy of it was triaged.
       untriaged: group.every((s) => s.untriaged),
+      tags: cleanSparkTags(group.flatMap((s) => s.tags || [])),
       linkedFileIds: Array.from(new Set(group.flatMap((s) => s.linkedFileIds || [])))
     });
   });
   return { sparks: sparks.filter((s) => !drop.has(s.id)).map((s) => kept.get(s.id) || s), removed: drop.size };
 }
 
-function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId }) {
+function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId, tags }) {
   const cleanCategory = sanitizeSparkField(category);
+  const cleanTags = cleanSparkTags(tags);
   const now = Date.now();
   if (screenshotFileId) {
     return [
@@ -220,6 +254,7 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshot
         linkedFileIds: linkedFileIds || [],
         screenshotFileId,
         untriaged: true,
+        tags: cleanTags,
         text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
       }
     ];
@@ -235,6 +270,7 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshot
       linkedFileIds: linkedFileIds || [],
       screenshotFileId: '',
       untriaged: true,
+      tags: cleanTags,
       text
     }));
 }
@@ -255,6 +291,7 @@ function mergeSparks(sparks, ids) {
     kind: first.kind || others.find((s) => s.kind)?.kind || '',
     noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
     screenshotFileId: first.screenshotFileId || others.find((s) => s.screenshotFileId)?.screenshotFileId || '',
+    tags: cleanSparkTags(picked.flatMap((s) => s.tags || [])),
     linkedFileIds: Array.from(new Set(picked.flatMap((s) => s.linkedFileIds || [])))
   };
   const drop = new Set(others.map((s) => s.id));
@@ -438,7 +475,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

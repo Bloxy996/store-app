@@ -894,3 +894,91 @@ button.spark-thumb-btn {
 .spark-finder-empty {
   padding: 10px 4px;
 }
+
+/* Tags: data on a spark (not in its text), any number per spark. */
+.spark-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.spark-tag {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 14px;
+}
+.spark-tag-name {
+  padding: 0 2px 0 5px;
+  color: inherit;
+  font: inherit;
+}
+.spark-tag-name:last-child {
+  padding-right: 5px;
+}
+button.spark-tag-name:hover {
+  color: var(--text-normal);
+}
+.spark-tag-x,
+.spark-tag-add {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  line-height: 14px;
+  padding: 0 3px;
+  min-height: 14px;
+}
+.spark-tag-x:hover,
+.spark-tag-add:hover {
+  color: var(--text-normal);
+}
+.spark-tag-add {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+/* The + stays out of the way until the row is hovered (always shown on touch). */
+@media (hover: hover) {
+  .spark-row .spark-tag-add {
+    opacity: 0;
+  }
+  .spark-row:hover .spark-tag-add,
+  .spark-row .spark-tag-add:focus-visible {
+    opacity: 1;
+  }
+}
+.spark-tag-input {
+  width: 110px;
+  font-size: 11px;
+  line-height: 14px;
+  padding: 0 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-normal);
+}
+.spark-tag-filter {
+  font-size: 11.5px;
+  max-width: 130px;
+  padding: 1px 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.spark-tag-filter.active {
+  color: var(--text-normal);
+  border-color: var(--text-faint);
+}
+.spark-capture-tags {
+  margin: 4px 0;
+}
+@media (pointer: coarse) {
+  .spark-tag-x,
+  .spark-tag-add {
+    padding: 2px 6px;
+  }
+}

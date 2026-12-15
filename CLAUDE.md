@@ -205,7 +205,10 @@ A "spark" is a one-line quick-capture (optional screenshot + caption),
 filed under a nested category, optionally linked to vault files — not a
 full vault note. Stored tab-separated in `.store/spark.txt`
 (`lib/sparkStore.js`); screenshots go to `.store/spark-attachments/` as
-normal Drive image uploads. `hooks/useSparks.js` handles its own
+normal Drive image uploads. A spark's tags (any number, `spark.tags`)
+live in the line's optional `~meta` field as `t=a,b`, never in its text;
+`features/sparks/SparkTags.jsx` is the one chip editor used by rows, the
+selection bar and the capture form. `hooks/useSparks.js` handles its own
 load/save outside the main sync loop. UI:
 `features/sparks/SparksPanel.jsx` (browse — a full page in a tab, not a
 sidebar panel: pseudo-file `__sparks__`, kind `sparks`, per 3.6; opened

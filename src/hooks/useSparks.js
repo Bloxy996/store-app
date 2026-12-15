@@ -133,7 +133,7 @@ function useSparks(token, folder, sync) {
   // more new sparks (see buildSparksFromCapture for the split-vs-single
   // rule) and uploads the screenshot, if any, first.
   const addSparkCapture = useCallback(
-    async ({ category, textLines, linkedFileIds, screenshotFile }) => {
+    async ({ category, textLines, linkedFileIds, screenshotFile, tags }) => {
       setBusy(true);
       setError('');
       try {
@@ -144,7 +144,7 @@ function useSparks(token, folder, sync) {
           const uploaded = await driveUploadBinary(token, attachmentsFolderId, screenshotFile);
           screenshotFileId = uploaded.id;
         }
-        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId });
+        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId, tags });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
         const checked = dedupeCapture(sparks, newSparks);
