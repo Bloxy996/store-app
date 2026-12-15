@@ -1359,35 +1359,60 @@ export default function App() {
     if (!result.ok) window.alert(result.message);
   }, [offline]);
 
+  const nodeLabel = (node) => (node.type === 'file' && opensInEditorPane(node.kind) ? node.name.replace(/\.[^.]+$/i, '') : node.name);
+  // Trashes the nodes on Drive one by one, then drops whatever went through
+  // from local state in one update. Returns the ids that were trashed.
+  const trashNodes = useCallback(
+    async (nodes) => {
+      const done = [];
+      let failure = null;
+      for (const node of nodes) {
+        try {
+          // Save pending edits first, so Undo brings back what was on screen.
+          const buf = node.type === 'file' ? buffersRef.current[node.id] : null;
+          if (buf?.dirty && !buf.conflict) await saveNow(node.id, buf.content);
+          await driveTrashItem(token, node.id);
+          done.push(node);
+        } catch (err) {
+          failure = err;
+          break;
+        }
+      }
+      if (done.length) {
+        const removedFileIds = sync.removeMany(
+          done.filter((n) => n.type === 'file').map((n) => n.id),
+          done.filter((n) => n.type === 'folder').map((n) => n.id)
+        );
+        removedFileIds.forEach(purgeFileEverywhere);
+        removedFileIds.forEach((id) => {
+          if (bookmarks.has(id)) toggleBookmark(id);
+        });
+      }
+      if (failure) window.alert(`Couldn't delete: ${failure.message}`);
+      return done.map((n) => n.id);
+    },
+    [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark, saveNow]
+  );
   const handleDeleteNode = useCallback(
     async (node) => {
-      const isPage = node.type === 'file' && opensInEditorPane(node.kind);
-      const label = node.type === 'file' && isPage ? node.name.replace(/\.[^.]+$/i, '') : node.name;
+      const label = nodeLabel(node);
       // Files delete straight away (the toast offers Undo); a folder takes
       // everything inside with it, so that still asks first.
       if (node.type === 'folder' && !window.confirm(node.confirmText || `Delete folder "${label}" and everything inside it? This moves it to Drive's trash.`)) return;
-      try {
-        // Save pending edits first, so Undo brings back what was on screen.
-        const buf = node.type === 'file' ? buffersRef.current[node.id] : null;
-        if (buf?.dirty && !buf.conflict) await saveNow(node.id, buf.content);
-        await driveTrashItem(token, node.id);
-        if (node.type === 'file') {
-          sync.removeFile(node.id);
-          purgeFileEverywhere(node.id);
-          if (bookmarks.has(node.id)) toggleBookmark(node.id);
-        } else {
-          const removedFileIds = sync.removeFolder(node.id);
-          removedFileIds.forEach(purgeFileEverywhere);
-          removedFileIds.forEach((id) => {
-            if (bookmarks.has(id)) toggleBookmark(id);
-          });
-        }
-        setUndoDelete({ id: node.id, label, key: Date.now() });
-      } catch (err) {
-        window.alert(`Couldn't delete: ${err.message}`);
-      }
+      const ids = await trashNodes([node]);
+      if (ids.length) setUndoDelete({ ids, label, key: Date.now() });
     },
-    [token, sync, purgeFileEverywhere, bookmarks, toggleBookmark, saveNow]
+    [trashNodes]
+  );
+  // Several picked in the file tree: one question, one Undo for all of them.
+  const handleDeleteMany = useCallback(
+    async (nodes) => {
+      const folders = nodes.filter((n) => n.type === 'folder').length;
+      if (!window.confirm(`Delete ${nodes.length} items${folders ? ` (${folders} folder${folders > 1 ? 's' : ''} with everything inside)` : ''}? This moves them to Drive's trash.`)) return;
+      const ids = await trashNodes(nodes);
+      if (ids.length) setUndoDelete({ ids, label: ids.length === 1 ? nodeLabel(nodes[0]) : `${ids.length} items`, key: Date.now() });
+    },
+    [trashNodes]
   );
 
   // Undo for the last delete: untrash on Drive, then a full sync brings the
@@ -1397,7 +1422,7 @@ export default function App() {
     if (!pending) return;
     setUndoDelete(null);
     try {
-      await driveUntrashItem(token, pending.id);
+      for (const id of pending.ids) await driveUntrashItem(token, id);
       await sync.syncNow();
     } catch (err) {
       window.alert(`Couldn't restore "${pending.label}": ${err.message}`);
@@ -1409,33 +1434,33 @@ export default function App() {
     return () => clearTimeout(t);
   }, [undoDelete]);
 
-  const handleMoveNode = useCallback(
-    async (id, type, targetFolderId) => {
-      if (id === targetFolderId) return;
-      const record = type === 'folder' ? sync.foldersMeta.find((f) => f.id === id) : sync.filesMeta.find((f) => f.id === id);
-      if (!record) return;
-      const oldParentId = (record.parents && record.parents[0]) || folder.id;
-      if (oldParentId === targetFolderId) return;
-      if (type === 'folder') {
-        const isDescendant = (candidateId) => {
-          let cur = sync.foldersMeta.find((f) => f.id === candidateId);
-          while (cur) {
-            const parentId = (cur.parents && cur.parents[0]) || folder.id;
-            if (parentId === id) return true;
-            if (parentId === folder.id) return false;
-            cur = sync.foldersMeta.find((f) => f.id === parentId);
-          }
-          return false;
-        };
-        if (targetFolderId === id || isDescendant(targetFolderId)) return;
+  // Moves files/folders into a folder: Drive one by one, then one local update.
+  const handleMoveNodes = useCallback(
+    async (items, targetFolderId) => {
+      const parentOf = (rec) => (rec.parents && rec.parents[0]) || folder.id;
+      const isInside = (candidateId, ancestorId) => {
+        for (let cur = sync.foldersMeta.find((f) => f.id === candidateId); cur; cur = sync.foldersMeta.find((f) => f.id === parentOf(cur))) {
+          if (cur.id === ancestorId) return true;
+        }
+        return false;
+      };
+      const moved = [];
+      let failure = null;
+      for (const { id, type } of items) {
+        const record = type === 'folder' ? sync.foldersMeta.find((f) => f.id === id) : sync.filesMeta.find((f) => f.id === id);
+        if (!record || parentOf(record) === targetFolderId) continue;
+        // A folder can't go into itself or into something inside it.
+        if (type === 'folder' && isInside(targetFolderId, id)) continue;
+        try {
+          await driveMoveItem(token, id, targetFolderId, parentOf(record));
+          moved.push({ id, type });
+        } catch (err) {
+          failure = err;
+          break;
+        }
       }
-      try {
-        await driveMoveItem(token, id, targetFolderId, oldParentId);
-        if (type === 'folder') sync.moveFolder(id, targetFolderId);
-        else sync.moveFile(id, targetFolderId);
-      } catch (err) {
-        window.alert(err.code === 'proxy-unsupported' ? err.message : `Couldn't move: ${err.message}`);
-      }
+      if (moved.length) sync.moveMany(moved, targetFolderId);
+      if (failure) window.alert(failure.code === 'proxy-unsupported' ? failure.message : `Couldn't move: ${failure.message}`);
     },
     [token, sync, folder]
   );
@@ -1969,7 +1994,8 @@ export default function App() {
                 onUploadFiles={handleUploadFiles}
                 onRename={handleRenameNode}
                 onDelete={handleDeleteNode}
-                onMoveNode={handleMoveNode}
+                onDeleteMany={handleDeleteMany}
+                onMoveNodes={handleMoveNodes}
                 canUpload={!isProxy(token)}
                 bookmarks={bookmarks}
                 onToggleBookmark={toggleBookmark}

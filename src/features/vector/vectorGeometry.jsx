@@ -18,16 +18,19 @@ const GUIDE_LINE_SPAN = 4000;
 // estimated from character count rather than actually measured (no DOM
 // access at render time here), which is deliberately generous rather than
 // exact — a slightly-wide pill is harmless, text overflowing it looks broken.
-function MeasurementLabel({ x, y, lines, zoom }) {
-  const fontSize = 11 / zoom;
+function MeasurementLabel({ x, y, lines: given, zoom }) {
+  // A length + rotation pair reads as one row ("12.0 · 45.0°"), which
+  // covers less of the drawing than two stacked rows.
+  const lines = given.length === 2 && given[1].endsWith('\u00b0') ? [given.join(' \u00b7 ')] : given;
+  const fontSize = 10.5 / zoom;
   const lineHeight = fontSize * 1.35;
-  const padX = 5 / zoom, padY = 4 / zoom;
+  const padX = 5 / zoom, padY = 3 / zoom;
   const maxChars = Math.max(...lines.map((l) => l.length));
-  const width = maxChars * fontSize * 0.62 + padX * 2;
+  const width = maxChars * fontSize * 0.6 + padX * 2;
   const height = lines.length * lineHeight + padY * 2 - (lineHeight - fontSize);
   return (
     <g transform={`translate(${x - width / 2} ${y - height / 2})`} className="vector-measurement-label" pointerEvents="none">
-      <rect width={width} height={height} rx={3 / zoom} />
+      <rect width={width} height={height} rx={2 / zoom} />
       {lines.map((line, i) => (
         <text key={i} x={width / 2} y={padY + fontSize * 0.85 + i * lineHeight} textAnchor="middle" fontSize={fontSize}>
           {line}

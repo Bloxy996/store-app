@@ -46,6 +46,12 @@ _(none)_
   2. Tick several sparks → Tags + in the selection bar → `later`: all get it; × on a tag there removes it from all.
   3. Click a tag (or the Any tag box): only sparks with it are listed.
   4. New spark → + tag → add: the new sparks carry the tags. Reload: tags are still there.
+- **File tree: root row, multi-select, move and delete several.** Checked in a browser against a stub backend at desktop and phone widths (drags were scripted events, and the Drive move call was faked because the stub has no move): Ctrl-click, Shift-click range, Esc and empty-space deselect, dragging two selected files into a folder, dragging a file onto the root row, Select mode with Move to… and Delete at phone width. Not checked: Undo after a multi-delete (the stub can't untrash), Ctrl+A, real mouse/touch drags, a 3,000-note tree, real Drive.
+  1. The tree's first row is the store or project name; collapse and expand it. Drag a file from a folder onto it: the file moves to the top level.
+  2. Ctrl/Cmd-click three rows, drag one of them onto a folder: all three move. Drop on a file inside a folder: they land in that folder.
+  3. Shift-click for a range, Delete: one confirm, all gone, Undo on the toast brings all back.
+  4. On a phone: Select mode (checkbox button), tap rows, Move to… → pick a folder.
+  5. Middle-click or … → Open in new tab still opens a file in a new tab (Ctrl-click now selects).
 - **Sparks categories: rename, reorder, move, nested Word headings, Dedupe.** Checked in a browser against a stub backend with 442 sparks at desktop width: move up/down, rename with a `/`, drag a category onto another, drag a spark onto a category (drag events were scripted, not real mouse drags), the order after a reload, Dedupe. Phone width only looked at. Not checked: importing a Word file with sub-headings end to end, real touch drag, real Drive.
   1. Sparks page → click a category: arrows and a pencil appear. Arrows move it among its neighbours; reload: the order is kept.
   2. Pencil (or double-click), type `machines/robots`: the category nests under `machines` with its sparks and subcategories.
@@ -161,6 +167,11 @@ _(none)_
   2. + Frame adds an empty frame 3; draw on it. `,` and `.` step between frames; Play loops them at the set fps.
   3. Reload: all frames are still there. A `.vec` file saved before this opens as one frame and saves unchanged in shape until a frame is added.
   4. SVG/PNG export gives the frame being shown.
+- **Vector editor: moving the view, measurement labels, grid dots.** Checked in a browser against a stub backend with emulated touch; a real phone is unverified.
+  1. Pick the Pan tool (H) and drag: the view moves and nothing is selected or drawn. In View mode a plain drag pans.
+  2. On a touch screen, with any tool, drag with two fingers: the view pans; pinch: it zooms around the fingers. A stroke or move started by the first finger is dropped, not applied.
+  3. Select an edge: its label is one grey row (length · rotation) on a dark pill, not accent-coloured.
+  4. On the default dark canvas the grid dots are grey, not pure white; on a white canvas they are grey, not black.
 - **Vector editor: Draw tool, Edge tool on empty canvas; whiteboard removed.**
   1. Open a `.vec` file, press D, draw a curve: on release it becomes points and lines. Raise Smoothing and draw again: fewer points. One Ctrl+Z removes the whole stroke.
   2. Start or end a stroke near an existing point: it joins that point.
