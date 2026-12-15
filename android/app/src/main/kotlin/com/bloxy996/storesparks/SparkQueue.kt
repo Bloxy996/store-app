@@ -98,8 +98,11 @@ object SparkQueue {
         val p = prefs(context)
         val key = p.getString("key", null) ?: return waiting(context) == 0
         val api = p.getString("api", null) ?: return false
-        val batch = readQueue(context)
-        if (batch.length() == 0) return true
+        // The server takes at most 500 per call; only what was sent is dropped.
+        val queue = readQueue(context)
+        if (queue.length() == 0) return true
+        val batch = JSONArray()
+        for (i in 0 until minOf(queue.length(), BATCH)) batch.put(queue.getJSONObject(i))
         return try {
             val status = request(api, key, "POST", "/api/sparks/append", JSONObject().put("sparks", batch).toString()).first
             when (status) {
