@@ -30,6 +30,21 @@ Pull down the notification shade twice → pencil/edit icon → drag "Add
 spark" into your active tiles. Same idea as the widget, just reachable
 from inside any app instead of the home screen. `SparkTileService.kt`.
 
+## Finding and editing sparks, sharing a screenshot
+
+The sheet all three entry points open has two tabs: **Add** and **Find**.
+Find searches existing sparks by their words or category; tap one to
+change its text or category, or delete it. While adding, the sparks most
+like the line being typed show under the text box. All of this is the
+web app (`SparkQuickCapture.jsx`, `SparkFinder.jsx`), so the Kotlin side
+needs no changes.
+
+Sharing a screenshot is the installed web app's job, not this companion's:
+a Custom Tab cannot be handed a file. Install the site from Chrome
+("Install app"), then Share on a screenshot lists **store** and opens the
+capture form with the picture attached (`share_target` in the manifest,
+`public/share-target-sw.js`).
+
 ## 3. The floating accessibility button
 
 This is Android's own **Accessibility Button** system, not a hand-drawn

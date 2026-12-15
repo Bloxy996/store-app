@@ -99,12 +99,27 @@ function useSparkSimilarity(sparks, saveSparks, busy) {
     [run]
   );
 
+  // The `n` sparks most like `text`, for the "similar sparks" list shown
+  // while a new spark is typed. Quiet: no progress bar, and it does not
+  // wait for or block a running job. Resolves to [{ spark, score }], or
+  // null if it failed or was cancelled.
+  const suggestSimilar = useCallback(async (text, n = 5) => {
+    const picked = latest.current.filter((s) => s.text);
+    if (!picked.length || !text.trim()) return [];
+    try {
+      const [found] = await runSimilarityJob('lookup', { queries: [text.trim()], texts: picked.map((s) => s.text), n });
+      return found.matches.map((m) => ({ spark: picked[m.index], score: m.score }));
+    } catch {
+      return null;
+    }
+  }, []);
+
   // Resolves to [{ phrase, issues: [{ word, suggestion }] }], or null.
   const checkSpelling = useCallback((phrases) => run('Checking spelling', 'spell', { phrases }), [run]);
 
   return useMemo(
-    () => ({ job, error, sortSparks, findSimilar, lookupSimilar, checkSpelling, cancel: cancelSimilarityJobs }),
-    [job, error, sortSparks, findSimilar, lookupSimilar, checkSpelling]
+    () => ({ job, error, sortSparks, findSimilar, lookupSimilar, suggestSimilar, checkSpelling, cancel: cancelSimilarityJobs }),
+    [job, error, sortSparks, findSimilar, lookupSimilar, suggestSimilar, checkSpelling]
   );
 }
 
