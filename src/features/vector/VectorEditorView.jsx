@@ -809,6 +809,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // first one started into a two-finger pan + pinch zoom, with any tool; the
   // Pan tool, Space and View mode pan from anywhere on the drawing.
   const touchesRef = useRef(new Map());
+  const touchStartRef = useRef(null);
   const localPoint = (e) => {
     const rect = containerRef.current.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -818,9 +819,28 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     if (e.pointerType === 'touch') {
       if (!onDrawing) return;
       touchesRef.current.set(e.pointerId, localPoint(e));
+      if (touchesRef.current.size === 1) {
+        // Some tools act on the press itself (a Polyline point, the second
+        // click of an Edge). Remember where things stood so a pinch that
+        // follows can take that back.
+        touchStartRef.current = { doc, past: pastRef.current.length, future: futureRef.current, edgeChainFirst, edgeStartPoint, polylineChain };
+      }
       if (touchesRef.current.size === 2) {
         e.stopPropagation();
         cancelDrag();
+        const before = touchStartRef.current;
+        if (before) {
+          if (before.doc !== doc) {
+            pastRef.current.length = Math.min(pastRef.current.length, before.past);
+            futureRef.current = before.future;
+            setDoc(before.doc);
+            onChange(serializeVectorState(before.doc));
+            setHistoryTick((t) => t + 1);
+          }
+          setEdgeChainFirst(before.edgeChainFirst);
+          setEdgeStartPoint(before.edgeStartPoint);
+          setPolylineChain(before.polylineChain);
+        }
         const [a, b] = [...touchesRef.current.values()];
         dragRef.current = { mode: 'pinch', startDist: Math.max(dist(a, b), 1), startMid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, startViewport: viewport };
         setIsPanning(true);
