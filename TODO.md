@@ -41,6 +41,12 @@ _(none)_
 
 ## Verify
 
+- **File tree: root row, multi-select, move and delete several.** Checked in a browser against a stub backend at desktop and phone widths (drags were scripted events, and the Drive move call was faked because the stub has no move): Ctrl-click, Shift-click range, Esc and empty-space deselect, dragging two selected files into a folder, dragging a file onto the root row, Select mode with Move to… and Delete at phone width. Not checked: Undo after a multi-delete (the stub can't untrash), Ctrl+A, real mouse/touch drags, a 3,000-note tree, real Drive.
+  1. The tree's first row is the store or project name; collapse and expand it. Drag a file from a folder onto it: the file moves to the top level.
+  2. Ctrl/Cmd-click three rows, drag one of them onto a folder: all three move. Drop on a file inside a folder: they land in that folder.
+  3. Shift-click for a range, Delete: one confirm, all gone, Undo on the toast brings all back.
+  4. On a phone: Select mode (checkbox button), tap rows, Move to… → pick a folder.
+  5. Middle-click or … → Open in new tab still opens a file in a new tab (Ctrl-click now selects).
 - **Sparks categories: rename, reorder, move, nested Word headings, Dedupe.** Checked in a browser against a stub backend with 442 sparks at desktop width: move up/down, rename with a `/`, drag a category onto another, drag a spark onto a category (drag events were scripted, not real mouse drags), the order after a reload, Dedupe. Phone width only looked at. Not checked: importing a Word file with sub-headings end to end, real touch drag, real Drive.
   1. Sparks page → click a category: arrows and a pencil appear. Arrows move it among its neighbours; reload: the order is kept.
   2. Pencil (or double-click), type `machines/robots`: the category nests under `machines` with its sparks and subcategories.

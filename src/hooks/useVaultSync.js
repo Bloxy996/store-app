@@ -286,6 +286,24 @@ function useVaultSync(token, folder) {
     [filesMeta, foldersMeta, folder, linksByFileId, recomputeBacklinks]
   );
 
+  // Several moves in one state update (a multi-select drag). Calling
+  // moveFile/moveFolder in a loop would have each call start from the same
+  // stale list and keep only the last move.
+  const moveMany = useCallback(
+    (items, newParentId) => {
+      const ids = new Set(items.map((it) => it.id));
+      const apply = (list, store) => {
+        if (!list.some((f) => ids.has(f.id))) return list;
+        const next = list.map((f) => (ids.has(f.id) ? { ...f, parents: [newParentId] } : f));
+        next.forEach((f) => ids.has(f.id) && idbPut(store, f));
+        return next;
+      };
+      setFilesMeta(apply(filesMeta, STORE_FILES));
+      setFoldersMeta(apply(foldersMeta, STORE_FOLDERS));
+    },
+    [filesMeta, foldersMeta]
+  );
+
   const registerNewFolder = useCallback(
     (folderRecord) => {
       const next = [...foldersMeta, folderRecord];
@@ -308,9 +326,9 @@ function useVaultSync(token, folder) {
   // Removes a folder and every descendant folder/file from local state (Drive
   // trashing already hides them remotely). Returns the ids of removed files
   // so the caller can close the editor if one of them was open.
-  const removeFolder = useCallback(
-    (id) => {
-      const toRemove = new Set([id]);
+  const removeMany = useCallback(
+    (fileIds, folderIds) => {
+      const toRemove = new Set(folderIds);
       let grew = true;
       while (grew) {
         grew = false;
@@ -322,8 +340,10 @@ function useVaultSync(token, folder) {
         });
       }
       const nextFolders = foldersMeta.filter((f) => !toRemove.has(f.id));
-      const removedFileIds = filesMeta.filter((f) => (f.parents || []).some((p) => toRemove.has(p))).map((f) => f.id);
-      const nextFiles = filesMeta.filter((f) => !removedFileIds.includes(f.id));
+      const picked = new Set(fileIds);
+      const nextFiles = filesMeta.filter((f) => !picked.has(f.id) && !(f.parents || []).some((p) => toRemove.has(p)));
+      const kept = new Set(nextFiles.map((f) => f.id));
+      const removedFileIds = filesMeta.filter((f) => !kept.has(f.id)).map((f) => f.id);
       const nextLinks = new Map(linksByFileId);
       removedFileIds.forEach((fid) => nextLinks.delete(fid));
       const index = buildLinkIndex(nextFiles, nextFolders, folder?.id);
@@ -342,6 +362,7 @@ function useVaultSync(token, folder) {
     },
     [foldersMeta, filesMeta, folder, linksByFileId, recomputeBacklinks]
   );
+  const removeFolder = useCallback((id) => removeMany([], [id]), [removeMany]);
 
   // Called when switching to a different vault folder — clears in-memory
   // state immediately so the old vault's file list doesn't flash on screen
@@ -399,10 +420,12 @@ function useVaultSync(token, folder) {
     renameFile,
     moveFile,
     moveFolder,
+    moveMany,
     removeFile,
     registerNewFolder,
     renameFolder,
     removeFolder,
+    removeMany,
     resetVault,
     internalFolder,
     internalFiles
