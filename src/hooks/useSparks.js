@@ -156,6 +156,12 @@ function useSparks(token, folder, sync) {
     .join(',');
   useEffect(() => {
     if (!token || !loaded || busy || !inboxKey) return;
+    // `.store` was created elsewhere (Link phone in another tab) after this
+    // tab loaded with none: adopt it and its spark.txt.
+    if (!idsRef.current.folderId && !idsRef.current.sparkFileId && sync.internalFolder) {
+      idsRef.current.folderId = sync.internalFolder.id;
+      idsRef.current.sparkFileId = sync.internalFiles.find((f) => f.name === SPARK_FILE_NAME && f.parents?.[0] === sync.internalFolder.id)?.id || null;
+    }
     // Only fold files that sit beside the spark.txt this hook writes to.
     if (idsRef.current.folderId !== sync.internalFolder?.id) return;
     if (inboxSeenRef.current === inboxKey) return;
