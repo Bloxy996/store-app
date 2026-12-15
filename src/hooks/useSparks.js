@@ -68,7 +68,8 @@ function useSparks(token, folder, sync) {
       driveGetFileContent(token, orderFile.id)
         .then((raw) => {
           const list = JSON.parse(raw);
-          if (!cancelled && Array.isArray(list)) setCategoryOrder(list.filter((p) => typeof p === 'string'));
+          // Not `cancelled`: the sparks loading first re-runs this effect.
+          if (idsRef.current.orderFileId === orderFile.id && Array.isArray(list)) setCategoryOrder(list.filter((p) => typeof p === 'string'));
         })
         .catch(() => {});
     }
