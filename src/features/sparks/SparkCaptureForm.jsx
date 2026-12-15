@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 
-import { IconImage, IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
+import { IconCheck, IconImage, IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
 import { allSparkCategoryPaths } from '../../lib/sparkStore.js';
 import { searchNotesForLink } from '../../lib/search.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
@@ -114,7 +114,34 @@ function NoteLinker({ filesMeta, getBody, linkedIds, onChange }) {
 // `sparks` (existing spark list, for category autocomplete), `filesMeta` +
 // `getBody` (for the note linker), `onSubmit({ category, textLines,
 // linkedFileIds, screenshotFile })`, `busy` (disables the Add button).
-function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachScreenshot = true }) {
+// What happened to each captured line that was not simply added.
+function CaptureReport({ report }) {
+  const dupes = (report || []).filter((r) => r.action !== 'added');
+  if (!dupes.length) return null;
+  const added = report.length - dupes.length;
+  return (
+    <div className="spark-report" role="status" tabIndex={0}>
+      <div className="spark-report-head">
+        {added} added, {dupes.length} already {dupes.length === 1 ? 'a spark' : 'sparks'}
+      </div>
+      {dupes.map((r, i) => (
+        <div className="spark-report-row" key={i}>
+          <span className="spark-report-text">{r.text}</span>
+          <span className="spark-report-note">
+            {r.action === 'replaced' ? `replaced "${r.matched}"` : 'skipped'}
+            {r.category ? ` in ${r.category}` : ''}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// `checkSpelling(lines)` (optional) -> [{ phrase, issues: [{ word, suggestion }] }]
+// or null; it runs in the background (hooks/useSparkSimilarity.js).
+function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachScreenshot = true, checkSpelling, checking }) {
+  const [report, setReport] = useState(null);
+  const [spelling, setSpelling] = useState(null);
   const [category, setCategory] = useState('');
   const [textLines, setTextLines] = useState('');
   const [linkedFileIds, setLinkedFileIds] = useState([]);
@@ -134,8 +161,23 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    await onSubmit({ category, textLines, linkedFileIds, screenshotFile });
+    const result = await onSubmit({ category, textLines, linkedFileIds, screenshotFile });
+    setReport(result?.report || null);
+    setSpelling(null);
     reset();
+  };
+
+  const handleSpelling = async () => {
+    const lines = textLines.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return;
+    setSpelling(null);
+    const found = await checkSpelling(lines);
+    if (found) setSpelling(found.flatMap((r) => r.issues));
+  };
+  const applySuggestion = (issue) => {
+    const escaped = issue.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    setTextLines((t) => t.replace(new RegExp(`(^|[^A-Za-z'])${escaped}(?![A-Za-z'])`), (m, lead) => lead + issue.suggestion));
+    setSpelling((list) => list.filter((x) => x !== issue));
   };
 
   return (
@@ -177,12 +219,32 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
         <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} disabled={!canAttachScreenshot} title={canAttachScreenshot ? undefined : 'Screenshots require direct Google sign-in'}>
           <IconImage size={14} /> Screenshot
         </button>
+        {checkSpelling && (
+          <button className="btn-secondary" onClick={handleSpelling} disabled={checking || !textLines.trim()} title="Check the spelling of what you typed">
+            <IconCheck size={14} /> Spelling
+          </button>
+        )}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {busy ? <IconLoader size={14} /> : null} Add
         </button>
       </div>
+      {spelling && (
+        <div className="spark-report" role="status" tabIndex={0}>
+          {spelling.length === 0 && <div className="spark-report-head">No spelling issues found.</div>}
+          {spelling.length > 0 && (
+            <div className="spark-spell-chips">
+              {spelling.map((issue, i) => (
+                <button key={i} className="spark-chip" disabled={!issue.suggestion} title={issue.suggestion ? 'Replace with the suggestion' : 'No suggestion'} onClick={() => applySuggestion(issue)}>
+                  {issue.word} → {issue.suggestion || '?'}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <CaptureReport report={report} />
     </div>
   );
 }
 
-export { CategoryField, SparkCaptureForm };
+export { CategoryField, SparkCaptureForm, CaptureReport };

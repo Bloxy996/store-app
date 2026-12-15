@@ -8,6 +8,7 @@ import {
   buildSparkCategoryTree,
   buildSparksByFileId,
   buildSparksFromCapture,
+  dedupeCapture,
   parseSparkFile,
   serializeSparkFile
 } from '../lib/sparkStore.js';
@@ -127,9 +128,11 @@ function useSparks(token, folder, sync) {
           screenshotFileId = uploaded.id;
         }
         const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId });
-        if (!newSparks.length) return [];
-        await persist([...sparks, ...newSparks]);
-        return newSparks;
+        if (!newSparks.length) return { added: [], report: [] };
+        // Lines that are already sparks are reported, not added again.
+        const checked = dedupeCapture(sparks, newSparks);
+        if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
+        return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');
         throw err;
