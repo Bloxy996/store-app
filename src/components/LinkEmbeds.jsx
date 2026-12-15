@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 
 import { IconEdit, IconImageMissing } from './icons.jsx';
 import { driveGetFileContent } from '../lib/driveApi.js';
+import { idbGet } from '../lib/indexedDb.js';
+import { STORE_OFFLINE_NOTES } from '../lib/vaultConfig.js';
 import { useDriveImageUrl } from '../hooks/useDriveImageUrl.js';
 
 
@@ -93,7 +95,14 @@ function VectorEmbed({ token, file, caption, getOpenContent, onEdit }) {
         else {
           svg = vectorSvgCache.get(cacheKey);
           if (!svg) {
-            svg = await compile(await driveGetFileContent(token, file.id));
+            // Offline (or Drive unreachable): a drawing marked "Available
+            // offline" still has its copy in IndexedDB (useOfflineSync.js).
+            const text = await driveGetFileContent(token, file.id).catch(async (err) => {
+              const row = await idbGet(STORE_OFFLINE_NOTES, file.id).catch(() => null);
+              if (typeof row?.content !== 'string') throw err;
+              return row.content;
+            });
+            svg = await compile(text);
             vectorSvgCache.set(cacheKey, svg);
           }
         }
