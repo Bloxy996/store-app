@@ -47,10 +47,13 @@ function useSparks(token, folder, sync) {
   // The inbox files last folded in.
   const inboxSeenRef = useRef('');
   const [inboxRetry, setInboxRetry] = useState(0);
+  // Bumped whenever the store changes, so work started before can tell.
+  const storeGenRef = useRef(0);
 
   useEffect(() => {
     idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null };
     inboxSeenRef.current = '';
+    storeGenRef.current += 1;
     setSparks([]);
     setCategoryOrder([]);
     setLoaded(false);
@@ -156,7 +159,7 @@ function useSparks(token, folder, sync) {
     if (inboxSeenRef.current === inboxKey) return;
     inboxSeenRef.current = inboxKey;
     const fileIds = inboxKey.split(',');
-    const folderId = sync.internalFolder?.id;
+    const gen = storeGenRef.current;
     (async () => {
       setBusy(true);
       try {
@@ -171,7 +174,7 @@ function useSparks(token, folder, sync) {
           ? parseSparkFile(await driveGetFileContent(token, sparkFileId)).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s))
           : sparksRef.current;
         // The store was switched while reading: not this store's sparks.
-        if (idsRef.current.sparkFileId !== sparkFileId || (idsRef.current.folderId || folderId) !== folderId) return;
+        if (storeGenRef.current !== gen) return;
         const have = new Set(base.map((s) => s.id));
         const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
@@ -188,7 +191,7 @@ function useSparks(token, folder, sync) {
         setInboxRetry((n) => n + 1);
       }, 30000);
     });
-  }, [token, loaded, busy, inboxKey, inboxRetry, sync.internalFolder?.id, persist]);
+  }, [token, loaded, busy, inboxKey, inboxRetry, persist]);
 
   const linkPhone = useCallback(async () => {
     const { folderId, sparkFileId } = await ensureSparkFile();
