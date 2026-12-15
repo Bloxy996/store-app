@@ -156,6 +156,8 @@ function useSparks(token, folder, sync) {
     .join(',');
   useEffect(() => {
     if (!token || !loaded || busy || !inboxKey) return;
+    // Only fold files that sit beside the spark.txt this hook writes to.
+    if (idsRef.current.folderId !== sync.internalFolder?.id) return;
     if (inboxSeenRef.current === inboxKey) return;
     inboxSeenRef.current = inboxKey;
     const fileIds = inboxKey.split(',');
@@ -191,7 +193,7 @@ function useSparks(token, folder, sync) {
         setInboxRetry((n) => n + 1);
       }, 30000);
     });
-  }, [token, loaded, busy, inboxKey, inboxRetry, persist]);
+  }, [token, loaded, busy, inboxKey, inboxRetry, sync.internalFolder?.id, persist]);
 
   const linkPhone = useCallback(async () => {
     const { folderId, sparkFileId } = await ensureSparkFile();
