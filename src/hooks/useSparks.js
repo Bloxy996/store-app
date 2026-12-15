@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveUpdateFileContent, driveUploadBinary } from '../lib/driveApi.js';
 import {
   SPARK_ATTACHMENTS_FOLDER_NAME,
+  SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FILE_NAME,
   SPARK_FOLDER_NAME,
   buildSparkCategoryTree,
@@ -10,6 +11,8 @@ import {
   buildSparksFromCapture,
   dedupeCapture,
   parseSparkFile,
+  renameInCategoryOrder,
+  renameSparkCategory,
   serializeSparkFile
 } from '../lib/sparkStore.js';
 import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/sortedCategories.js';
@@ -28,16 +31,18 @@ import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/
 // ---------------------------------------------------------------------------
 function useSparks(token, folder, sync) {
   const [sparks, setSparks] = useState([]);
+  const [categoryOrder, setCategoryOrder] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // Cached across renders so a second capture in the same session doesn't
   // re-resolve folder/file ids; reset whenever the vault folder changes.
-  const idsRef = useRef({ folderId: null, sparkFileId: null, attachmentsFolderId: null });
+  const idsRef = useRef({ folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null });
 
   useEffect(() => {
-    idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null };
+    idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null };
     setSparks([]);
+    setCategoryOrder([]);
     setLoaded(false);
   }, [folder?.id]);
 
@@ -55,12 +60,23 @@ function useSparks(token, folder, sync) {
     }
     const sparkFile = sync.internalFiles.find((f) => f.name === SPARK_FILE_NAME && f.parents?.[0] === sync.internalFolder.id) || sync.internalFiles.find((f) => f.name === SPARK_FILE_NAME);
     idsRef.current.folderId = sync.internalFolder.id;
+    let cancelled = false;
+    const orderFile = sync.internalFiles.find((f) => f.name === SPARK_CATEGORY_ORDER_FILE_NAME && f.parents?.[0] === sync.internalFolder.id);
+    if (orderFile) {
+      idsRef.current.orderFileId = orderFile.id;
+      // Best-effort: without it the categories just show alphabetically.
+      driveGetFileContent(token, orderFile.id)
+        .then((raw) => {
+          const list = JSON.parse(raw);
+          if (!cancelled && Array.isArray(list)) setCategoryOrder(list.filter((p) => typeof p === 'string'));
+        })
+        .catch(() => {});
+    }
     if (!sparkFile) {
       setLoaded(true);
       return;
     }
     idsRef.current.sparkFileId = sparkFile.id;
-    let cancelled = false;
     driveGetFileContent(token, sparkFile.id)
       .then((raw) => {
         if (cancelled) return;
@@ -179,7 +195,39 @@ function useSparks(token, folder, sync) {
     [persist]
   );
 
-  const categoryTree = useMemo(() => buildSparkCategoryTree(sparks), [sparks]);
+  const categoryTree = useMemo(() => buildSparkCategoryTree(sparks, categoryOrder), [sparks, categoryOrder]);
+
+  // Saves the order of the categories (full paths, as listed) to
+  // `.store/spark-categories.json`, creating it the first time.
+  const saveCategoryOrder = useCallback(
+    async (order) => {
+      const previous = categoryOrder;
+      setCategoryOrder(order);
+      try {
+        const { folderId } = await ensureSparkFile();
+        const body = JSON.stringify(order);
+        if (idsRef.current.orderFileId) await driveUpdateFileContent(token, idsRef.current.orderFileId, body);
+        else idsRef.current.orderFileId = (await driveCreateFile(token, folderId, SPARK_CATEGORY_ORDER_FILE_NAME, body, 'json', 'application/json')).id;
+      } catch (err) {
+        setCategoryOrder(previous);
+        setError(err.message || 'Failed to save the category order');
+        throw err;
+      }
+    },
+    [categoryOrder, ensureSparkFile, token]
+  );
+
+  // Renames a category, or moves it when `to` sits under another parent.
+  // Everything nested in it follows, and it keeps its place in the list.
+  const renameCategory = useCallback(
+    async (from, to) => {
+      if (!from || !to || from === to) return;
+      const order = renameInCategoryOrder(categoryTree, from, to);
+      await saveSparks(renameSparkCategory(sparks, from, to));
+      await saveCategoryOrder(order).catch(() => {});
+    },
+    [sparks, categoryTree, saveSparks, saveCategoryOrder]
+  );
   const sparksByFileId = useMemo(() => buildSparksByFileId(sparks), [sparks]);
 
   return {
@@ -191,6 +239,8 @@ function useSparks(token, folder, sync) {
     deleteSpark,
     saveSparks,
     categoryTree,
+    renameCategory,
+    saveCategoryOrder,
     sparksByFileId
   };
 }

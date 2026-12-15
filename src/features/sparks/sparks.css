@@ -198,6 +198,57 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.spark-cat.drop {
+  outline: 1px solid var(--text-muted);
+  outline-offset: -1px;
+  background: var(--bg-3);
+}
+.spark-cat-tools {
+  display: flex;
+  flex-shrink: 0;
+  height: 100%;
+  background: var(--bg-3);
+}
+.spark-cat-tools .icon-btn {
+  width: 20px;
+  height: 100%;
+}
+.spark-cat-up {
+  transform: rotate(180deg);
+}
+.spark-cat-rename {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0 4px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  color: var(--text-normal);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.spark-row-grip {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 6px;
+  margin-left: -4px;
+  cursor: grab;
+  background-image: radial-gradient(var(--text-faint) 1px, transparent 1.2px);
+  background-size: 3px 4px;
+  opacity: 0;
+}
+.spark-row:hover .spark-row-grip {
+  opacity: 0.8;
+}
+@media (hover: none) {
+  .spark-row-grip {
+    display: none;
+  }
+  .spark-cat-tools .icon-btn {
+    width: 30px;
+  }
+}
 .spark-cat-count {
   color: var(--text-faint);
   font-size: 11px;
@@ -454,6 +505,7 @@ button.spark-thumb-btn {
   align-items: center;
   gap: 2px;
   min-height: 27px;
+  flex-shrink: 0;
   padding: 2px 8px;
   border-bottom: 1px solid var(--border);
   position: sticky;

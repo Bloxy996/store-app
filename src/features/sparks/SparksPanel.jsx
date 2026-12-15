@@ -1,9 +1,9 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconDownload, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
+import { IconChevronDown, IconEraser, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { isProxy } from '../../lib/driveApi.js';
-import { SPARK_KINDS, SPARK_KIND_LABELS } from '../../lib/sparkStore.js';
+import { SPARK_KINDS, SPARK_KIND_LABELS, cleanCategoryPath, dedupeSparks, shiftCategoryOrder } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 
 const SparkSelectionBar = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkSelectionBar })));
@@ -17,6 +17,9 @@ const ALL = '\u0000all';
 // Rows are mounted a page at a time (more as the list is scrolled), so a
 // category with thousands of sparks opens as fast as one with ten.
 const PAGE_SIZE = 200;
+// Drag payloads: spark ids onto a category, or a category onto another.
+const DRAG_SPARKS = 'application/x-store-sparks';
+const DRAG_CATEGORY = 'application/x-store-spark-category';
 
 
 // The Android companion APK is built by CI (see deploy.yml) and published as a
@@ -62,9 +65,10 @@ function SparkScreenshotThumb({ token, fileId, onOpen }) {
 // One dense line per spark: text, then kind/category/links on the right
 // (under the text when the pane is narrow). Text is clamped to two lines;
 // clicking it shows the rest.
-const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, onToggle, onOpenNote, onDelete }) {
+const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, onToggle, onOpenNote, onDelete, onDragStart }) {
   return (
     <div className={`spark-row ${selected ? 'selected' : ''}`}>
+      {selectable && <span className="spark-row-grip" draggable title="Drag onto a category to move" onDragStart={(e) => onDragStart(e, s.id)} />}
       {selectable && <input type="checkbox" className="spark-row-check" aria-label="Select" checked={selected} onClick={(e) => onToggle(s.id, index, e.shiftKey)} onChange={() => {}} />}
       {s.screenshotFileId && <SparkScreenshotThumb token={token} fileId={s.screenshotFileId} onOpen={() => onOpenNote(s.screenshotFileId)} />}
       <div className="spark-row-body">
@@ -97,7 +101,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage, similarity }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage, similarity, renameCategory, saveCategoryOrder }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
@@ -178,6 +182,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const showCategory = !!focusFileId || activeCategory === INBOX || activeCategory === ALL;
   const selectedIds = useMemo(() => new Set(visible.filter((s) => selected.has(s.id)).map((s) => s.id)), [visible, selected]);
   // Similarity actions work on the ticked sparks, or the whole list if none.
+  const selectedRef = useRef(selectedIds);
+  selectedRef.current = selectedIds;
   const sortTargets = useMemo(() => (selectedIds.size > 0 ? visible.filter((s) => selectedIds.has(s.id)) : visible), [visible, selectedIds]);
   const unsortedCount = useMemo(() => sortTargets.filter((s) => !s.sorted && s.text).length, [sortTargets]);
   const sortedCount = sortTargets.length - unsortedCount;
@@ -188,6 +194,60 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     if (!phrase) return;
     const scores = await similarity.findSimilar(phrase, visibleAllRef.current.map((s) => s.id));
     if (scores) setSimilar(scores);
+  };
+  // Category tools (page only): rename in place, reorder, drag and drop.
+  const canEditCategories = !!(page && triage && renameCategory);
+  const [renaming, setRenaming] = useState(null); // { path, value }
+  const [dropPath, setDropPath] = useState(null);
+  const commitRename = async () => {
+    const { path, value } = renaming;
+    const to = cleanCategoryPath(value);
+    setRenaming(null);
+    if (!to || to === path) return;
+    if (to.startsWith(`${path}/`)) {
+      window.alert('A category cannot be moved inside itself.');
+      return;
+    }
+    if (categoryTree.some((c) => c.path === to) && !window.confirm(`"${to}" already exists. Merge "${path}" into it?`)) return;
+    await renameCategory(path, to);
+    setActiveCategory(to);
+  };
+  const shiftCategory = (path, step) => {
+    const order = shiftCategoryOrder(categoryTree, path, step);
+    if (order) saveCategoryOrder(order).catch(() => {});
+  };
+  const startSparkDrag = useCallback((e, id) => {
+    const ids = selectedRef.current.has(id) ? Array.from(selectedRef.current) : [id];
+    e.dataTransfer.setData(DRAG_SPARKS, JSON.stringify(ids));
+    e.dataTransfer.effectAllowed = 'move';
+  }, []);
+  const dropOnCategory = async (e, target) => {
+    e.preventDefault();
+    setDropPath(null);
+    const from = e.dataTransfer.getData(DRAG_CATEGORY);
+    if (from) {
+      const to = `${target}/${from.slice(from.lastIndexOf('/') + 1)}`;
+      if (to === from || target === from || target.startsWith(`${from}/`)) return;
+      if (categoryTree.some((c) => c.path === to) && !window.confirm(`"${to}" already exists. Merge "${from}" into it?`)) return;
+      await renameCategory(from, to);
+      if (activeCategory === from) setActiveCategory(to);
+      return;
+    }
+    const raw = e.dataTransfer.getData(DRAG_SPARKS);
+    if (!raw) return;
+    const ids = new Set(JSON.parse(raw));
+    await saveSparks(sparks.map((s) => (ids.has(s.id) && s.category !== target ? { ...s, category: target } : s)));
+    setSelected(new Set());
+  };
+  const dedupe = async () => {
+    const next = dedupeSparks(sparks, sortTargets.map((s) => s.id));
+    if (!next.removed) {
+      window.alert('No duplicates found.');
+      return;
+    }
+    if (!window.confirm(`Remove ${next.removed} duplicate spark${next.removed === 1 ? '' : 's'}? The first of each stays.`)) return;
+    await saveSparks(next.sparks);
+    setSelected(new Set());
   };
   const topicImages = page && triage && activeCategory && activeCategory !== INBOX && activeCategory !== ALL ? triage.topicImageCount(activeCategory) : 0;
 
@@ -269,19 +329,69 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 </button>
               </div>
             )}
-            {categoryTree.map(({ path, name, depth, count }) => (
-              <div key={path} className="spark-cat">
-                <button
-                  className={`spark-category-select ${activeCategory === path ? 'active' : ''}`}
-                  style={{ paddingLeft: 8 + depth * 12 }}
-                  title={path}
-                  onClick={() => setActiveCategory(activeCategory === path ? null : path)}
+            {categoryTree.map(({ path, name, depth, count }) =>
+              renaming?.path === path ? (
+                <div key={path} className="spark-cat">
+                  <input
+                    className="spark-cat-rename"
+                    autoFocus
+                    aria-label="Category name (use / to nest)"
+                    title="Use / to nest it under another category"
+                    value={renaming.value}
+                    onChange={(e) => setRenaming({ path, value: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitRename();
+                      else if (e.key === 'Escape') setRenaming(null);
+                    }}
+                    onBlur={() => setRenaming(null)}
+                  />
+                </div>
+              ) : (
+                <div
+                  key={path}
+                  className={`spark-cat ${dropPath === path ? 'drop' : ''}`}
+                  draggable={canEditCategories}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(DRAG_CATEGORY, path);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={
+                    canEditCategories
+                      ? (e) => {
+                          e.preventDefault();
+                          if (dropPath !== path) setDropPath(path);
+                        }
+                      : undefined
+                  }
+                  onDragLeave={() => dropPath === path && setDropPath(null)}
+                  onDrop={canEditCategories ? (e) => dropOnCategory(e, path) : undefined}
                 >
-                  <span className="spark-cat-name">{name}</span>
-                  <span className="spark-cat-count">{count}</span>
-                </button>
-              </div>
-            ))}
+                  <button
+                    className={`spark-category-select ${activeCategory === path ? 'active' : ''}`}
+                    style={{ paddingLeft: 8 + depth * 12 }}
+                    title={path}
+                    onClick={() => setActiveCategory(activeCategory === path ? null : path)}
+                    onDoubleClick={canEditCategories ? () => setRenaming({ path, value: path }) : undefined}
+                  >
+                    <span className="spark-cat-name">{name}</span>
+                    <span className="spark-cat-count">{count}</span>
+                  </button>
+                  {canEditCategories && activeCategory === path && (
+                    <span className="spark-cat-tools">
+                      <button className="icon-btn" title="Move up" disabled={busy} onClick={() => shiftCategory(path, -1)}>
+                        <IconChevronDown size={12} className="spark-cat-up" />
+                      </button>
+                      <button className="icon-btn" title="Move down" disabled={busy} onClick={() => shiftCategory(path, 1)}>
+                        <IconChevronDown size={12} />
+                      </button>
+                      <button className="icon-btn" title="Rename (use / to nest it under another category)" disabled={busy} onClick={() => setRenaming({ path, value: path })}>
+                        <IconEdit size={12} />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )
+            )}
           </div>
         )}
         {(activeCategory || focusFileId) && (
@@ -333,6 +443,14 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     </button>
                   </>
                 )}
+                <button
+                  className="spark-kind-filter"
+                  title={`Remove duplicates among ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} (same text, ignoring capitals and punctuation)`}
+                  disabled={!!job || busy || sortTargets.length < 2}
+                  onClick={dedupe}
+                >
+                  <IconEraser size={12} /> Dedupe
+                </button>
                 {topicImages > 0 && (
                   <button className="spark-kind-filter spark-topic-images" title="Open this topic's image board" onClick={() => triage.openTopicImages(activeCategory)}>
                     <IconImage size={12} /> {topicImages} image{topicImages === 1 ? '' : 's'}
@@ -367,6 +485,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 onOpenNote={onOpenNote}
                 score={similar ? similar.get(s.id) : undefined}
                 onDelete={deleteSpark}
+                onDragStart={startSparkDrag}
               />
               </React.Fragment>
             ))}

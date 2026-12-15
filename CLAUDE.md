@@ -175,6 +175,15 @@ games reference them with wikilinks. Imported images go to
 library filtered to that folder. The Drive-touching parts come from
 `App.jsx`'s `sparkTriage` (`handlers.sparksPage.triage`).
 
+Categories are not stored on their own: they are the distinct `category`
+paths of the sparks (`buildSparkCategoryTree`). Their display order among
+siblings is a JSON array of full paths in `.store/spark-categories.json`
+(`useSparks.js`'s `saveCategoryOrder`; unlisted ones follow
+alphabetically). Renaming or moving a category rewrites the `category`
+prefix of its sparks (`renameSparkCategory`), leaving their array order
+alone so a similarity-sorted order survives. The Word importer nests a
+sub-heading's category under the heading above it.
+
 The Sparks list is built for thousands of rows: `SparkRow` is memoized,
 rows mount `PAGE_SIZE` (200) at a time via an `IntersectionObserver`
 sentinel, and `.spark-row` uses `content-visibility: auto`. Density
