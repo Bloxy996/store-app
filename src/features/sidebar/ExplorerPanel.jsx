@@ -455,13 +455,13 @@ function MoveToPanel({ rootId, rootName, tree, blocked, onPick }) {
   const [filter, setFilter] = useState('');
   const folders = useMemo(() => {
     const out = [{ id: rootId, name: rootName, depth: 0 }];
-    const walk = (nodes, depth) =>
+    const walk = (nodes, depth, path) =>
       nodes.forEach((n) => {
         if (n.type !== 'folder' || blocked.has(n.id)) return;
-        out.push({ id: n.id, name: n.name, depth });
-        walk(n.children, depth + 1);
+        out.push({ id: n.id, name: n.name, depth, path });
+        walk(n.children, depth + 1, path ? `${path}/${n.name}` : n.name);
       });
-    walk(tree, 1);
+    walk(tree, 1, '');
     return out;
   }, [tree, rootId, rootName, blocked]);
   const q = filter.trim().toLowerCase();
@@ -474,6 +474,8 @@ function MoveToPanel({ rootId, rootName, tree, blocked, onPick }) {
           <button key={f.id} className="menu-item" style={{ paddingLeft: 8 + (q ? 0 : f.depth * 12) }} onClick={() => onPick(f.id)}>
             <IconFolder size={13} />
             <span>{f.name}</span>
+            {/* Filtered results lose their indent, so say where each one is. */}
+            {q && f.path && <span className="tree-move-path">{f.path}</span>}
           </button>
         ))}
         {shown.length > 200 && <p className="muted small empty-hint">Type to narrow {shown.length} folders.</p>}
