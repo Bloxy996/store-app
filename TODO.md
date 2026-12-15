@@ -54,19 +54,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
-- **General audit: convert hand-rolled logic to libraries where
-  reasonable.** Not scoped to one feature — a pass across the codebase
-  looking for hand-written implementations of things a well-maintained
-  library already does well (parsing, diffing, layout math, etc.),
-  the same kind of tradeoff already made deliberately for the Statements
-  engine (`lib/statementsEngine.js`'s header: `string-similarity-js`
-  over hand-rolled Ratcliff/Obershelp, `@xenova/transformers` over a
-  from-scratch embedding model, `nspell`/`dictionary-en` over a
-  hand-rolled spellchecker). Needs its own pass to identify candidates
-  (e.g. `vectorTopology.js`'s geometry helpers, `markdownParse.js`/
-  `markdownRender.jsx`'s hand-rolled parsing, `queryEngine.js`) and weigh
-  each one's bundle-size cost against what it'd actually replace, rather
-  than converting anything sight-unseen.
 - **Compress `server/` responses.** No `compression` middleware in
   `server/src/app.js`; JSON/text typically shrinks 70-80%. Mechanical,
   backend-only, direct mobile-data win.
@@ -83,9 +70,6 @@ A task lives in exactly one section; verified tasks are deleted.
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
   Revisit splitting once fixed upstream.
-- **Full CLAUDE.md audit.** Read every `lib/`, `hooks/`, `features/*` file
-  (not just ones touched by a task) to bring CLAUDE.md fully up to date
-  and file anything else found here.
 - **Vector editor: free-draw tool + edge tool that creates its own
   vertices.** (1) Add a freehand draw tool to the vector editor. Decision:
   build it as a new tool inside `features/vector/`, not a separate app,
@@ -127,6 +111,9 @@ _(none)_
   1. Sparks page → New spark, type a few words: after a moment up to 5 "Similar sparks you already have" show with their category and score, following the line the caret is on.
   2. On Android, tap the accessibility button (or widget / tile): the sheet has Add and Find. Find → type words → tap a spark → change its text or category → Save; Delete removes it.
   3. Install the site as an app on Android (Chrome → Install app; reinstall if it was installed before this change). Take a screenshot → Share → store: the capture form opens with the picture attached; add a caption and category and save.
+- **Graph view on d3-force.** Checked in a browser against a stub backend with 3,012 notes: the graph renders and settles. Dragging a node, the settings sliders, phone width and a real vault are unverified.
+  1. Open Graph view on a large vault: the nodes spread out and come to rest within a few seconds, and panning stays smooth.
+  2. Drag a node: its neighbours follow and settle again. Change the repel and link sliders: the layout reacts.
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
   1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
