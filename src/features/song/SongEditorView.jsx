@@ -45,8 +45,25 @@ function Slider({ label, value, min, max, step, onChange, format }) {
   );
 }
 
+// A number box that applies its value on Enter or when left, not per
+// keystroke (typing "16" must not pass through "1").
+function NumField({ value, min, max, onCommit }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const apply = () => {
+    const n = Math.round(Number(text));
+    const next = text.trim() === '' || Number.isNaN(n) ? value : Math.min(max, Math.max(min, n));
+    setText(String(next));
+    if (next !== value) onCommit(next);
+  };
+  return <input className="song-num" type="number" min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={apply} onKeyDown={(e) => e.key === 'Enter' && apply()} />;
+}
+
 function SongEditorView({ file, content, onChange, loading, handlers }) {
   const { doc, preview, commit, undo, redo, canUndo, canRedo } = useDiagramDoc(content, onChange, parseSong, loading);
+  // The latest doc, for work that finishes after an await.
+  const docRef = useRef(doc);
+  docRef.current = doc;
   const audioRef = useRef(null);
   if (!audioRef.current) audioRef.current = createSongAudio();
   const audio = audioRef.current;
@@ -129,8 +146,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
   const addPattern = (instrument, extra = {}) => {
     const id = newId('pat');
-    const count = doc.patterns.filter((p) => p.instrument === instrument).length + 1;
-    commit({ ...doc, patterns: [...doc.patterns, { id, name: `${INSTRUMENT_LABELS[instrument]} ${count}`, instrument, bars: 1, notes: [], ...extra }] });
+    const now = docRef.current;
+    const count = now.patterns.filter((p) => p.instrument === instrument).length + 1;
+    commit({ ...now, patterns: [...now.patterns, { id, name: `${INSTRUMENT_LABELS[instrument]} ${count}`, instrument, bars: 1, notes: [], ...extra }] });
     setPatternId(id);
     return id;
   };
@@ -160,17 +178,22 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       lane: Math.min(doc.lanes - 1, Math.max(0, Math.floor((e.clientY - r.top) / LANE_H)))
     };
   };
+  const placeClip = (at) => {
+    setClipId(null);
+    if (!pattern) return;
+    const id = newId('clip');
+    commit({ ...doc, clips: [...doc.clips, { id, patternId: pattern.id, lane: at.lane, bar: at.bar, repeat: 1, volume: 0.8, reverb: 0, transpose: 0 }] });
+    setClipId(id);
+  };
   const onArrangeDown = (e) => {
     if (e.button) return;
     const el = e.currentTarget;
     const target = e.target.closest('[data-clip]');
     const at = laneAt(e, el);
     if (!target) {
-      setClipId(null);
-      if (!pattern) return;
-      const id = newId('clip');
-      commit({ ...doc, clips: [...doc.clips, { id, patternId: pattern.id, lane: at.lane, bar: at.bar, repeat: 1, volume: 0.8, reverb: 0, transpose: 0 }] });
-      setClipId(id);
+      // Touch: wait for the release (a swipe that scrolls is cancelled).
+      if (e.pointerType === 'touch') drag.current = { kind: 'tap', run: () => placeClip(at) };
+      else placeClip(at);
       return;
     }
     const c = doc.clips.find((x) => x.id === target.dataset.clip);
@@ -192,7 +215,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const onArrangeUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (d?.next) commit(d.next, d.from);
+    if (d?.kind === 'tap') d.run();
+    else if (d?.next) commit(d.next, d.from);
+  };
+  // A cancelled touch (the browser took it for scrolling) changes nothing.
+  const onPointerCancel = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.from) preview(d.from);
   };
 
   // --- Pattern grid --------------------------------------------------------
@@ -209,12 +239,22 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     const { step, row } = cellAt(e, el);
     const pitch = rows[row].pitch;
     const hit = pattern.notes.find((n) => n.pitch === pitch && step >= n.step && step < n.step + n.len);
+    const note = { step, len: 1, pitch, vel: 0.8 };
+    if (e.pointerType === 'touch') {
+      drag.current = {
+        kind: 'tap',
+        run: () => {
+          if (!hit) audio.preview({ instrument: pattern.instrument, pitch }, doc.synth);
+          setPattern(pattern.id, (p) => ({ notes: hit ? p.notes.filter((n) => n !== hit) : [...p.notes, note] }));
+        }
+      };
+      return;
+    }
     if (hit) {
       setPattern(pattern.id, (p) => ({ notes: p.notes.filter((n) => n !== hit) }));
       return;
     }
     audio.preview({ instrument: pattern.instrument, pitch }, doc.synth);
-    const note = { step, len: 1, pitch, vel: 0.8 };
     const next = { ...doc, patterns: doc.patterns.map((p) => (p.id === pattern.id ? { ...p, notes: [...p.notes, note] } : p)) };
     preview(next);
     el.setPointerCapture(e.pointerId);
@@ -233,7 +273,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const onGridUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (d?.kind === 'note') commit(d.next, d.from);
+    if (d?.kind === 'tap') d.run();
+    else if (d?.kind === 'note') commit(d.next, d.from);
   };
 
   // Open a pitched pattern around its notes (or the middle of the range).
@@ -247,8 +288,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   // --- Takes ---------------------------------------------------------------
   const addTake = async (blob, ext) => {
     const base = file.name.replace(/\.song$/i, '');
-    const taken = new Set(doc.recordings.map((r) => r.name));
-    let n = doc.recordings.length + 1;
+    const taken = new Set(docRef.current.recordings.map((r) => r.name));
+    let n = taken.size + 1;
     while (taken.has(`${base} take ${n}.${ext}`)) n += 1;
     const name = `${base} take ${n}.${ext}`;
     takeBlobs.current.set(name, blob);
@@ -262,7 +303,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       }
       setBusy('');
     }
-    commit({ ...doc, recordings: [...doc.recordings, { name, fileId }] });
+    const now = docRef.current;
+    commit({ ...now, recordings: [...now.recordings, { name, fileId }] });
   };
   const toggleRecord = async () => {
     if (recording) {
@@ -271,6 +313,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const rec = new MediaRecorder(stream);
       const chunks = [];
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -287,7 +333,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       window.alert(`Couldn't use the microphone: ${err.message}`);
     }
   };
-  useEffect(() => () => recorder.current?.state === 'recording' && recorder.current.stop(), []);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (recorder.current?.state === 'recording') recorder.current.stop();
+    };
+  }, []);
 
   const takeBlob = async (take) => {
     if (takeBlobs.current.has(take.name)) return takeBlobs.current.get(take.name);
@@ -312,7 +365,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       // Let the "Listening" label paint before the heavy loop.
       await new Promise((r) => setTimeout(r, 30));
       const { samples, sampleRate } = monoForPitch(buffer);
-      const found = pitchesToNotes(detectPitches(samples, sampleRate), doc.bpm);
+      const found = pitchesToNotes(detectPitches(samples, sampleRate), docRef.current.bpm);
       if (!found.length) {
         window.alert('No clear single notes were found in this take.');
         return;
@@ -383,11 +436,11 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         <div className="diagram-toolbar-group">
           <label className="song-field">
             <span>BPM</span>
-            <input className="song-num" type="number" min="40" max="240" value={doc.bpm} onChange={(e) => commit({ ...doc, bpm: Math.min(240, Math.max(40, Math.round(Number(e.target.value) || 110))) })} />
+            <NumField min={40} max={240} value={doc.bpm} onCommit={(v) => commit({ ...doc, bpm: v })} />
           </label>
           <label className="song-field">
             <span>Lanes</span>
-            <input className="song-num" type="number" min="1" max="16" value={doc.lanes} onChange={(e) => commit({ ...doc, lanes: Math.max(1, Math.min(16, Math.round(Number(e.target.value) || 1)), ...doc.clips.map((c) => c.lane + 1)) })} />
+            <NumField min={1} max={16} value={doc.lanes} onCommit={(v) => commit({ ...doc, lanes: Math.max(v, ...doc.clips.map((c) => c.lane + 1)) })} />
           </label>
         </div>
         <div className="diagram-toolbar-group">
@@ -439,7 +492,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           onPointerDown={onArrangeDown}
           onPointerMove={onArrangeMove}
           onPointerUp={onArrangeUp}
-          onPointerCancel={onArrangeUp}
+          onPointerCancel={onPointerCancel}
         >
           {doc.clips.map((c) => {
             const p = patternsById.get(c.patternId);
@@ -465,14 +518,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           <span className="song-strip-title">Block: {patternsById.get(clip.patternId).name}</span>
           <label className="song-field">
             <span>Repeat</span>
-            <input className="song-num" type="number" min="1" max={MAX_REPEAT} value={clip.repeat} onChange={(e) => setClip(clip.id, { repeat: Math.min(MAX_REPEAT, Math.max(1, Math.round(Number(e.target.value) || 1))) })} />
+            <NumField min={1} max={MAX_REPEAT} value={clip.repeat} onCommit={(v) => setClip(clip.id, { repeat: v })} />
           </label>
           <Slider label="Volume" min={0} max={1} step={0.05} value={clip.volume} format={pct} onChange={(volume) => setClip(clip.id, { volume })} />
           <Slider label="Reverb" min={0} max={1} step={0.05} value={clip.reverb} format={pct} onChange={(reverb) => setClip(clip.id, { reverb })} />
           {patternsById.get(clip.patternId).instrument !== 'drums' && (
             <label className="song-field">
               <span>Transpose</span>
-              <input className="song-num" type="number" min="-24" max="24" value={clip.transpose} onChange={(e) => setClip(clip.id, { transpose: Math.min(24, Math.max(-24, Math.round(Number(e.target.value) || 0))) })} />
+              <NumField min={-24} max={24} value={clip.transpose} onCommit={(v) => setClip(clip.id, { transpose: v })} />
             </label>
           )}
           <button className="icon-btn" title="Remove this block (Delete)" onClick={() => commit({ ...doc, clips: doc.clips.filter((c) => c.id !== clip.id) })}>
@@ -522,7 +575,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             <span className="song-strip-title">{INSTRUMENT_LABELS[pattern.instrument]}</span>
             <label className="song-field">
               <span>Bars</span>
-              <input className="song-num" type="number" min="1" max={MAX_BARS} value={pattern.bars} onChange={(e) => setBars(Math.min(MAX_BARS, Math.max(1, Math.round(Number(e.target.value) || 1))))} />
+              <NumField min={1} max={MAX_BARS} value={pattern.bars} onCommit={(v) => setBars(v)} />
             </label>
             <button className="diagram-text-btn" onClick={duplicatePattern}>
               Duplicate
@@ -562,7 +615,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
                 onPointerDown={onGridDown}
                 onPointerMove={onGridMove}
                 onPointerUp={onGridUp}
-                onPointerCancel={onGridUp}
+                onPointerCancel={onPointerCancel}
               >
                 {rows.map((r, i) => (r.black ? <div key={r.pitch} className="song-row-black" style={{ top: i * ROW_H, height: ROW_H }} /> : null))}
                 {pattern.notes.map((n, i) => {
