@@ -126,6 +126,9 @@ function VectorEmbed({ token, file, caption, getOpenContent, onEdit }) {
           className="vector-embed-edit"
           title={`Edit ${file.name}`}
           aria-label={`Edit ${file.name}`}
+          // A canvas card starts a drag (with pointer capture) on pointer
+          // down, which would swallow this click.
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onEdit();
