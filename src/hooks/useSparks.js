@@ -156,8 +156,16 @@ function useSparks(token, folder, sync) {
       if (!incoming.length || stale) return;
       setBusy(true);
       try {
-        const have = new Set(sparksRef.current.map((s) => s.id));
-        const checked = dedupeCapture(sparksRef.current, incoming.filter((s) => !have.has(s.id)));
+        // Fold into what Drive holds now, not this tab's copy: another
+        // device may have folded (and cleared) earlier inbox lines since
+        // this tab loaded. A failed read stops here, before any write.
+        const sparkFileId = idsRef.current.sparkFileId;
+        const legacy = loadLegacySortedCategories();
+        const base = sparkFileId
+          ? parseSparkFile(await driveGetFileContent(token, sparkFileId)).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s))
+          : sparksRef.current;
+        const have = new Set(base.map((s) => s.id));
+        const checked = dedupeCapture(base, incoming.filter((s) => !have.has(s.id)));
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
         // Re-read: the phone may have added more while this was saving.
         const taken = new Set(incoming.map((s) => s.id));
