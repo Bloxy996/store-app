@@ -30,22 +30,6 @@ A task lives in exactly one section; verified tasks are deleted.
   today? a reusable component other features could also use?), and
   whether it's live (re-renders if the source file changes) or a
   point-in-time snapshot.
-- **Sparks: search/edit existing sparks through the Android accessibility
-  interface, plus live near-duplicate suggestions.** Two related pieces:
-  (1) the Android accessibility service
-  (`android/.../SparkAccessibilityService.kt`) currently only captures
-  new sparks (3.9/3.10-adjacent) — extend it to also search and edit
-  existing ones from wherever it's invoked, not just add new ones. (2)
-  While typing a new spark (both there and in the web app's
-  `SparkCaptureForm.jsx`), show the ~5 most similar existing sparks live
-  as a duplicate-avoidance aid — this reuses `lib/statementsEngine.js`'s
-  `similarityScores` (already built for exactly this kind of "rank stored
-  phrases by similarity to a query" query, see `useSparkSimilarity.js`'s
-  `findSimilar`), so the web side is mostly wiring + a debounced
-  UI, not new matching logic. The Android side needs its own design pass
-  first — how much of the existing web matching logic it can reach (is
-  there any bridge between the Kotlin accessibility service and the web
-  app's JS, or does it need its own separate implementation/API call?).
 - **MIDI DAW editor for melodies/drum sequences.** Record voice input and
   store the audio file; convert recorded audio to MIDI. Instruments:
   piano, drum, synth (customizable), bass. Sequences are built as blocks
@@ -83,13 +67,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `markdownRender.jsx`'s hand-rolled parsing, `queryEngine.js`) and weigh
   each one's bundle-size cost against what it'd actually replace, rather
   than converting anything sight-unseen.
-- **Share-target screenshot capture for sparks.** Tapping "Share" on an
-  Android screenshot notification should land in the capture form with the
-  image attached. Needs `share_target` in the manifest plus a service-worker
-  `fetch` handler for the multipart POST, which means switching
-  `vite-plugin-pwa` from `generateSW` to `injectManifest` — a caching-behavior
-  change to make deliberately (CLAUDE.md 3.1/3.2). The file picker's Recent
-  tab covers the need meanwhile.
 - **Compress `server/` responses.** No `compression` middleware in
   `server/src/app.js`; JSON/text typically shrinks 70-80%. Mechanical,
   backend-only, direct mobile-data win.
@@ -140,6 +117,10 @@ _(none)_
 
 ## Verify
 
+- **Sparks capture: similar sparks while typing, Find and edit in the quick sheet, share a screenshot.** Checked in a browser against a stub backend at phone width: similar sparks appear under the text box, Find lists and edits a spark, and the built service worker stores a POSTed picture and redirects to the capture form. Not checked: on a real Android device (accessibility button sheet, the share sheet of an installed app), the shared picture arriving in the form, delete from Find, real Drive.
+  1. Sparks page → New spark, type a few words: after a moment up to 5 "Similar sparks you already have" show with their category and score, following the line the caret is on.
+  2. On Android, tap the accessibility button (or widget / tile): the sheet has Add and Find. Find → type words → tap a spark → change its text or category → Save; Delete removes it.
+  3. Install the site as an app on Android (Chrome → Install app; reinstall if it was installed before this change). Take a screenshot → Share → store: the capture form opens with the picture attached; add a caption and category and save.
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
   1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.

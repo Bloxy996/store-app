@@ -799,6 +799,7 @@ button.spark-thumb-btn {
   flex: 1;
 }
 .spark-finder-list {
+  padding-right: 4px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -825,7 +826,7 @@ button.spark-thumb-btn {
 .spark-finder-text {
   flex: 1 1 200px;
   min-width: 0;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .spark-finder-cat {
   color: var(--text-faint);
