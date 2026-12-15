@@ -30,6 +30,7 @@ import { SearchPanel } from './features/search/SearchPanel.jsx';
 import { ExplorerPanel } from './features/sidebar/ExplorerPanel.jsx';
 import { SparkQuickCapture, EMBED_SPARK } from './features/sparks/SparkQuickCapture.jsx';
 import { useSparks } from './hooks/useSparks.js';
+import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
 import { TocPanel } from './features/toc/TocPanel.jsx';
 import { useBackendAuth, useProxyAuth } from './hooks/useAuth.js';
@@ -119,6 +120,7 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
+  const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy);
   // General space vs. game projects (lib/workspace.js). The chosen scope is
   // remembered per vault; everything scope-aware reads `scope`.
   const workspaceStore = useWorkspace(token, folder, sync);
@@ -1644,6 +1646,7 @@ export default function App() {
   const sparksPage = useMemo(
     () => ({
       triage: sparkTriage,
+      similarity: sparkSimilarity,
       token,
       sparks: sparks.sparks,
       loaded: sparks.loaded,
@@ -1659,7 +1662,7 @@ export default function App() {
       onClearFocusFile: () => setSparkFocusFileId(null),
       autoOpenCapture: quickSparkRequested
     }),
-    [sparkTriage, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
+    [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise

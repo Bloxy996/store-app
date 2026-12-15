@@ -11,6 +11,7 @@ import {
   parseSparkFile,
   serializeSparkFile
 } from '../lib/sparkStore.js';
+import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/sortedCategories.js';
 
 // ---------------------------------------------------------------------------
 // Sparks — RAM-only, same "content lives in memory for the session, Drive
@@ -62,7 +63,9 @@ function useSparks(token, folder, sync) {
     driveGetFileContent(token, sparkFile.id)
       .then((raw) => {
         if (cancelled) return;
-        setSparks(parseSparkFile(raw));
+        // Categories that used the old per-category sorter keep their order.
+        const legacy = loadLegacySortedCategories();
+        setSparks(parseSparkFile(raw).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s)));
         setLoaded(true);
       })
       .catch((err) => {
@@ -102,6 +105,7 @@ function useSparks(token, folder, sync) {
     async (nextSparks) => {
       const { sparkFileId } = await ensureSparkFile();
       await driveUpdateFileContent(token, sparkFileId, serializeSparkFile(nextSparks));
+      clearLegacySortedCategories();
       setSparks(nextSparks);
     },
     [token, ensureSparkFile]
@@ -153,8 +157,7 @@ function useSparks(token, folder, sync) {
   );
 
   // For callers that build a whole next `sparks` array themselves — e.g.
-  // StatementsPanel replacing the "statements" category's slice after a
-  // sort/insert, order and all. `persist` already does the save + local
+  // triage, import, or a similarity sort reordering part of the list. `persist` already does the save + local
   // state update either way; this just exposes it under a name that
   // doesn't imply "append one capture" like addSparkCapture does.
   const saveSparks = useCallback(

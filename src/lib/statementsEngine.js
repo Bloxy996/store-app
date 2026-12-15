@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// Phrase-similarity engine backing sorter-enabled spark categories (see
-// CLAUDE.md section 3.9). Ported from the removed server/python/
+// Phrase-similarity engine behind the Sparks page's Sort, Place and Similar
+// actions (CLAUDE.md section 3.9). Runs inside lib/similarityWorker.js, never
+// on the main thread; the page reaches it through lib/similarity.js. Ported from the removed server/python/
 // statements_engine.py to run client-side — same scoring shape: semantic
 // embedding cosine similarity + a custom word-alignment score + whole-phrase
 // string-similarity ratio, weighted and summed — and the same tie-break
@@ -18,9 +19,6 @@
 //   - Embeddings come from @xenova/transformers running the same
 //     all-MiniLM-L6-v2 model as an ONNX build, in-browser — see
 //     statementsEmbeddings.js.
-//   - Spellcheck (spellcheck.js, not in this file) uses nspell +
-//     dictionary-en (Hunspell-based) instead of pyspellchecker (Norvig
-//     frequency-list based) — different suggestions, same result shape.
 //
 // Caching: the caches below mirror the Python version's remaining
 // module-level caches (word-similarity, alignment, syllables, pairwise
@@ -32,7 +30,7 @@
 
 import { stringSimilarity } from 'string-similarity-js';
 
-import { embed, cosineSimilarityRow, cosineSimilarity } from './statementsEmbeddings.js';
+import { embed, cosineSimilarity } from './statementsEmbeddings.js';
 
 const DEFAULT_WEIGHTS = { semantic: 0.5, alignment: 0.3, phraseMatcher: 0.2 };
 
@@ -199,129 +197,119 @@ function breakTie(anchorPhrase, anchorMeta, idxsIn, phrases, metas) {
   return idxs;
 }
 
-// Highest-scoring entry in candPhrases/candEmbs against the anchor, ties
-// resolved by the same chain the sort loop uses. Returns
-// [indexIntoCandidates, score].
-function bestCandidate(anchorPhrase, anchorEmb, candPhrases, candEmbs, weights) {
-  const sims = cosineSimilarityRow(anchorEmb, candEmbs);
-  const scores = candPhrases.map((p, i) => pairwiseScore(anchorPhrase, p, Math.max(0.0, Math.min(1.0, sims[i])), weights));
-  const best = Math.max(...scores);
-  let bestIdxs = scores.map((s, i) => i).filter((i) => Math.abs(scores[i] - best) < 1e-9);
+// Highest-scoring candidate against the anchor, ties resolved by breakTie.
+// `cands` are indices into `phrases`/`embs`. Candidates are scored in
+// descending semantic order and the loop stops once the best possible total
+// for the rest (semantic part + full marks on the other two) cannot reach
+// the best seen — the same answer as scoring every candidate, far fewer
+// word-alignment passes on a list of thousands. Returns [index, score].
+function bestCandidate(anchorPhrase, anchorEmb, cands, phrases, embs, weights) {
+  const sims = new Float32Array(cands.length);
+  for (let k = 0; k < cands.length; k++) sims[k] = Math.max(0, Math.min(1, cosineSimilarity(anchorEmb, embs[cands[k]])));
+  const bySim = Array.from(sims.keys()).sort((a, b) => sims[b] - sims[a]);
+  const headroom = Math.max(0, weights.alignment) + Math.max(0, weights.phraseMatcher);
+  let best = -Infinity;
+  let bestIdxs = [];
+  for (const k of bySim) {
+    if (sims[k] * weights.semantic + headroom < best - 1e-9) break;
+    const score = pairwiseScore(anchorPhrase, phrases[cands[k]], sims[k], weights);
+    if (score > best + 1e-9) {
+      best = score;
+      bestIdxs = [cands[k]];
+    } else if (Math.abs(score - best) < 1e-9) bestIdxs.push(cands[k]);
+  }
   if (bestIdxs.length > 1) {
-    const metas = candPhrases.map((p) => computeMetadata(p));
-    bestIdxs = breakTie(anchorPhrase, computeMetadata(anchorPhrase), bestIdxs, candPhrases, metas);
+    bestIdxs.sort((a, b) => a - b);
+    const metas = [];
+    bestIdxs.forEach((i) => (metas[i] = computeMetadata(phrases[i])));
+    bestIdxs = breakTie(anchorPhrase, computeMetadata(anchorPhrase), bestIdxs, phrases, metas);
   }
-  return [bestIdxs[0], scores[bestIdxs[0]]];
+  return [bestIdxs[0], best];
 }
 
-// Dedupes, then greedily chains phrases by "most similar to the phrase just
-// placed" — same nearest-neighbor-chain shape as the removed Python
-// version's sort_phrases. A chain-build tie is resolved via breakTie rather
-// than halting (the CLI it was originally ported from halted on ties and
-// asked a human; the service version — Python or this one — never did).
-async function sortPhrases(phrases, weights) {
+// Everything below works on positions in the `texts` array it is given and
+// returns positions, never texts, so callers can map results back to their
+// own records (sparks) even when two records hold the same text.
+// `onProgress(label, done, total)` is called as the work advances.
+
+// Orders `texts` so each one is followed by the remaining one most similar
+// to it (a greedy nearest-neighbour chain starting from the first). Texts
+// that are the same once case and punctuation are ignored stay together.
+// Returns the new order as positions in `texts`.
+async function sortOrder(texts, weights, onProgress = () => {}) {
   const w = weights || DEFAULT_WEIGHTS;
-  const deduped = dedupe(phrases);
-  if (deduped.length <= 1) return deduped;
-  const embeddings = await embed(deduped);
+  const groups = new Map();
+  texts.forEach((t, i) => {
+    // normalize() keeps only ASCII letters and digits; fall back to the raw
+    // text so sparks in other scripts are not all treated as one.
+    const norm = normalize(t || '') || (t || '').trim().toLowerCase();
+    if (!groups.has(norm)) groups.set(norm, []);
+    groups.get(norm).push(i);
+  });
+  const reps = Array.from(groups.values());
+  const phrases = reps.map((g) => texts[g[0]] || '');
+  if (phrases.length <= 1) return reps.flat();
+  const embs = await embed(phrases, (done, total) => onProgress('Reading sparks', done, total));
   const order = [0];
-  let remaining = deduped.map((_, i) => i).slice(1);
+  let remaining = phrases.map((_, i) => i).slice(1);
   while (remaining.length) {
-    const anchorIdx = order[order.length - 1];
-    const candPhrases = remaining.map((i) => deduped[i]);
-    const candEmbs = remaining.map((i) => embeddings[i]);
-    const [localIdx] = bestCandidate(deduped[anchorIdx], embeddings[anchorIdx], candPhrases, candEmbs, w);
-    order.push(remaining[localIdx]);
-    remaining = remaining.filter((_, i) => i !== localIdx);
+    const anchor = order[order.length - 1];
+    const [next] = bestCandidate(phrases[anchor], embs[anchor], remaining, phrases, embs, w);
+    order.push(next);
+    remaining = remaining.filter((i) => i !== next);
+    if (order.length % 20 === 0 || !remaining.length) {
+      onProgress('Sorting', order.length, phrases.length);
+      await tick();
+    }
   }
-  return order.map((i) => deduped[i]);
+  return order.flatMap((i) => reps[i]);
 }
 
-// Places each new phrase into an already-sorted list one at a time:
-// duplicate-checked against the working list with the same normalize +
-// formatting-density rule dedupe() uses (a denser duplicate replaces the
-// stored one in place; a plainer one is skipped), then anchored to
-// whichever existing phrase scores highest against it, then placed on
-// whichever side of that anchor — before or after — has the higher-scoring
-// neighbor (a missing neighbor never wins, so an anchor at either end of
-// the list resolves to the open side). Returns [workingList, results],
-// mirroring the removed Python version's (working, results) tuple.
-async function insertPhrases(existingPhrases, newPhrases, weights) {
+// Places each of the last `freshCount` texts into the already-ordered texts
+// before them: next to whichever one scores highest against it, on the side
+// of that anchor whose neighbour scores higher (a missing neighbour never
+// wins). Returns the new order as positions in `texts`.
+async function placeOrder(texts, freshCount, weights, onProgress = () => {}) {
   const w = weights || DEFAULT_WEIGHTS;
-  const working = existingPhrases.slice();
-  const results = [];
-  for (const raw of newPhrases) {
-    const phrase = (raw || '').trim();
-    if (!phrase) continue;
-    const norm = normalize(phrase);
-    const dupIdx = working.findIndex((p) => normalize(p) === norm);
-    if (dupIdx !== -1) {
-      if (formattingDensity(phrase) > formattingDensity(working[dupIdx])) {
-        results.push({ phrase, action: 'replaced_duplicate', position: dupIdx, previous: working[dupIdx] });
-        working[dupIdx] = phrase;
-      } else {
-        results.push({ phrase, action: 'skipped_duplicate', matched: working[dupIdx] });
-      }
-      continue;
-    }
-
+  const phrases = texts.map((t) => t || '');
+  const embs = await embed(phrases, (done, total) => onProgress('Reading sparks', done, total));
+  const firstFresh = phrases.length - freshCount;
+  const working = phrases.map((_, i) => i).slice(0, firstFresh);
+  for (let i = firstFresh; i < phrases.length; i++) {
     if (!working.length) {
-      working.push(phrase);
-      results.push({ phrase, action: 'inserted', position: 0 });
-      continue;
+      working.push(i);
+    } else {
+      const [anchor] = bestCandidate(phrases[i], embs[i], working, phrases, embs, w);
+      const at = working.indexOf(anchor);
+      const score = (j) => (j === undefined ? -Infinity : pairwiseScore(phrases[i], phrases[j], Math.max(0, Math.min(1, cosineSimilarity(embs[i], embs[j]))), w));
+      working.splice(score(working[at - 1]) > score(working[at + 1]) ? at : at + 1, 0, i);
     }
-
-    const embeddings = await embed([phrase, ...working]);
-    const phraseEmb = embeddings[0];
-    const existingEmbs = embeddings.slice(1);
-    const [anchorIdx, anchorScore] = bestCandidate(phrase, phraseEmb, working, existingEmbs, w);
-
-    const leftScore =
-      anchorIdx > 0
-        ? pairwiseScore(phrase, working[anchorIdx - 1], cosineSimilarity(phraseEmb, existingEmbs[anchorIdx - 1]), w)
-        : -Infinity;
-    const rightScore =
-      anchorIdx + 1 < working.length
-        ? pairwiseScore(phrase, working[anchorIdx + 1], cosineSimilarity(phraseEmb, existingEmbs[anchorIdx + 1]), w)
-        : -Infinity;
-    const insertAt = leftScore > rightScore ? anchorIdx : anchorIdx + 1;
-    working.splice(insertAt, 0, phrase);
-    results.push({
-      phrase,
-      action: 'inserted',
-      position: insertAt,
-      anchor: working[insertAt > anchorIdx ? anchorIdx : anchorIdx + 1],
-      score: anchorScore
-    });
+    onProgress('Placing', i - firstFresh + 1, freshCount);
+    await tick();
   }
-
-  return [working, results];
+  return working;
 }
 
-// For each query phrase, the N stored phrases scored highest against it —
-// a read-only rank, not a reorder (unlike sort/insert).
-async function lookupSimilar(queryPhrases, corpusPhrases, n, weights) {
+// How similar each text is to `query` (0 = nothing alike), in input order.
+async function similarityScores(query, texts, weights, onProgress = () => {}) {
   const w = weights || DEFAULT_WEIGHTS;
-  const count = Math.max(1, Number(n) || 5);
-  const results = [];
-  const corpusEmbs = corpusPhrases.length ? await embed(corpusPhrases) : null;
-  for (const raw of queryPhrases) {
-    const q = (raw || '').trim();
-    if (!q) continue;
-    if (!corpusPhrases.length) {
-      results.push({ query: q, matches: [] });
-      continue;
+  const phrases = texts.map((t) => t || '');
+  const embs = await embed(phrases, (done, total) => onProgress('Reading sparks', done, total));
+  const [qEmb] = await embed([query]);
+  const scores = new Float32Array(phrases.length);
+  for (let i = 0; i < phrases.length; i++) {
+    scores[i] = pairwiseScore(query, phrases[i], Math.max(0, Math.min(1, cosineSimilarity(qEmb, embs[i]))), w);
+    if (i % 500 === 499) {
+      onProgress('Comparing', i + 1, phrases.length);
+      await tick();
     }
-    const [qEmb] = await embed([q]);
-    const sims = cosineSimilarityRow(qEmb, corpusEmbs);
-    const scored = corpusPhrases.map((p, i) => [
-      pairwiseScore(q, p, Math.max(0.0, Math.min(1.0, sims[i])), w),
-      p
-    ]);
-    scored.sort((a, b) => b[0] - a[0]);
-    results.push({ query: q, matches: scored.slice(0, count).map(([score, phrase]) => ({ phrase, score })) });
   }
-  return results;
+  return scores;
 }
 
-export { DEFAULT_WEIGHTS, sortPhrases, insertPhrases, lookupSimilar };
+// Lets queued messages (a cancel) and progress posts through between steps.
+function tick() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+export { DEFAULT_WEIGHTS, sortOrder, placeOrder, similarityScores };

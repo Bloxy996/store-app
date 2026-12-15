@@ -32,16 +32,13 @@ caching, or anything else that's a better fit there than in the browser.
   similarity/spellcheck (sentence-transformers/torch) — that's gone; the
   Statements spark category (3.9) now runs entirely client-side instead
   (`lib/statementsEngine.js`, `lib/statementsEmbeddings.js`,
-  `lib/spellcheck.js` — `@xenova/transformers` running the same
-  all-MiniLM-L6-v2 model as an ONNX build in-browser, plus
-  `string-similarity-js` and `nspell`/`dictionary-en`). Scoring differs
-  from the old Python version (Dice vs Ratcliff/Obershelp, Hunspell vs
-  frequency-list suggestions; see `statementsEngine.js`'s header). The
-  MiniLM weights (Hugging Face CDN) and dictionary word list load at
-  runtime on first use, not precached, so first use needs network once.
-  `@xenova/transformers` sits in the single main bundle because
-  `vite.config.js` disables code splitting (Rolldown init-order bug, see
-  its comment); revisit once fixed upstream. This backend has no
+  `lib/similarityWorker.js` — `@xenova/transformers` running the same
+  all-MiniLM-L6-v2 model as an ONNX build in a Web Worker, plus
+  `string-similarity-js`). Scoring differs from the old Python version
+  (Dice vs Ratcliff/Obershelp; see `statementsEngine.js`'s header). The
+  MiniLM weights (Hugging Face CDN) load at runtime on first use, not
+  precached, so first use needs network once. `@xenova/transformers` is
+  only in the worker's own chunk, not the main bundle. This backend has no
   compute-heavy route anymore, and no reason to reach for Python again
   unless something genuinely needs a library with no JS/browser
   equivalent.
@@ -200,45 +197,25 @@ entry points show in a floating Custom Tab sheet; `server/src/routes/
 auth.js` appends `?auth=` via the URL API so sign-in survives that query).
 See `android/README.md` for the three Android entry points.
 
-Any category can be made order-sensitive — the user toggles it on per
-category (an icon next to it in `SparksPanel.jsx`'s category tree), and
-any number of categories can be toggled on at once, independently.
-`lib/sortedCategories.js` tracks the toggled set in `localStorage`
-(3.1). A toggled-on category's sparks' array order in `spark.txt` *is*
-their similarity-sorted order, maintained client-side by
-`lib/statementsEngine.js` (sort/sorted-insert/lookup, embeddings via
-`lib/statementsEmbeddings.js`) and `lib/spellcheck.js`, both called
-through `lib/statementsApi.js` — matched by *exact* category path, so a
-category with nested sub-categories under it only sorts the
-sparks filed directly under its own name, never the nested ones (those
-are separate categories with their own independent toggle).
-`SparksPanel.jsx` renders `CategorySorterPanel.jsx` instead of the
-normal browse list for whichever category is both active and toggled
-on. (Before this was generalized, exactly one hardcoded category,
-`statements`, had this behavior — `lib/sortedCategories.js` defaults a
-fresh/upgraded install's toggled set to just `['statements']` so
-existing data keeps sorting the same way with no manual step.)
-
-### 3.11 General space, game projects, Codex, Timeline
-
-A game project is a first-class object in the UI (Home cards,
-`ScopeSwitcher` at the top of the side dock), never a folder in the tree.
-In Drive each project is a folder under the root-level, app-managed
-`.projects` folder; `lib/workspace.js`'s `buildScope` is the one place
-that splits `sync.foldersMeta`/`filesMeta` into General (everything
-outside `.projects`) or one project, and `App.jsx` feeds the result to
-the tree, search, tags, graph, Codex and asset library
-(`handlers.scopedLinkIndex`). Wikilink resolution stays whole-vault
-(`sync.linkIndex`); `linkGraph.js` drops `.projects` from paths so a
-project note is `[[Project name/Note]]`. Project icon/description and
-Codex kinds live in `.store/workspace.json` (`hooks/useWorkspace.js`,
-3.8), keyed by project folder id. A Codex entry is a note with a `codex:
-<kind id>` frontmatter property; kinds are shared with optional
-per-project overrides. `.timeline` files are JSON
-(`features/timeline/timelineState.js`): tracks (optionally branching
-`from` an event), events with free-text `when` and `after` ordering
-links; `layoutTimeline` turns that into columns. Home and Codex are
-pseudo-files (`__home__`, `__codex__`, 3.6).
+Similarity tools are part of the normal list, not a per-category mode.
+A spark carries a `sorted` flag (`s=1` in its metadata field). Sorted
+sparks' array order in `spark.txt` *is* their similarity order; the list
+shows unsorted sparks first (newest on top), then the sorted block. On
+the list toolbar, acting on the ticked sparks or else the whole filtered
+list: **Sort/Re-sort** orders the set from scratch, **Place N** inserts
+the unsorted ones among the sorted ones, **Similar** ranks the list
+against the typed phrase (view only, nothing saved). A sort only permutes
+the slots its sparks already occupy, and moves whole spark objects, so
+other sparks and all metadata are untouched. All of it runs in a Web
+Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
+`lib/statementsEmbeddings.js`, reached through `lib/similarity.js`);
+`hooks/useSparkSimilarity.js` (owned by `App.jsx`, so a job outlives the
+Sparks tab) exposes `{ job, sortSparks, findSimilar, cancel }` and the
+page draws `job` as a progress bar. Embeddings are cached per phrase in
+the `store-spark-embeddings` IndexedDB database. `lib/sortedCategories.js`
+is migration only: it reads the old per-category toggle set from
+`localStorage` so `useSparks.js` can flag those categories' sparks as
+sorted on load.
 
 ### 3.10 Tools panel (local-disk + media utilities)
 
@@ -278,13 +255,13 @@ src/
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
     sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
-    imagesToPdf.js, embeddedImages.js, statementsApi.js,
-    statementsEngine.js, statementsEmbeddings.js, spellcheck.js
+    imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
+    statementsEngine.js, statementsEmbeddings.js
 
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
     useClickOutside.js, useFrontmatterSchema.js, useAppUpdate.js,
-    useOfflineSync.js, useSparks.js
+    useOfflineSync.js, useSparks.js, useSparkSimilarity.js
 
   components/                       — generic View pieces: icons.jsx, DropdownMenu.css,
     ActivityBar, StatusBar, PropertiesPanel, InlineMentions, LinkEmbeds,
@@ -293,8 +270,7 @@ src/
 
   features/
     onboarding/, sidebar/, search/, tags/, bookmarks/, toc/
-    sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
-                     CategorySorterPanel.jsx — sorter-enabled categories (3.9)
+    sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx (3.9)
     tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
     panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
                      layout saved per vault in localStorage `store_layout_<folderId>`)

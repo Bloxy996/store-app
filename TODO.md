@@ -39,9 +39,9 @@ A task lives in exactly one section; verified tasks are deleted.
   While typing a new spark (both there and in the web app's
   `SparkCaptureForm.jsx`), show the ~5 most similar existing sparks live
   as a duplicate-avoidance aid — this reuses `lib/statementsEngine.js`'s
-  `lookupSimilar` (already built for exactly this kind of "rank stored
-  phrases by similarity to a query" query, see `statementsApi.js`'s
-  `lookupStatements`), so the web side is mostly wiring + a debounced
+  `similarityScores` (already built for exactly this kind of "rank stored
+  phrases by similarity to a query" query, see `useSparkSimilarity.js`'s
+  `findSimilar`), so the web side is mostly wiring + a debounced
   UI, not new matching logic. The Android side needs its own design pass
   first — how much of the existing web matching logic it can reach (is
   there any bridge between the Kotlin accessibility service and the web
@@ -141,9 +141,8 @@ _(none)_
 ## Verify
 
 - **Compact density (Sparks page and whole app).** Checked in a browser against a stub backend with 441 sparks at desktop and phone widths, dark theme: Sparks rows, All sparks, load-more on scroll, Shift-click range, click-to-expand, Home, Codex, a note, a database. Light theme, the vector/canvas/graph/timeline editors, modals and real touch are unverified.
-  1. Sparks page → All sparks: rows are one or two lines, 200 load first and more appear on scrolling to the end.
+  1. Sparks page → All sparks: 200 rows load first and more appear on scrolling to the end.
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
-  3. Click a long spark's text: it expands; click again: it clamps to two lines.
   4. On a phone: category rows, tab bar, icon buttons and menu items are still easy to tap; nothing scrolls sideways.
   5. Walk the rest of the app (file tree, tabs, database table, Codex, Home, modals, menus) in both themes for anything cramped or clipped.
 - **Sparks import and triage.** Checked in a browser against a stub backend with a real 23-heading Word file: import (text only), Inbox, mark as, merge, Make note, Send to game. Image import, the topic image board and real Drive are unverified (uploads need Google sign-in).
@@ -212,13 +211,15 @@ _(none)_
   4. Add a text spark and a screenshot spark, tap Done (sheet closes back to the app you were in), and confirm both appear on the laptop.
   5. Open the sheet again and tap Open app: the full PWA opens.
   Note: Android build is only compiled by CI (no SDK where it was written); sheet behavior (partial Custom Tab, closing via `storesparks://`) is untested on a device. Opening the sheet runs the app's normal vault sync, so the form's Add button waits for sparks to load.
-- **Statements: sorted insert, dedupe, lookup, spellcheck (client-side).**
-  1. Toggle a category into sorted mode in the Sparks category tree and open its sorter panel.
-  2. Paste multiple phrases (one per line) into the multi-line input and insert: each lands before/after its closest phrase, and exact/near duplicates are reported instead of added.
-  3. Run lookup mode with a few phrases and change N: you get that many most-similar stored phrases per query.
-  4. Enter a misspelled phrase: misspellings are flagged with suggestions.
-  5. Try it offline after first use: it should still work.
-  Note: First use needs network once to fetch the MiniLM model and dictionary.
+- **Sparks: on-demand similarity sort, place, similar search (background, with progress).**
+  1. Sparks page → any category: a long spark wraps fully, with no "…" and nothing to click to expand.
+  2. Press Sort: a progress bar appears under the header (model load, reading, sorting) and the page stays usable; afterwards a "Sorted by similarity" block holds the sparks with related ones adjacent. Reload: the order is kept.
+  3. Add a spark to that category: it sits above the sorted block and a "Place 1" button appears; press it and the spark moves next to its closest match.
+  4. Tick several sparks and press Sort: only those are reordered.
+  5. Type a phrase in the filter box and press Enter: the list is ranked by similarity with a score per row; edit the phrase and it returns to a normal text filter.
+  6. Start a sort on All sparks and press the X on the progress bar: it stops and nothing changes. Start it again and close the Sparks tab: reopening shows it finished.
+  7. Check kinds, Inbox state, linked notes and screenshots are unchanged on sorted sparks. A category that used the old sorter still shows as sorted.
+  Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the MiniLM model. Spellcheck and the duplicate report from the old sorter panel were removed.
 - **Tools: local-disk reader (`reader.py` port).**
   1. Open Tools and pick a folder on your drive (File System Access API: Chromium browsers only).
   2. It produces the XML export like Compile does, and applying edited XML writes back to that folder.
