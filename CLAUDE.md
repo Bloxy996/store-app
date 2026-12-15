@@ -281,7 +281,11 @@ same pattern to other mobile text-input surfaces if needed.
 
 Long fixed-height lists (file tree, tags) render through
 `components/WindowedList.jsx`; the file tree is flattened to its visible
-rows first (`ExplorerPanel.jsx`'s `flattenVisibleRows`). Lists with
+rows first (`ExplorerPanel.jsx`'s `flattenVisibleRows`; row 0 is the
+vault/project root itself, a drop target for "move to top level"). Tree
+multi-select lives in `ExplorerPanel`; batch moves/deletes must go
+through `useVaultSync`'s `moveMany`/`removeMany` (one state update), not
+a loop over the single-item functions, which close over stale lists. Lists with
 variable-height rows page instead (Sparks rows, search results). The
 server gzips responses (`compression` in `server/src/app.js`).
 

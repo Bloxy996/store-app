@@ -131,3 +131,78 @@
 }
 
 .offline-dot { color: var(--text-faint); flex-shrink: 0; }.offline-dot.explicit { color: var(--accent); }.tree-item.offline-unavailable { opacity:.45; cursor:not-allowed; }
+
+/* The store/project root as the first row (like the workspace folder in VS
+   Code): drop here to move something to the top level. */
+.tree-root-row .tree-label {
+  font-weight: 600;
+}
+
+/* Multi-select */
+.tree-row.selected,
+.tree-row.selected:hover {
+  background: var(--bg-3);
+}
+.tree-row.selected .tree-label {
+  color: var(--text-normal);
+}
+.tree-check {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--text-faint);
+  border-radius: 2px;
+  color: var(--bg-0);
+}
+.tree-check.on {
+  background: var(--text-normal);
+  border-color: var(--text-normal);
+}
+.tree-selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.tree-selection-count {
+  flex: 1;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.tree-selection-bar .tree-bar-btn {
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-normal);
+  font-size: 12px;
+}
+.tree-selection-bar .tree-bar-btn:hover,
+.tree-selection-bar .tree-bar-btn.active {
+  background: var(--bg-3);
+}
+.tree-selection-bar .tree-bar-btn.danger {
+  color: var(--danger, #d66);
+}
+.tree-move-panel {
+  border-bottom: 1px solid var(--border);
+  padding: 4px 6px;
+}
+.tree-move-filter {
+  width: 100%;
+  padding: 3px 6px;
+  font-size: 12px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-normal);
+}
+.tree-move-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 3px;
+}
