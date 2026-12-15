@@ -510,7 +510,7 @@ export default function App() {
         }
         const updated = await driveUpdateFileContent(token, fileId, toSave);
         sync.applyLocalEdit(fileId, toSave, updated.modifiedTime || new Date().toISOString());
-        vaultIndex.updateBody(fileId, toSave);
+        vaultIndex.updateBody(fileId, toSave, updated.modifiedTime);
         if (offline.offlineFileIds.has(fileId)) await offline.refreshCacheAfterSave(fileId, toSave, updated.modifiedTime);
         // Recording modifiedTime here (not just dirty/saving) matters:
         // sync.applyLocalEdit above updates sync.filesMeta with the fresh
