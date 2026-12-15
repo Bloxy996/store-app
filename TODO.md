@@ -93,20 +93,6 @@ A task lives in exactly one section; verified tasks are deleted.
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
   Revisit splitting once fixed upstream.
-- **Vector editor: free-draw tool + edge tool that creates its own
-  vertices.** (1) Add a freehand draw tool to the vector editor. Decision:
-  build it as a new tool inside `features/vector/`, not a separate app,
-  since it needs the same layers, colors/weight, snapping, undo/redo, and
-  `.vec` save/export. Design points to settle: how the freehand stroke is
-  stored (sampled points simplified into vertices + edges, e.g. curve
-  fitting/smoothing, vs. a new stroke primitive that would change the
-  `.vec` schema), a smoothing/simplification-strength setting, and whether
-  it snaps its start/end to existing vertices/axes. (2) Let the Edge tool
-  draw an edge between two empty spots without pre-existing vertices, the
-  way `polyline` already creates vertices as you click: drag or click from
-  empty canvas to empty canvas and both endpoint vertices plus the edge
-  are created in one undoable step, still snapping to vertices/edges/axes
-  when near them.
 
 ## Pending
 
@@ -114,9 +100,8 @@ _(none)_
 
 ## Active
 
-- **New file kinds: flowchart, whiteboard, asset library.** Flowchart
-  (node-and-edge diagrams), whiteboard (pen, highlighter, eraser, text,
-  media, image export), and an asset library browsing the store's
+- **New file kinds: flowchart, asset library.** Flowchart
+  (node-and-edge diagrams) and an asset library browsing the store's
   images, video and audio.
 - **Whole-app restyle.** Cleaner styling throughout, keeping the current
   greys (no blue), with particular work on the vector editor and graph
@@ -175,11 +160,9 @@ _(none)_
   7. Open a `.vec` file, click the image button beside the SVG download: a PNG downloads.
   Not machine-checked: anything in a browser (built only; pane-tree moves and the ZIP writer were run in Node), real Google Drive, and the redeployed Apps Script `untrash` action (redeploy `google/appscript.gs` for undo to work in proxy mode).
 
-- **New file types: flowchart, whiteboard, asset library.**
+- **New file types: flowchart, asset library.**
   1. Add menu → New flowchart. Add three shapes, drag them apart, drag the round handle of one onto another: an arrow appears. Double-click a shape and an arrow to label them. Reload: the chart is unchanged.
-  2. Add menu → New whiteboard. Draw with pen and highlighter, erase one stroke, add text, add an image from the store, move and resize it. Undo and redo a few steps.
-  3. On a phone: draw with one finger, pan and zoom with two; the page itself must not scroll or zoom.
-  4. Export both as SVG and PNG; the files open and match what was on screen (the PNG includes the whiteboard image).
+  4. Export the flowchart as SVG and PNG; the files open and match what was on screen.
   5. Click the grid button in the left ribbon: the asset library lists the store's images and other files. Filter by type, folder and name, open one, and upload a file.
   Not machine-checked: nothing here was run in a browser (build and pure-function checks only).
 
@@ -213,6 +196,11 @@ _(none)_
   3. Lookup on the list toolbar → two phrases, Results per phrase 3 → Look up: three sparks under each phrase, with scores; the progress bar shows while it runs.
   4. Sort a list, reload, add and Place a spark, delete one, mark some as Idea, reload again: the sorted block keeps its order throughout.
   Note: machine-checked 1 to 4 (not the Android sheet) against a stub backend with 441 sparks. Spell check needs network once for the dictionary.
+- **Vector editor: Draw tool, Edge tool on empty canvas; whiteboard removed.**
+  1. Open a `.vec` file, press D, draw a curve: on release it becomes points and lines. Raise Smoothing and draw again: fewer points. One Ctrl+Z removes the whole stroke.
+  2. Start or end a stroke near an existing point: it joins that point.
+  3. Edge tool (E): click empty canvas twice, or drag from one empty spot to another: two points and a line appear; one Ctrl+Z removes all three. Click a point then empty canvas: a line to a new point.
+  4. The Add menu and command palette no longer offer a whiteboard; old `.board` files stay in Drive and show as plain files.
 - **Tools: local-disk reader (`reader.py` port).**
   1. Open Tools and pick a folder on your drive (File System Access API: Chromium browsers only).
   2. It produces the XML export like Compile does, and applying edited XML writes back to that folder.

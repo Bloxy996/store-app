@@ -30,6 +30,7 @@ import {
   addReferenceImage,
   addSnapAxis,
   addText,
+  addVertex,
   bindVertexOntoEdge,
   compileVectorSvg,
   contrastDotColor,
@@ -88,6 +89,7 @@ import {
   infiniteLineIntersection,
   snapOpts,
   resolvePlacement,
+  simplifyPath,
   bboxOf,
   combinedBboxOf,
   handleConfigsFor
@@ -198,6 +200,13 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   const [localEditGroupId, setLocalEditGroupId] = useState(null);
   const [edgeChainFirst, setEdgeChainFirst] = useState(null);
   const [polylineChain, setPolylineChain] = useState([]);
+  // Edge tool started on empty canvas: the (snapped) start point, held until
+  // the second point so both vertices and the edge land in one undo step.
+  const [edgeStartPoint, setEdgeStartPoint] = useState(null);
+  // Draw tool: the stroke in progress (world points) and how strongly a
+  // finished stroke is simplified, in screen pixels.
+  const [freeDraft, setFreeDraft] = useState(null);
+  const [drawSmoothing, setDrawSmoothing] = useState(3);
   const [liveOverrides, setLiveOverrides] = useState(null);
   // Circle equivalent of liveOverrides — separate state since a circle's
   // override shape (cx/cy/r) differs from a vertex's (x/y), populated only
@@ -608,7 +617,70 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
 
   const clearToolInProgress = () => {
     setEdgeChainFirst(null);
+    setEdgeStartPoint(null);
+    setFreeDraft(null);
     setPolylineChain([]);
+  };
+
+  // resolvePlacement against `d`: the current doc uses the memoized snap
+  // lists, a doc already changed in this gesture uses its own.
+  const placeIn = (d, point, opts = {}) =>
+    resolvePlacement(
+      d,
+      grid,
+      point,
+      viewport.zoom,
+      { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled },
+      { lines: customAxisLines, ...opts },
+      d === doc ? verticesForSnap : d.vertices,
+      d === doc ? edgesForSnap : snapCrossLayer ? d.edges : d.edges.filter((e) => e.layerId === safeActiveLayerId)
+    );
+
+  // Finish an Edge-tool edge at `end` (a vertex id or a world point), from
+  // whichever start is pending. One commit, so one undo step.
+  const finishEdge = (end) => {
+    let working = doc;
+    let endId = end;
+    if (typeof end !== 'string') {
+      const placed = placeIn(working, end, edgeChainFirst ? { excludeVertexId: edgeChainFirst } : {});
+      working = placed.nextDoc;
+      endId = placed.vertexId;
+    }
+    let startId = edgeChainFirst;
+    if (!startId && edgeStartPoint) {
+      const placed = placeIn(working, edgeStartPoint);
+      working = placed.nextDoc;
+      startId = placed.vertexId;
+    }
+    setEdgeChainFirst(null);
+    setEdgeStartPoint(null);
+    if (!startId || startId === endId) return;
+    const { state: next, ok } = addEdge(working, startId, endId, activeStyle, safeActiveLayerId);
+    if (ok) commitState(next);
+  };
+
+  // Turn a finished freehand stroke into vertices and edges in one commit.
+  const commitFreeStroke = (points) => {
+    const pts = simplifyPath(points, drawSmoothing / viewport.zoom);
+    if (pts.length < 2 || dist(pts[0], pts[pts.length - 1]) + pts.length < 3) return;
+    const first = placeIn(doc, pts[0]);
+    // A stroke that comes back to where it began closes onto its own first
+    // point, so the loop can be filled.
+    const closes = pts.length > 2 && dist(pts[0], pts[pts.length - 1]) <= VERTEX_SNAP_PX / viewport.zoom;
+    const last = closes ? first : placeIn(first.nextDoc, pts[pts.length - 1]);
+    let working = last.nextDoc;
+    const ids = [first.vertexId];
+    for (let i = 1; i < pts.length - 1; i++) {
+      working = addVertex(working, pts[i].x, pts[i].y);
+      ids.push(working._newVertexId);
+    }
+    ids.push(last.vertexId);
+    for (let i = 1; i < ids.length; i++) {
+      if (ids[i] === ids[i - 1]) continue;
+      const { state: next, ok } = addEdge(working, ids[i - 1], ids[i], activeStyle, safeActiveLayerId);
+      if (ok) working = next;
+    }
+    if (working !== doc) commitState(working);
   };
 
   const deleteSelection = useCallback(() => {
@@ -669,12 +741,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     }
 
     if (tool === 'edge') {
-      if (edgeChainFirst && edgeChainFirst !== vertexId) {
-        const { state: next, ok } = addEdge(doc, edgeChainFirst, vertexId, activeStyle, safeActiveLayerId);
-        if (ok) commitState(next);
-        setEdgeChainFirst(null);
+      if ((edgeChainFirst && edgeChainFirst !== vertexId) || edgeStartPoint) {
+        finishEdge(vertexId);
       } else {
         setEdgeChainFirst(vertexId);
+        // Dragging off the vertex draws the edge to wherever it is released.
+        dragRef.current = { mode: 'draw-edge', startWorld: world, moved: false };
       }
       return;
     }
@@ -820,6 +892,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     if (tool === 'eyedropper') {
       const edge = doc.edges.find((ed) => ed.id === edgeId);
       if (edge) setActiveStyle((s) => ({ ...s, ...edge.style }));
+      return;
+    }
+    if (tool === 'edge' || tool === 'draw') {
+      // A line is as good a place to start or end as empty canvas: the
+      // endpoint snaps onto it the same way.
+      onBackgroundPointerDown(e, true);
       return;
     }
     if (tool === 'vertex' || tool === 'polyline') {
@@ -1100,12 +1178,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     };
   };
 
-  const onBackgroundPointerDown = (e) => {
+  const onBackgroundPointerDown = (e, onArtwork = false) => {
     // Snap-axis hit lines/endpoint handles pass non-select-tool clicks up to
     // here on purpose (onAxisPointerDown/beginAxisEndpointDrag), so they count
     // as canvas too — otherwise a vertex/edge/etc. can't be placed on an axis.
     const cl = e.target.classList;
-    if (e.target !== containerRef.current && !cl.contains('vector-bg-hit') && !cl.contains('vector-snap-axis-hit') && !cl.contains('vector-snap-axis-handle')) return;
+    if (!onArtwork && e.target !== containerRef.current && !cl.contains('vector-bg-hit') && !cl.contains('vector-snap-axis-hit') && !cl.contains('vector-snap-axis-handle')) return;
     containerRef.current.focus();
     if (spaceDown || e.button === 1) {
       beginPan(e);
@@ -1120,7 +1198,19 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       return;
     }
     if (tool === 'edge') {
-      setEdgeChainFirst(null); // clicking empty space cancels an in-progress edge
+      // Empty canvas is a valid endpoint: a vertex is created there. Either
+      // click twice or drag from the first point to the second.
+      if (edgeChainFirst || edgeStartPoint) {
+        finishEdge(world);
+      } else {
+        setEdgeStartPoint(snapCirclePoint(world).point);
+        dragRef.current = { mode: 'draw-edge', startWorld: world, moved: false };
+      }
+      return;
+    }
+    if (tool === 'draw') {
+      dragRef.current = { mode: 'draw-free', points: [world] };
+      setFreeDraft([world]);
       return;
     }
     if (tool === 'polyline') {
@@ -1182,7 +1272,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       // the next point. Same snapCandidate call the other tools' live
       // previews use below, just triggered by tool + no-drag here instead.
       setSnapPreview(
-        tool === 'polyline' && !viewMode
+        (tool === 'polyline' || tool === 'edge') && !viewMode
           ? snapCandidate(verticesForSnap, edgesForSnap, world, snapOpts(viewport.zoom, grid, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }))
           : null
       );
@@ -1199,7 +1289,16 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       return;
     }
 
-    if (drag.mode === 'place-vertex') {
+    if (drag.mode === 'draw-free') {
+      const last = drag.points[drag.points.length - 1];
+      if (dist(last, world) > 1.5 / viewport.zoom) {
+        drag.points.push(world);
+        setFreeDraft(drag.points.slice());
+      }
+      return;
+    }
+
+    if (drag.mode === 'place-vertex' || drag.mode === 'draw-edge') {
       if (dist(drag.startWorld, world) > MOVE_THRESHOLD / viewport.zoom) drag.moved = true;
       const snap = snapCandidate(verticesForSnap, edgesForSnap, world, snapOpts(viewport.zoom, grid, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }));
       setSnapPreview(snap);
@@ -1348,6 +1447,17 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       const y1 = Math.max(drag.startWorld.y, pointerWorld?.y ?? drag.startWorld.y);
       const hit = new Set(doc.vertices.filter((v) => v.x >= x0 && v.x <= x1 && v.y >= y0 && v.y <= y1).map((v) => v.id));
       setSelectedVertexIds(hit);
+      return;
+    }
+
+    if (drag.mode === 'draw-free') {
+      setFreeDraft(null);
+      commitFreeStroke(drag.points);
+      return;
+    }
+
+    if (drag.mode === 'draw-edge') {
+      if (drag.moved && pointerWorld) finishEdge(pointerWorld);
       return;
     }
 
@@ -1672,7 +1782,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       e.preventDefault();
       commitState(e.shiftKey ? ungroupVertices(doc, selectedVertexIds) : groupVertices(doc, selectedVertexIds));
     } else if (!e.metaKey && !e.ctrlKey && !e.target.closest('select')) {
-      const map = { v: 'select', p: 'vertex', e: 'edge', l: 'polyline', c: 'circle', t: 'text', x: 'axis', i: 'eyedropper', f: 'fill' };
+      const map = { v: 'select', p: 'vertex', e: 'edge', l: 'polyline', c: 'circle', t: 'text', x: 'axis', i: 'eyedropper', f: 'fill', d: 'draw' };
       const next = map[e.key.toLowerCase()];
       if (next) {
         setTool(next);
@@ -1737,6 +1847,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     return ids;
   }, [selectedVertexIds, selectedEdgeIds, doc.edges]);
   const transformItemCount = transformVertexIds.size + selectedCircleIds.size;
+  const edgePreviewStart = edgeStartPoint || (edgeChainFirst && vertexById.get(edgeChainFirst)) || null;
   const selectionBox = !viewMode && tool === 'select' && transformItemCount > 1 ? combinedBboxOf(verticesForRender, transformVertexIds, circlesForRender, selectedCircleIds) : null;
   // The drawn box/handles sit slightly outside the real bbox (screen-constant) so points on its edge/corners stay clickable.
   // Scale anchors and the rotate centre still use the real box (selectionBox).
@@ -1805,6 +1916,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         hasCircleSelection={selectedCircleIds.size > 0}
         hasTextSelection={selectedTextIds.size > 0}
         activeStyle={activeStyle}
+        drawSmoothing={drawSmoothing}
+        onSetDrawSmoothing={setDrawSmoothing}
         onSetColor={(color) => {
           setActiveStyle((s) => ({ ...s, color }));
           if (selectedEdgeIds.size) commitState(Array.from(selectedEdgeIds).reduce((d, id) => setEdgeStyle(d, id, { color }), doc));
@@ -1921,7 +2034,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         }}
       />
       <div
-        className={`vector-surface ${isPanning || spaceDown ? 'panning' : ''}`}
+        className={`vector-surface ${isPanning || spaceDown ? 'panning' : ''} ${tool === 'draw' && !viewMode ? 'tool-draw' : ''}`}
         ref={containerRef}
         tabIndex={0}
         style={{
@@ -2151,19 +2264,30 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
             {/* Live preview of the segment about to be created — each gets
                 the same length+rotation readout a selected edge does, so
                 the stat is available while DRAWING, not just afterward. */}
-            {tool === 'edge' && edgeChainFirst && pointerWorld && vertexById.get(edgeChainFirst) && (
+            {tool === 'edge' && edgePreviewStart && pointerWorld && (
               <>
-                <line className="vector-preview-line" x1={vertexById.get(edgeChainFirst).x} y1={vertexById.get(edgeChainFirst).y} x2={pointerWorld.x} y2={pointerWorld.y} />
+                <line className="vector-preview-line" x1={edgePreviewStart.x} y1={edgePreviewStart.y} x2={(snapPreview?.point ?? pointerWorld).x} y2={(snapPreview?.point ?? pointerWorld).y} />
                 <MeasurementLabel
-                  x={(vertexById.get(edgeChainFirst).x + pointerWorld.x) / 2}
-                  y={(vertexById.get(edgeChainFirst).y + pointerWorld.y) / 2}
+                  x={(edgePreviewStart.x + pointerWorld.x) / 2}
+                  y={(edgePreviewStart.y + pointerWorld.y) / 2}
                   lines={[
-                    `${dist(vertexById.get(edgeChainFirst), pointerWorld).toFixed(1)}`,
-                    `${lineRotationDeg(pointerWorld.x - vertexById.get(edgeChainFirst).x, pointerWorld.y - vertexById.get(edgeChainFirst).y).toFixed(1)}\u00b0`
+                    `${dist(edgePreviewStart, snapPreview?.point ?? pointerWorld).toFixed(1)}`,
+                    `${lineRotationDeg((snapPreview?.point ?? pointerWorld).x - edgePreviewStart.x, (snapPreview?.point ?? pointerWorld).y - edgePreviewStart.y).toFixed(1)}\u00b0`
                   ]}
                   zoom={viewport.zoom}
                 />
               </>
+            )}
+            {freeDraft && freeDraft.length > 1 && (
+              <polyline
+                className="vector-free-draft"
+                points={freeDraft.map((p) => `${p.x},${p.y}`).join(' ')}
+                fill="none"
+                stroke={activeStyle.color}
+                strokeWidth={Math.max(activeStyle.thickness, 1 / viewport.zoom)}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             )}
             {tool === 'polyline' && polylineChain.length > 0 && pointerWorld && vertexById.get(polylineChain[polylineChain.length - 1]) && (
               <>
