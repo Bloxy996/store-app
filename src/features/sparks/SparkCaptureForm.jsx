@@ -120,7 +120,7 @@ function CaptureReport({ report }) {
   if (!dupes.length) return null;
   const added = report.length - dupes.length;
   return (
-    <div className="spark-report" role="status">
+    <div className="spark-report" role="status" tabIndex={0}>
       <div className="spark-report-head">
         {added} added, {dupes.length} already {dupes.length === 1 ? 'a spark' : 'sparks'}
       </div>
@@ -229,7 +229,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
         </button>
       </div>
       {spelling && (
-        <div className="spark-report" role="status">
+        <div className="spark-report" role="status" tabIndex={0}>
           {spelling.length === 0 && <div className="spark-report-head">No spelling issues found.</div>}
           {spelling.length > 0 && (
             <div className="spark-spell-chips">
