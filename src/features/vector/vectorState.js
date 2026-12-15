@@ -11,7 +11,17 @@ import { boundaryReferencesOnly, buildVertexAdjacency, computeMiterJoints, compu
 //     edges:    [ { id, v1, v2, style: { color, thickness } } ],
 //     fills:    [ { id, boundary: [...], color } ],
 //     circles:  [ { id, cx, cy, r, style: { color, thickness }, fill } ],
-//     groups:   [ { id, vertexIds: [...] } ] }
+//     groups:   [ { id, vertexIds: [...] } ],
+//     frames:   [ { vertices, edges, fills, circles, texts, groups } ], fps }
+//
+// Animation: the top-level drawing fields are frame 1, and `frames` (only
+// written when there is more than one frame) holds frames 2..n as full
+// drawings, so a file from before frames existed is a one-frame document
+// and its top level still reads as a plain drawing. Layers, canvas, snap
+// axes and reference images are shared by every frame. In memory the
+// state's top-level drawing fields are always the frame being edited
+// (`frameIndex`), so every mutation below works on it unchanged, and
+// `frames[frameIndex]` is null until switchFrame parks the drawing there.
 //
 // Design notes (see also the rewritten build spec this ships against):
 //  - Edges are undirected and ALWAYS carry their own explicit style — there
@@ -87,8 +97,91 @@ const AXIS_SNAP_PX = 7;
 const SEVER_THRESHOLD_PX = 28;
 
 
+const DEFAULT_FPS = 8;
+const FRAME_KEYS = ['vertices', 'edges', 'fills', 'circles', 'texts', 'groups'];
+
+function pickDrawing(state) {
+  const d = {};
+  for (const k of FRAME_KEYS) d[k] = state[k] || [];
+  return d;
+}
+
+function frameCount(state) {
+  return state.frames ? state.frames.length : 1;
+}
+
+function activeFrameIndex(state) {
+  return state.frames ? state.frameIndex || 0 : 0;
+}
+
+// Every frame as a plain drawing, the one being edited included.
+function allFrames(state) {
+  if (!state.frames) return [pickDrawing(state)];
+  const at = activeFrameIndex(state);
+  return state.frames.map((f, i) => (i === at ? pickDrawing(state) : f));
+}
+
+function frameDrawing(state, index) {
+  if (index < 0 || index >= frameCount(state)) return null;
+  return index === activeFrameIndex(state) ? pickDrawing(state) : state.frames[index];
+}
+
+// A parked frame can still name a layer that was deleted while another
+// frame was being edited; those items fall back to the first layer, the
+// same rule parseVectorContent applies on load.
+function onKnownLayers(drawing, layers) {
+  const ids = new Set(layers.map((l) => l.id));
+  const fix = (list) => (list.some((it) => !ids.has(it.layerId)) ? list.map((it) => (ids.has(it.layerId) ? it : { ...it, layerId: layers[0].id })) : list);
+  return { ...drawing, edges: fix(drawing.edges), fills: fix(drawing.fills), circles: fix(drawing.circles), texts: fix(drawing.texts) };
+}
+
+function withFrames(state, frames, index) {
+  const at = Math.min(Math.max(index, 0), frames.length - 1);
+  const parked = frames.map((f, i) => (i === at ? null : f));
+  return { ...state, ...onKnownLayers(frames[at], state.layers), frames: frames.length > 1 ? parked : null, frameIndex: at };
+}
+
+function switchFrame(state, index) {
+  if (index === activeFrameIndex(state) || index < 0 || index >= frameCount(state)) return state;
+  return withFrames(state, allFrames(state), index);
+}
+
+// Inserts a frame after the current one and moves to it: a copy of the
+// current drawing, or an empty one.
+function addFrame(state, duplicate) {
+  const frames = allFrames(state);
+  const at = activeFrameIndex(state);
+  const fresh = duplicate ? frames[at] : pickDrawing({});
+  frames.splice(at + 1, 0, fresh);
+  return withFrames(state, frames, at + 1);
+}
+
+function deleteFrame(state) {
+  if (frameCount(state) < 2) return state;
+  const frames = allFrames(state);
+  const at = activeFrameIndex(state);
+  frames.splice(at, 1);
+  return withFrames(state, frames, Math.min(at, frames.length - 1));
+}
+
+function moveFrame(state, dir) {
+  const at = activeFrameIndex(state);
+  const to = at + dir;
+  if (to < 0 || to >= frameCount(state)) return state;
+  const frames = allFrames(state);
+  [frames[at], frames[to]] = [frames[to], frames[at]];
+  return withFrames(state, frames, to);
+}
+
+function setFps(state, fps) {
+  return { ...state, fps: Math.min(60, Math.max(1, Math.round(Number(fps)) || DEFAULT_FPS)) };
+}
+
 function makeDefaultVectorState(title) {
   return {
+    frames: null,
+    frameIndex: 0,
+    fps: DEFAULT_FPS,
     title: title || 'Untitled',
     description: '',
     canvas: { width: 1600, height: 1000, background: '#1e1e1e' },
@@ -238,7 +331,13 @@ function parseVectorContent(content) {
             height: Math.max(1, Number(r.height) || 300)
           }))
       : [];
+    const later = Array.isArray(p?.frames)
+      ? p.frames.filter((f) => f && typeof f === 'object').map((f) => pickDrawing(parseVectorContent(JSON.stringify({ ...f, frames: undefined, layers }))))
+      : [];
     return {
+      frames: later.length ? [null, ...later] : null,
+      frameIndex: 0,
+      fps: Math.min(60, Math.max(1, Number(p?.fps) || DEFAULT_FPS)),
       title: typeof p?.title === 'string' ? p.title : 'Untitled',
       description: typeof p?.description === 'string' ? p.description : '',
       canvas: { width: Number(p?.canvas?.width) || 1600, height: Number(p?.canvas?.height) || 1000, background: p?.canvas?.background || '#1e1e1e' },
@@ -259,17 +358,14 @@ function parseVectorContent(content) {
 
 
 function serializeVectorState(state) {
+  const frames = allFrames(state);
   return JSON.stringify(
     {
       title: state.title,
       description: state.description,
       canvas: state.canvas,
-      vertices: state.vertices,
-      edges: state.edges,
-      fills: state.fills,
-      circles: state.circles,
-      texts: state.texts,
-      groups: state.groups,
+      ...frames[0],
+      ...(frames.length > 1 ? { frames: frames.slice(1), fps: state.fps || DEFAULT_FPS } : {}),
       layers: state.layers,
       snapAxes: state.snapAxes,
       referenceImages: state.referenceImages
@@ -1063,6 +1159,7 @@ function compileVectorSvg(state) {
 }
 
 export {
+  frameCount, activeFrameIndex, frameDrawing, switchFrame, addFrame, deleteFrame, moveFrame, setFps,
   VECTOR_COLORS,
   VECTOR_THICKNESSES,
   VECTOR_RADII,

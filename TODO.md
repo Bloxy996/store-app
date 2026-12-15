@@ -5,47 +5,6 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
-- **Vector editor: frame-by-frame animation + onion skinning.** The
-  `.vec` format/editor (`features/vector/`) currently holds one static
-  document. Add a way to define a sequence of frames and play/step
-  through them, with onion skinning (previous/next frame(s) shown faint,
-  behind the current one, while editing) as the drawing aid while doing
-  it. Needs a real design pass before starting, not just a straight
-  build — in particular: how a frame relates to the current single-`doc`
-  model (each frame a full `parseVectorContent`-shaped snapshot? a diff
-  against the previous frame? a new top-level array alongside
-  `layers`?), how onion-skinning is rendered (how many frames back/
-  forward, opacity falloff, toggle vs. always-on), how this interacts
-  with existing layers/groups, and whether frame data changes the `.vec`
-  JSON schema in a way that needs a version field for backward
-  compatibility with existing saved files.
-- **Vector files: embeddable "linked" view with an edit button.** When a
-  vector (`.vec`) file is referenced/embedded for *viewing* (as opposed
-  to opened directly in the vector editor), show it as a rendered image
-  (presumably from `compileVectorSvg`'s SVG output — see `vectorState.js`)
-  with an edit button pinned to the bottom-right corner of the image that
-  jumps to opening the actual file in the vector editor. Needs scoping:
-  where this view lives (a new embed type inside markdown notes,
-  alongside however `LinkEmbeds.jsx` handles other embedded file kinds
-  today? a reusable component other features could also use?), and
-  whether it's live (re-renders if the source file changes) or a
-  point-in-time snapshot.
-- **Sparks: search/edit existing sparks through the Android accessibility
-  interface, plus live near-duplicate suggestions.** Two related pieces:
-  (1) the Android accessibility service
-  (`android/.../SparkAccessibilityService.kt`) currently only captures
-  new sparks (3.9/3.10-adjacent) — extend it to also search and edit
-  existing ones from wherever it's invoked, not just add new ones. (2)
-  While typing a new spark (both there and in the web app's
-  `SparkCaptureForm.jsx`), show the ~5 most similar existing sparks live
-  as a duplicate-avoidance aid — this reuses `lib/statementsEngine.js`'s
-  `similarityScores` (already built for exactly this kind of "rank stored
-  phrases by similarity to a query" query, see `useSparkSimilarity.js`'s
-  `findSimilar`), so the web side is mostly wiring + a debounced
-  UI, not new matching logic. The Android side needs its own design pass
-  first — how much of the existing web matching logic it can reach (is
-  there any bridge between the Kotlin accessibility service and the web
-  app's JS, or does it need its own separate implementation/API call?).
 - **MIDI DAW editor for melodies/drum sequences.** Record voice input and
   store the audio file; convert recorded audio to MIDI. Instruments:
   piano, drum, synth (customizable), bass. Sequences are built as blocks
@@ -70,13 +29,6 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
-- **Share-target screenshot capture for sparks.** Tapping "Share" on an
-  Android screenshot notification should land in the capture form with the
-  image attached. Needs `share_target` in the manifest plus a service-worker
-  `fetch` handler for the multipart POST, which means switching
-  `vite-plugin-pwa` from `generateSW` to `injectManifest` — a caching-behavior
-  change to make deliberately (CLAUDE.md 3.1/3.2). The file picker's Recent
-  tab covers the need meanwhile.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -97,6 +49,10 @@ _(none)_
 
 ## Verify
 
+- **Sparks capture: similar sparks while typing, Find and edit in the quick sheet, share a screenshot.** Checked in a browser against a stub backend at phone width: similar sparks appear under the text box, Find lists and edits a spark, and the built service worker stores a POSTed picture and redirects to the capture form. Not checked: on a real Android device (accessibility button sheet, the share sheet of an installed app), the shared picture arriving in the form, delete from Find, real Drive.
+  1. Sparks page → New spark, type a few words: after a moment up to 5 "Similar sparks you already have" show with their category and score, following the line the caret is on.
+  2. On Android, tap the accessibility button (or widget / tile): the sheet has Add and Find. Find → type words → tap a spark → change its text or category → Save; Delete removes it.
+  3. Install the site as an app on Android (Chrome → Install app; reinstall if it was installed before this change). Take a screenshot → Share → store: the capture form opens with the picture attached; add a caption and category and save.
 - **Speed: compressed server responses, note bodies kept on the device, windowed file tree and tags, paged search results.** Checked in a browser against a stub backend with 3,000 notes at desktop width: the tree keeps about 60-90 rows mounted while scrolling to the middle and the end, Tags and Search behave the same, and a reload fetched 3 note bodies instead of 3,000. gzip checked on the Express app locally. Not checked: phone width, drag-and-drop in the tree after the change, a row menu near the edge of the window, real Drive, the deployed server.
   1. Open a large vault, Expand all, scroll the file tree top to bottom: rows appear without gaps and drag-and-drop onto a folder still works.
   2. Reload: Search and Tags are complete straight away, with no "Indexing store…" for notes that did not change.
@@ -189,6 +145,12 @@ _(none)_
   3. Lookup on the list toolbar → two phrases, Results per phrase 3 → Look up: three sparks under each phrase, with scores; the progress bar shows while it runs.
   4. Sort a list, reload, add and Place a spark, delete one, mark some as Idea, reload again: the sorted block keeps its order throughout.
   Note: machine-checked 1 to 4 (not the Android sheet) against a stub backend with 441 sparks. Spell check needs network once for the dictionary.
+- **Vector embeds in notes.** Checked in a browser against a stub backend at desktop and phone widths: `![[Drawing]]` and `![[Drawing.vec]]` render the drawing with a caption and an Edit button that opens the editor; `[[Drawing]]` stays a link; an edit in an open drawing tab shows in the embed before it is saved. Still to check: a drawing embedded on a canvas card, a drawing changed on another device, an animated drawing (frame 1 expected), real Google Drive.
+- **Vector animation: frames and onion skinning.** Checked in a browser against a stub backend at desktop and phone widths; real touch and real Drive unverified.
+  1. Open a `.vec` file: the strip under the canvas shows frame 1. Duplicate, then move a few points: frame 1 shows faintly behind frame 2.
+  2. + Frame adds an empty frame 3; draw on it. `,` and `.` step between frames; Play loops them at the set fps.
+  3. Reload: all frames are still there. A `.vec` file saved before this opens as one frame and saves unchanged in shape until a frame is added.
+  4. SVG/PNG export gives the frame being shown.
 - **Vector editor: Draw tool, Edge tool on empty canvas; whiteboard removed.**
   1. Open a `.vec` file, press D, draw a curve: on release it becomes points and lines. Raise Smoothing and draw again: fewer points. One Ctrl+Z removes the whole stroke.
   2. Start or end a stroke near an existing point: it joins that point.

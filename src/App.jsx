@@ -1676,6 +1676,28 @@ export default function App() {
     openFileInPane(activePaneId, SPARKS_FILE_ID);
   }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
 
+  // Content of a vector file that is open in a tab, unsaved edits included,
+  // so an embed of it (LinkEmbeds.jsx's VectorEmbed) shows what the editor
+  // shows. Recreated only when some open drawing's content changes.
+  const openVectorSeen = useRef({ contents: new Map(), version: 0 });
+  {
+    const seen = openVectorSeen.current;
+    const now = new Map();
+    Object.entries(buffers).forEach(([id, b]) => {
+      if (!b.loading && !b.loadError && filesByIdRef.current?.get(id)?.kind === 'vector') now.set(id, b.content);
+    });
+    if (now.size !== seen.contents.size || [...now].some(([id, c]) => seen.contents.get(id) !== c)) {
+      seen.contents = now;
+      seen.version += 1;
+    }
+  }
+  const openVectorKey = openVectorSeen.current.version;
+  const getOpenContent = useCallback((fileId) => {
+    const b = buffersRef.current[fileId];
+    return b && !b.loading && !b.loadError && filesByIdRef.current?.get(fileId)?.kind === 'vector' ? b.content : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openVectorKey]);
+
   const handlers = useMemo(
     () => ({
       token,
@@ -1715,6 +1737,7 @@ export default function App() {
       vaultIndexReady: vaultIndex.ready,
       vaultIndexProgress: vaultIndex.progress,
       getBody: vaultIndex.getBody,
+      getOpenContent,
       sparksByFileId: sparks.sparksByFileId,
       onOpenSparksForFile: (fileId) => {
         setSparkFocusFileId(fileId);
@@ -1743,6 +1766,7 @@ export default function App() {
       vaultIndex.ready,
       vaultIndex.progress,
       vaultIndex.getBody,
+      getOpenContent,
       sparks.sparksByFileId,
       sparksPage,
       workspaceApi,
@@ -1857,7 +1881,7 @@ export default function App() {
     return <OnboardingFlow step="loading" loadingLabel={label} loadingPct={pct} />;
   }
   if (EMBED_SPARK) {
-    return <SparkQuickCapture token={token} sparks={sparks.sparks} loaded={sparks.loaded} busy={sparks.busy} error={sparks.error} filesMeta={sync.filesMeta} getBody={vaultIndex.getBody} onSubmit={sparks.addSparkCapture} />;
+    return <SparkQuickCapture token={token} sparks={sparks.sparks} loaded={sparks.loaded} busy={sparks.busy} error={sparks.error} filesMeta={sync.filesMeta} getBody={vaultIndex.getBody} onSubmit={sparks.addSparkCapture} suggestSimilar={sparkSimilarity.suggestSimilar} saveSparks={sparks.saveSparks} deleteSpark={sparks.deleteSpark} />;
   }
   if (sync.filesMeta.length === 0 && sync.syncing) {
     const { label, pct } = loadingStepProps(sync.syncProgress);

@@ -77,6 +77,15 @@ export default defineConfig({
         // derives them from `base` above, so this works at both '/' (local
         // dev) and '/<repo>/' (GitHub Pages project site) without edits.
         categories: ['productivity', 'utilities'],
+        // "Share" on an Android screenshot offers the installed app; the
+        // POST is answered by public/share-target-sw.js, which opens the
+        // spark capture form with the picture attached.
+        share_target: {
+          action: `${base}share-target`,
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'screenshot', accept: ['image/*'] }] }
+        },
         icons: [
           // Icon `src` here is NOT automatically base-prefixed by
           // vite-plugin-pwa (long-standing upstream gap — see
@@ -104,6 +113,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        // Extra handlers for the generated worker; generateSW stays in charge
+        // of caching.
+        importScripts: [`${base}share-target-sw.js`],
         // Only the app shell (build output) is precached. Never precache
         // API responses or note bodies.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],

@@ -206,6 +206,15 @@ its props in `handlers.sparksPage`) + `SparkCaptureForm.jsx`
 entry points show in a floating Custom Tab sheet; `server/src/routes/
 auth.js` appends `?auth=` via the URL API so sign-in survives that query).
 See `android/README.md` for the three Android entry points.
+The compact view also has a Find tab (`SparkFinder.jsx`: search, edit,
+delete existing sparks). While a spark is typed, `SparkCaptureForm.jsx`
+lists the closest existing sparks (`useSparkSimilarity.js`'s
+`suggestSimilar`, a quiet worker lookup with no progress bar). An image
+shared to the installed PWA (manifest `share_target`) is caught by
+`public/share-target-sw.js` (pulled into the generated worker with
+workbox `importScripts`, so caching stays with `generateSW`), parked in
+a Cache entry and handed to the capture form by
+`lib/sharedScreenshot.js`.
 
 Similarity tools are part of the normal list, not a per-category mode.
 A spark carries a `sorted` flag (`s=1` in its metadata field). Sorted
@@ -300,7 +309,7 @@ src/
     sidebar/        ExplorerPanel (file tree, add menu); search/ SearchPanel; tags/ TagsPanel;
                      bookmarks/ BookmarksPanel; toc/ TocPanel
     sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
-                     SparkTriage.jsx, SparkFileMentions.jsx, SparkLookupPanel.jsx (3.9)
+                     SparkTriage.jsx, SparkFileMentions.jsx, SparkLookupPanel.jsx, SparkFinder.jsx (3.9)
     tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
     panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
                      layout saved per vault in localStorage `store_layout_<folderId>`),

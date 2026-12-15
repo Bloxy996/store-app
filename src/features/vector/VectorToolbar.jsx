@@ -138,6 +138,7 @@ function VectorToolbar(props) {
     onToggleProportionalScaling,
     onOpenImagePicker,
     viewMode,
+    locked = viewMode,
     onToggleViewMode,
     onUndo,
     onRedo,
@@ -161,7 +162,7 @@ function VectorToolbar(props) {
           none of it applies to a canvas you're only looking at, not
           editing. The view-mode toggle itself, plus zoom/undo/export,
           stay live outside of it. */}
-      <fieldset className="vector-toolbar-fieldset" disabled={viewMode}>
+      <fieldset className="vector-toolbar-fieldset" disabled={locked}>
         <div className="vector-toolbar-group">
           <span className="vector-toolbar-label">Stroke</span>
           <ColorAlphaField color={activeStyle.color} onChange={onSetColor} title="Edge/outline color for the next edge or circle you draw — drag the opacity slider to 0 for a transparent color" />

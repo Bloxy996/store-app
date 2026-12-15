@@ -800,3 +800,78 @@
     border-top: 1px solid var(--border);
   }
 }
+
+/* Animation frames strip under the canvas. */
+.vector-frames {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
+  font-size: 12px;
+  overflow-x: auto;
+}
+.vector-frame-list {
+  display: flex;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 44px;
+  overflow-x: auto;
+}
+.vector-frame {
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.vector-frame.active {
+  background: var(--bg-3);
+  color: var(--text-normal);
+  border-color: var(--text-muted);
+}
+.vector-frames-edit {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.vector-frames-edit:disabled {
+  opacity: 0.5;
+}
+.vector-frames-fps,
+.vector-frames-onion {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.vector-frames-fps input {
+  width: 44px;
+}
+.vector-onion {
+  pointer-events: none;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-linecap: round;
+}
+.vector-onion.prev {
+  opacity: 0.4;
+}
+.vector-onion.next {
+  opacity: 0.2;
+  stroke-dasharray: 6 5;
+}
