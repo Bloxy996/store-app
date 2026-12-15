@@ -25,7 +25,14 @@ function bumpSearchIndexVersion() {
 }
 
 
+// Bumped on every wipe. A Drive read that started before a sign-out can
+// finish after it; passing the epoch it started in to rememberBody keeps
+// that late result from being written back.
+let indexEpoch = 0;
+const currentIndexEpoch = () => indexEpoch;
+
 function releaseSearchIndex() {
+  indexEpoch += 1;
   noteBodyCache.clear();
   idbClear(STORE_BODIES).catch(() => {});
   bumpSearchIndexVersion();
@@ -36,7 +43,8 @@ function releaseSearchIndex() {
 // it is also kept on the device; without one the stored copy is dropped (it
 // can no longer be trusted) and the note is fetched again on the next load.
 // Storage failures (quota, private mode) only cost that refetch.
-function rememberBody(fileId, content, modifiedTime) {
+function rememberBody(fileId, content, modifiedTime, epoch = indexEpoch) {
+  if (epoch !== indexEpoch) return;
   noteBodyCache.set(fileId, content);
   (modifiedTime ? idbPut(STORE_BODIES, { fileId, modifiedTime, content }) : idbDeleteMany(STORE_BODIES, [fileId])).catch(() => {});
 }
@@ -88,12 +96,13 @@ function useVaultIndex(token, filesMeta) {
     if (!missing.length) return;
     inFlight.current = true;
     setBuilding(true);
+    const epoch = indexEpoch;
     let loaded = 0;
     setProgress({ loaded: 0, total: missing.length });
     await mapWithConcurrency(missing, FETCH_CONCURRENCY, async (file) => {
       try {
         const content = await withRetry(() => driveGetFileContent(token, file.id));
-        rememberBody(file.id, content, file.modifiedTime);
+        rememberBody(file.id, content, file.modifiedTime, epoch);
       } catch {
         // leave it unindexed; a later sync/search retry can pick it up
       }
@@ -179,4 +188,4 @@ function buildTagTree(tagRows) {
     });
 }
 
-export { noteBodyCache, rememberBody, forgetBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };
+export { noteBodyCache, rememberBody, currentIndexEpoch, forgetBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };

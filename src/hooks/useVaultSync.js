@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { bumpSearchIndexVersion, forgetBodies, rememberBody, releaseSearchIndex, seedBodiesFromDevice } from './useVaultIndex.js';
+import { bumpSearchIndexVersion, currentIndexEpoch, forgetBodies, rememberBody, releaseSearchIndex, seedBodiesFromDevice } from './useVaultIndex.js';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveGetFileContent, driveListFolderTree, driveListVaultContentInFolders } from '../lib/driveApi.js';
 import { idbDeleteMany, idbGetAll, idbPut, idbPutMany } from '../lib/indexedDb.js';
@@ -103,6 +103,7 @@ function useVaultSync(token, folder) {
     if (!token || !folder?.id) return;
     setSyncing(true);
     setSyncError('');
+    const epoch = currentIndexEpoch();
     try {
       setSyncProgress({ phase: 'listing-folders', loaded: 0, total: 0 });
       const rawRemoteFolders = await driveListFolderTree(token, folder.id);
@@ -141,7 +142,7 @@ function useVaultSync(token, folder) {
       setSyncProgress({ phase: 'fetching-content', loaded: 0, total: toFetch.length });
       const fetchResults = await mapWithConcurrency(toFetch, FETCH_CONCURRENCY, async (file) => {
         const content = await withRetry(() => driveGetFileContent(token, file.id));
-        rememberBody(file.id, content, file.modifiedTime); // seed the search/tag index for free
+        rememberBody(file.id, content, file.modifiedTime, epoch); // seed the search/tag index for free
         loaded += 1;
         setSyncProgress({ phase: 'fetching-content', loaded, total: toFetch.length });
         return { fileId: file.id, links: parseWikilinks(content), cachedAt: Date.now() };
