@@ -851,7 +851,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         return;
       }
     }
-    if (onDrawing && e.button === 0 && (tool === 'pan' || spaceDown || viewMode) && !dragRef.current) {
+    if (onDrawing && (e.button === 1 || (e.button === 0 && (tool === 'pan' || spaceDown || viewMode))) && !dragRef.current) {
       e.stopPropagation();
       containerRef.current.focus();
       beginPan(e);
