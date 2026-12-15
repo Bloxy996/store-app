@@ -216,6 +216,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             canAttachScreenshot={!isProxy(token)}
             checkSpelling={page ? similarity?.checkSpelling : undefined}
             checking={!!similarity?.job}
+            suggestSimilar={similarity?.suggestSimilar}
             onSubmit={(payload) => addSparkCapture(payload)}
           />
         </div>

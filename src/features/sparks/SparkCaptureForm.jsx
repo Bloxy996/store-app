@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconCheck, IconImage, IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
 import { allSparkCategoryPaths } from '../../lib/sparkStore.js';
@@ -139,13 +139,55 @@ function CaptureReport({ report }) {
 
 // `checkSpelling(lines)` (optional) -> [{ phrase, issues: [{ word, suggestion }] }]
 // or null; it runs in the background (hooks/useSparkSimilarity.js).
-function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachScreenshot = true, checkSpelling, checking }) {
+// `suggestSimilar(text)` (optional) -> [{ spark, score }] or null: the
+// existing sparks most like the line being typed, shown live so a duplicate
+// is noticed before it is added. `initialScreenshot` attaches a picture
+// handed in from outside (the Android share sheet).
+const SIMILAR_MIN_CHARS = 4;
+const SIMILAR_DELAY_MS = 450;
+
+function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachScreenshot = true, checkSpelling, checking, suggestSimilar, initialScreenshot }) {
   const [report, setReport] = useState(null);
   const [spelling, setSpelling] = useState(null);
   const [category, setCategory] = useState('');
   const [textLines, setTextLines] = useState('');
   const [linkedFileIds, setLinkedFileIds] = useState([]);
   const [screenshotFile, setScreenshotFile] = useState(null);
+  useEffect(() => {
+    if (initialScreenshot) setScreenshotFile(initialScreenshot);
+  }, [initialScreenshot]);
+
+  // The line the caret is on is the spark being written.
+  const [caretLine, setCaretLine] = useState('');
+  const [similar, setSimilar] = useState(null);
+  const [similarPending, setSimilarPending] = useState(false);
+  useEffect(() => {
+    if (!suggestSimilar) return undefined;
+    const query = caretLine.trim();
+    if (query.length < SIMILAR_MIN_CHARS) {
+      setSimilar(null);
+      setSimilarPending(false);
+      return undefined;
+    }
+    let stale = false;
+    setSimilarPending(true);
+    const timer = setTimeout(async () => {
+      const found = await suggestSimilar(query);
+      if (stale) return;
+      setSimilarPending(false);
+      if (found) setSimilar(found);
+    }, SIMILAR_DELAY_MS);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [caretLine, suggestSimilar]);
+  const trackCaret = (el) => {
+    const upTo = el.value.slice(0, el.selectionStart);
+    const start = upTo.lastIndexOf('\n') + 1;
+    const end = el.value.indexOf('\n', el.selectionStart);
+    setCaretLine(el.value.slice(start, end === -1 ? el.value.length : end));
+  };
   const fileInputRef = useRef(null);
 
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
@@ -156,6 +198,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     setTextLines('');
     setLinkedFileIds([]);
     setScreenshotFile(null);
+    setCaretLine('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -202,11 +245,28 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
             : 'Type a spark. One per line — each line becomes its own spark in this category.'
         }
         value={textLines}
-        onChange={(e) => setTextLines(e.target.value)}
+        onChange={(e) => {
+          setTextLines(e.target.value);
+          trackCaret(e.target);
+        }}
+        onSelect={(e) => trackCaret(e.target)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleSubmit();
         }}
       />
+      {suggestSimilar && (similar?.length > 0 || similarPending) && (
+        <div className="spark-report spark-similar" role="status" aria-label="Similar sparks">
+          <div className="spark-report-head">{similar?.length ? 'Similar sparks you already have' : 'Looking for similar sparks…'}</div>
+          {(similar || []).map(({ spark, score }) => (
+            <div className="spark-report-row" key={spark.id}>
+              <span className="spark-report-text">{spark.text}</span>
+              <span className="spark-report-note">
+                {spark.category} · {Math.round(score * 100)}%
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
       <div className="spark-capture-actions">
         <input

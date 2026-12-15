@@ -1859,7 +1859,7 @@ export default function App() {
     return <OnboardingFlow step="loading" loadingLabel={label} loadingPct={pct} />;
   }
   if (EMBED_SPARK) {
-    return <SparkQuickCapture token={token} sparks={sparks.sparks} loaded={sparks.loaded} busy={sparks.busy} error={sparks.error} filesMeta={sync.filesMeta} getBody={vaultIndex.getBody} onSubmit={sparks.addSparkCapture} />;
+    return <SparkQuickCapture token={token} sparks={sparks.sparks} loaded={sparks.loaded} busy={sparks.busy} error={sparks.error} filesMeta={sync.filesMeta} getBody={vaultIndex.getBody} onSubmit={sparks.addSparkCapture} suggestSimilar={sparkSimilarity.suggestSimilar} saveSparks={sparks.saveSparks} deleteSpark={sparks.deleteSpark} />;
   }
   if (sync.filesMeta.length === 0 && sync.syncing) {
     const { label, pct } = loadingStepProps(sync.syncProgress);
