@@ -208,8 +208,44 @@ function handleConfigsFor(box, pad = 0) {
   ];
 }
 
+// Ramer-Douglas-Peucker: drops the points of a freehand stroke that lie
+// within `tolerance` of the segment between their neighbours, so the stroke
+// becomes a handful of ordinary vertices instead of one per pointer event.
+function simplifyPath(points, tolerance) {
+  if (points.length < 3) return points.slice();
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const pa = points[a];
+    const pb = points[b];
+    const dx = pb.x - pa.x;
+    const dy = pb.y - pa.y;
+    const len = Math.hypot(dx, dy);
+    let worst = -1;
+    let worstDist = tolerance;
+    for (let i = a + 1; i < b; i++) {
+      const p = points[i];
+      // Distance to the segment, not the endless line through it, so a
+      // stroke that overshoots and doubles back keeps its turnaround.
+      const t = len === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - pa.x) * dx + (p.y - pa.y) * dy) / (len * len)));
+      const d = Math.hypot(p.x - pa.x - t * dx, p.y - pa.y - t * dy);
+      if (d > worstDist) {
+        worstDist = d;
+        worst = i;
+      }
+    }
+    if (worst > 0) {
+      keep[worst] = 1;
+      stack.push([a, worst], [worst, b]);
+    }
+  }
+  return points.filter((_, i) => keep[i]);
+}
 
 export {
+  simplifyPath,
   MOVE_THRESHOLD,
   GUIDE_LINE_SPAN,
   MeasurementLabel,

@@ -36,15 +36,7 @@ const IconPalette = (p) => <Svg {...p}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 
 
 const IconPen = (p) => <Svg {...p}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Svg>;
 
-const IconHighlighter = (p) => <Svg {...p}><path d="m9 11-6 6v3h9l3-3" /><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" /></Svg>;
-
-const IconEraser = (p) => <Svg {...p}><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8L13 21" /><path d="M22 21H7" /><path d="m5 11 9 9" /></Svg>;
-
-const IconHand = (p) => <Svg {...p}><path d="M18 11V6a2 2 0 0 0-4 0v5" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.300l-3.600-3.600a2 2 0 0 1 2.800-2.800L7 15" /></Svg>;
-
 const IconFlowKind = (p) => <Svg {...p}><rect x="8" y="3" width="8" height="5" rx="1" /><rect x="2" y="16" width="8" height="5" rx="1" /><rect x="14" y="16" width="8" height="5" rx="1" /><path d="M12 8v4M6 16v-4h12v4" /></Svg>;
-
-const IconBoardKind = (p) => <Svg {...p}><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M7 13c2-4 3 1 5-2s3-2 5-3" /><path d="M9 21l1.500-4M15 21l-1.500-4" /></Svg>;
 
 const IconLibrary = (p) => <Svg {...p}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></Svg>;
 
@@ -219,6 +211,6 @@ const IconUndo = (p) => <Svg {...p}><path d="M8 7 3 12l5 5" /><path d="M3 12h11a
 const IconRedo = (p) => <Svg {...p}><path d="M16 7 21 12l-5 5" /><path d="M21 12H10a6 6 0 0 0 0 12h2" /></Svg>;
 const IconWrench = (p) => <Svg {...p}><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L2 19l3 3 7.3-7.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2Z" /></Svg>;
 
-const ASSET_KIND_ICONS = { video: IconVideo, audio: IconAudio, file: IconFile, database: IconDatabase, canvas: IconCanvasKind, vector: IconVectorKind, flowchart: IconFlowKind, whiteboard: IconBoardKind, timeline: IconTimeline };
+const ASSET_KIND_ICONS = { video: IconVideo, audio: IconAudio, file: IconFile, database: IconDatabase, canvas: IconCanvasKind, vector: IconVectorKind, flowchart: IconFlowKind, timeline: IconTimeline };
 
-export { IconInbox, IconHome, IconBook, IconPen, IconHighlighter, IconEraser, IconHand, IconFlowKind, IconBoardKind, IconLibrary, IconPin, IconPanelRight, Svg, IconChevronRight, IconChevronDown, IconMenu, IconListTree, IconPalette, IconPlus, IconGraph, IconMaximize, IconExternalLink, IconFilePlus, IconFolderPlus, IconUpload, IconBraces, IconChartBar, IconChartLine, IconChartPie, IconTimeline, IconMoreVertical, IconEdit, IconTrash, IconX, IconPanelLeft, IconSearch, IconTag, IconZap, IconStar, IconStarFilled, IconRefresh, IconLogOut, IconFolder, IconDrive, IconSplitVertical, IconSplitHorizontal, IconEye, IconArrowLeft, IconArrowRight, IconSettings, IconHelp, IconSliders, IconInfo, IconImageMissing, IconCheck, IconVideo, IconAudio, IconFile, IconDownload, IconDatabase, IconTable, IconKanban, IconLayoutGrid, IconCalendar, IconHash, IconType, IconAlignLeft, IconCheckSquare, IconChevronsUpDown, IconGripVertical, IconPaperclip, IconLink2, IconTags, IconLoader, IconCommand, IconAlertTriangle, IconCanvasKind, IconZoomIn, IconZoomOut, IconFrame, IconStickyNote, IconImage, IconExpand, IconGrid, IconOfflineAvailable, IconVectorKind, IconCursorTool, IconVertexTool, IconEdgeTool, IconPolylineTool, IconEyedropperTool, IconFillTool, IconCircleTool, IconUndo, IconRedo, IconWrench, ASSET_KIND_ICONS };
+export { IconInbox, IconHome, IconBook, IconPen, IconFlowKind, IconLibrary, IconPin, IconPanelRight, Svg, IconChevronRight, IconChevronDown, IconMenu, IconListTree, IconPalette, IconPlus, IconGraph, IconMaximize, IconExternalLink, IconFilePlus, IconFolderPlus, IconUpload, IconBraces, IconChartBar, IconChartLine, IconChartPie, IconTimeline, IconMoreVertical, IconEdit, IconTrash, IconX, IconPanelLeft, IconSearch, IconTag, IconZap, IconStar, IconStarFilled, IconRefresh, IconLogOut, IconFolder, IconDrive, IconSplitVertical, IconSplitHorizontal, IconEye, IconArrowLeft, IconArrowRight, IconSettings, IconHelp, IconSliders, IconInfo, IconImageMissing, IconCheck, IconVideo, IconAudio, IconFile, IconDownload, IconDatabase, IconTable, IconKanban, IconLayoutGrid, IconCalendar, IconHash, IconType, IconAlignLeft, IconCheckSquare, IconChevronsUpDown, IconGripVertical, IconPaperclip, IconLink2, IconTags, IconLoader, IconCommand, IconAlertTriangle, IconCanvasKind, IconZoomIn, IconZoomOut, IconFrame, IconStickyNote, IconImage, IconExpand, IconGrid, IconOfflineAvailable, IconVectorKind, IconCursorTool, IconVertexTool, IconEdgeTool, IconPolylineTool, IconEyedropperTool, IconFillTool, IconCircleTool, IconUndo, IconRedo, IconWrench, ASSET_KIND_ICONS };

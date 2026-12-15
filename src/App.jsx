@@ -5,7 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconBook, IconHome, IconTimeline, IconBoardKind, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
+import { IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
@@ -77,7 +77,6 @@ const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes 
 const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   flowchart: { version: 1, nodes: [], edges: [] },
-  whiteboard: { version: 1, items: [] },
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] }
 };
 
@@ -1178,7 +1177,7 @@ export default function App() {
     [token, sync, activePaneId, openFileInPane]
   );
 
-  // Flowcharts, whiteboards and timelines start as an empty JSON document.
+  // Flowcharts and timelines start as an empty JSON document.
   const handleCreateDiagramIn = useCallback(
     (parentId, kind) => {
       const label = kind;
@@ -1677,6 +1676,28 @@ export default function App() {
     openFileInPane(activePaneId, SPARKS_FILE_ID);
   }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
 
+  // Content of a vector file that is open in a tab, unsaved edits included,
+  // so an embed of it (LinkEmbeds.jsx's VectorEmbed) shows what the editor
+  // shows. Recreated only when some open drawing's content changes.
+  const openVectorSeen = useRef({ contents: new Map(), version: 0 });
+  {
+    const seen = openVectorSeen.current;
+    const now = new Map();
+    Object.entries(buffers).forEach(([id, b]) => {
+      if (!b.loading && !b.loadError && filesByIdRef.current?.get(id)?.kind === 'vector') now.set(id, b.content);
+    });
+    if (now.size !== seen.contents.size || [...now].some(([id, c]) => seen.contents.get(id) !== c)) {
+      seen.contents = now;
+      seen.version += 1;
+    }
+  }
+  const openVectorKey = openVectorSeen.current.version;
+  const getOpenContent = useCallback((fileId) => {
+    const b = buffersRef.current[fileId];
+    return b && !b.loading && !b.loadError && filesByIdRef.current?.get(fileId)?.kind === 'vector' ? b.content : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openVectorKey]);
+
   const handlers = useMemo(
     () => ({
       token,
@@ -1716,6 +1737,7 @@ export default function App() {
       vaultIndexReady: vaultIndex.ready,
       vaultIndexProgress: vaultIndex.progress,
       getBody: vaultIndex.getBody,
+      getOpenContent,
       sparksByFileId: sparks.sparksByFileId,
       onOpenSparksForFile: (fileId) => {
         setSparkFocusFileId(fileId);
@@ -1744,6 +1766,7 @@ export default function App() {
       vaultIndex.ready,
       vaultIndex.progress,
       vaultIndex.getBody,
+      getOpenContent,
       sparks.sparksByFileId,
       sparksPage,
       workspaceApi,
@@ -1770,7 +1793,6 @@ export default function App() {
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
       { id: 'new-flowchart', label: 'Create new flowchart', icon: <IconFlowKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'flowchart') },
-      { id: 'new-whiteboard', label: 'Create new whiteboard', icon: <IconBoardKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'whiteboard') },
       { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
       { id: 'open-sparks', label: 'Open Sparks', icon: <IconZap size={15} />, run: () => openFileInPane(activePaneId, SPARKS_FILE_ID) },
