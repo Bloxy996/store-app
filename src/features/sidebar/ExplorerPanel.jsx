@@ -593,7 +593,13 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
   };
   // Dragging a selected row carries the whole selection; any other row goes alone.
   const dragNodes = (node) => (selectedIds.has(node.id) ? topLevelOf(selected, byId) : [node]).map((n) => ({ id: n.id, type: n.type }));
-  const moveMany = (items, targetId) => onMoveNodes(items.filter((it) => it.id !== targetId), targetId);
+  const moveMany = (items, targetId) => {
+    // Dropping a selection on one of its own folders, or inside one, would
+    // move only part of it: do nothing instead.
+    const ids = new Set(items.map((it) => it.id));
+    for (let p = targetId; p; p = byId.get(p)?.parentId) if (ids.has(p)) return;
+    onMoveNodes(items, targetId);
+  };
   const dropNodes = (e, targetId) => {
     const raw = e.dataTransfer.getData(DND_MIME);
     if (!raw) return;
