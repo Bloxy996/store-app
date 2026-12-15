@@ -1,23 +1,25 @@
+import { forceLink, forceManyBody, forceSimulation, forceX, forceY } from 'd3-force';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 
-// Lightweight force-directed layout for Graph View — no external physics or
-// graph library is pulled in; nodes repel each other, linked pairs attract
-// along a spring, and everything is nudged gently toward the center so the
-// graph doesn't drift off-canvas. It's a damped simulation (alpha decays
-// every tick, same idea as d3-force) so it settles and stops burning CPU on
-// its own a couple of seconds after opening, rather than running forever.
-// Positions/velocities/pinned-state live in a ref (not React state) since
-// they update every animation frame; `bump` below is the only piece of
-// this that touches React state, purely to trigger a re-render per tick.
-// `forces` mirrors Obsidian's own Forces panel (repel/link/linkDistance/
-// center) — GraphView exposes these as sliders; the defaults below are
-// this function's previous hardcoded constants, unchanged for anyone who
-// never touches the sliders.
+// Force-directed layout for Graph View, on d3-force: nodes repel each
+// other (Barnes-Hut, so a few thousand notes stay smooth), linked pairs
+// attract along a spring, and everything is pulled gently toward the
+// centre. It is ticked by hand from requestAnimationFrame and stops once
+// alpha has decayed, so it does not burn CPU after settling.
+// Positions live in a ref (not React state) since they change every frame;
+// `bump` only triggers the re-render. `pos` maps id -> the d3 node object
+// (GraphView reads and, while dragging, writes its x/y).
+// `forces` are GraphView's sliders. `repel` and `linkStrength` keep the
+// scale of the hand-written simulation this replaced (d3's repulsion falls
+// off with distance, not distance squared; REPEL_SCALE and REPEL_REACH were
+// picked so a graph settles to about the same size as before).
+const REPEL_SCALE = 100;
+const REPEL_REACH = 300;
 const DEFAULT_FORCES = { repel: 2400, linkStrength: 0.02, linkDistance: 95, center: 0.012 };
 
 function useForceGraph(nodeIds, edgeList, width, height, forces = DEFAULT_FORCES) {
-  const stateRef = useRef({ pos: new Map(), vel: new Map(), pinned: new Set() });
+  const stateRef = useRef({ pos: new Map(), pinned: new Set() });
   const alphaRef = useRef(1);
   const forcesRef = useRef(forces);
   forcesRef.current = forces;
@@ -29,20 +31,18 @@ function useForceGraph(nodeIds, edgeList, width, height, forces = DEFAULT_FORCES
   // center (so new nodes don't all stack at the origin and fling apart on
   // the first tick), and drop stale entries for nodes that no longer exist.
   useEffect(() => {
-    const { pos, vel, pinned } = stateRef.current;
+    const { pos, pinned } = stateRef.current;
     const idSet = new Set(nodeIds);
     nodeIds.forEach((id, i) => {
       if (!pos.has(id)) {
         const angle = (i / Math.max(1, nodeIds.length)) * Math.PI * 2;
         const r = Math.min(width, height) * 0.32;
-        pos.set(id, { x: width / 2 + Math.cos(angle) * r, y: height / 2 + Math.sin(angle) * r });
-        vel.set(id, { x: 0, y: 0 });
+        pos.set(id, { id, x: width / 2 + Math.cos(angle) * r, y: height / 2 + Math.sin(angle) * r, vx: 0, vy: 0 });
       }
     });
     Array.from(pos.keys()).forEach((id) => {
       if (!idSet.has(id)) {
         pos.delete(id);
-        vel.delete(id);
         pinned.delete(id);
       }
     });
@@ -51,98 +51,37 @@ function useForceGraph(nodeIds, edgeList, width, height, forces = DEFAULT_FORCES
 
   useEffect(() => {
     let cancelled = false;
-    const { pos, vel, pinned } = stateRef.current;
-    const DAMPING = 0.8;
-    // Repulsion is the O(n²) part of every tick; on a touch/coarse-pointer
-    // device (phones, tablets — weaker GPUs/CPUs, and this is exactly the
-    // kind of graph a vault's mobile session is most likely to open one-
-    // handed) skip it on alternate frames once the graph is big enough for
-    // that cost to matter. Springs + centering still run every frame, so
-    // the layout doesn't visibly change shape — repulsion just gets
-    // smoothed over two frames instead of recomputed every one, roughly
-    // halving the simulation's heaviest cost. Below the threshold (small
-    // graphs, the common case) this never kicks in at all.
-    const isCoarsePointer = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
-    const REPULSION_SKIP_THRESHOLD = 150;
-    let frameParity = 0;
+    const { pos, pinned } = stateRef.current;
+    const nodes = nodeIds.map((id) => pos.get(id)).filter(Boolean);
+    const links = edgeList.filter(([s, t]) => pos.has(s) && pos.has(t)).map(([s, t]) => ({ source: pos.get(s), target: pos.get(t) }));
+    const link = forceLink(links);
+    const charge = forceManyBody().theta(0.9).distanceMax(REPEL_REACH);
+    const cx = forceX(width / 2);
+    const cy = forceY(height / 2);
+    const sim = forceSimulation(nodes).stop().velocityDecay(0.2).alphaDecay(0.015).alphaMin(0).force('link', link).force('charge', charge).force('x', cx).force('y', cy);
 
     function step() {
       if (cancelled) return;
-      if (alphaRef.current > 0.008) {
-        const alpha = alphaRef.current;
-        const { repel: REPULSION, linkStrength: SPRING, linkDistance: SPRING_LEN, center: CENTER_PULL } = forcesRef.current;
-        const skipRepulsion = isCoarsePointer && nodeIds.length > REPULSION_SKIP_THRESHOLD && frameParity % 2 === 1;
-        frameParity++;
-        // Pairwise repulsion — O(n²), fine at the node counts a single
-        // vault's graph realistically reaches; spatial partitioning would
-        // be the next lever if that stops being true for very large vaults.
-        if (!skipRepulsion) {
-          for (let i = 0; i < nodeIds.length; i++) {
-            const a = pos.get(nodeIds[i]);
-            if (!a) continue;
-            for (let j = i + 1; j < nodeIds.length; j++) {
-              const b = pos.get(nodeIds[j]);
-              if (!b) continue;
-              let dx = a.x - b.x;
-              let dy = a.y - b.y;
-              const distSq = Math.max(dx * dx + dy * dy, 25);
-              const dist = Math.sqrt(distSq);
-              const force = (REPULSION * alpha) / distSq;
-              dx /= dist;
-              dy /= dist;
-              const va = vel.get(nodeIds[i]);
-              const vb = vel.get(nodeIds[j]);
-              va.x += dx * force;
-              va.y += dy * force;
-              vb.x -= dx * force;
-              vb.y -= dy * force;
-            }
-          }
-        }
-        edgeList.forEach(([s, t]) => {
-          const a = pos.get(s);
-          const b = pos.get(t);
-          if (!a || !b) return;
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-          const force = (dist - SPRING_LEN) * SPRING * alpha;
-          const fx = (dx / dist) * force;
-          const fy = (dy / dist) * force;
-          const va = vel.get(s);
-          const vb = vel.get(t);
-          va.x += fx;
-          va.y += fy;
-          vb.x -= fx;
-          vb.y -= fy;
-        });
-        nodeIds.forEach((id) => {
-          const p = pos.get(id);
-          const v = vel.get(id);
-          if (!p || !v) return;
-          v.x += (width / 2 - p.x) * CENTER_PULL * alpha;
-          v.y += (height / 2 - p.y) * CENTER_PULL * alpha;
-        });
-        nodeIds.forEach((id) => {
-          const p = pos.get(id);
-          const v = vel.get(id);
-          if (!p || !v) return;
-          if (pinned.has(id)) {
-            v.x = 0;
-            v.y = 0;
-          } else {
-            v.x *= DAMPING;
-            v.y *= DAMPING;
-            p.x += v.x;
-            p.y += v.y;
-          }
-        });
-        alphaRef.current *= 0.985;
-        bump((n) => n + 1);
-        rafRef.current = requestAnimationFrame(step);
-      } else {
+      if (alphaRef.current <= 0.008) {
         rafRef.current = null;
+        return;
       }
+      const f = forcesRef.current;
+      // d3 splits a spring's pull between its two ends; the old one applied it to both.
+      link.distance(f.linkDistance).strength(f.linkStrength * 2);
+      charge.strength(-f.repel / REPEL_SCALE);
+      cx.strength(f.center);
+      cy.strength(f.center);
+      // A pinned (dragged) node stays where GraphView last put it.
+      nodes.forEach((n) => {
+        const pin = pinned.has(n.id);
+        n.fx = pin ? n.x : null;
+        n.fy = pin ? n.y : null;
+      });
+      sim.alpha(alphaRef.current).tick();
+      alphaRef.current = sim.alpha();
+      bump((n) => n + 1);
+      rafRef.current = requestAnimationFrame(step);
     }
     stepRef.current = step;
     rafRef.current = requestAnimationFrame(step);
