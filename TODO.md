@@ -5,14 +5,6 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
-- **MIDI DAW editor for melodies/drum sequences.** Record voice input and
-  store the audio file; convert recorded audio to MIDI. Instruments:
-  piano, drum, synth (customizable), bass. Sequences are built as blocks
-  placed on a timeline and repeated; per-block markers on the timeline
-  adjust volume, reverb, etc. for that block. Needs a design pass:
-  audio-to-MIDI approach (library vs. hand-rolled pitch detection),
-  timeline/block data model, and audio-engine choice (Web Audio API
-  scheduling, latency).
 - **Image utility app.** View images; on mobile, capture photos of paper
   documents directly in-app. Square-select a region to save as its own
   image file with increased contrast applied (paper-to-PDF-style
@@ -64,6 +56,13 @@ _(none)_
   2. Reload: Search and Tags are complete straight away, with no "Indexing store…" for notes that did not change.
   3. Search for a common word: 50 files show, more load as you scroll.
   4. In the browser's network tab, `/api/drive/*` JSON responses carry `content-encoding`.
+- **MIDI editor (.song).** Checked in a browser against a stub backend at desktop width: new song, piano and drum patterns, placing blocks, repeat by dragging, play/stop, reload, and a 5-note sine-tone file turned into the right 5 notes. Unverified: a real microphone and real singing, saving the take's audio to Drive (needs Google sign-in), how it sounds, real touch, the exported .mid in another program.
+  1. Sidebar + → New song. Press + Piano, click the grid to add notes (drag right for longer ones, click a note to remove it). Play pattern plays it.
+  2. Click the timeline at the top: a block of the selected pattern appears. Drag it to move it, drag its right edge to repeat it. With the block selected, change Volume, Reverb and Transpose and hear the difference with Play song.
+  3. + Synth: Wave, Attack, Release, Cutoff and Detune change the synth sound for the whole song.
+  4. Record, sing a few notes, Stop recording: a take appears, and an audio file is saved next to the song. "To notes" adds a piano pattern with the notes.
+  5. The download button saves a .mid that opens in another music program.
+  6. On a phone: everything is reachable; lists scroll by swiping and a tap adds a note.
 - **Graph view on d3-force.** Checked in a browser against a stub backend with 3,012 notes: the graph renders and settles. Dragging a node, the settings sliders, phone width and a real vault are unverified.
   1. Open Graph view on a large vault: the nodes spread out and come to rest within a few seconds, and panning stays smooth.
   2. Drag a node: its neighbours follow and settle again. Change the repel and link sliders: the layout reacts.

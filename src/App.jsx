@@ -5,7 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
@@ -77,7 +77,8 @@ const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes 
 const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   flowchart: { version: 1, nodes: [], edges: [] },
-  timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] }
+  timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
+  song: { version: 1, bpm: 110, lanes: 4, patterns: [], clips: [], recordings: [] }
 };
 
 export default function App() {
@@ -1796,6 +1797,7 @@ export default function App() {
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
       { id: 'new-flowchart', label: 'Create new flowchart', icon: <IconFlowKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'flowchart') },
       { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
+      { id: 'new-song', label: 'Create new song (MIDI editor)', icon: <IconAudio size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'song') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
       { id: 'open-sparks', label: 'Open Sparks', icon: <IconZap size={15} />, run: () => openFileInPane(activePaneId, SPARKS_FILE_ID) },
       { id: 'open-codex', label: 'Open Codex', icon: <IconBook size={15} />, run: () => openFileInPane(activePaneId, CODEX_FILE_ID) },

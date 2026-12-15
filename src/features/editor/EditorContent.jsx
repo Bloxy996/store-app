@@ -16,6 +16,7 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 // kind is actually opened keeps them out of the note-editing hot path's
 // bundle. See CLAUDE.md "Mobile performance & bundle size".
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
+const SongEditorView = lazy(() => import('../song/SongEditorView.jsx').then((m) => ({ default: m.SongEditorView })));
 const FlowchartView = lazy(() => import('../flowchart/FlowchartView.jsx').then((m) => ({ default: m.FlowchartView })));
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
@@ -181,6 +182,14 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <FlowchartView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'song') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <SongEditorView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} />
       </Suspense>
     );
   }
