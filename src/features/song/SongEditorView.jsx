@@ -148,7 +148,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     const id = newId('pat');
     const now = docRef.current;
     const count = now.patterns.filter((p) => p.instrument === instrument).length + 1;
-    commit({ ...now, patterns: [...now.patterns, { id, name: `${INSTRUMENT_LABELS[instrument]} ${count}`, instrument, bars: 1, notes: [], ...extra }] });
+    commit({ ...now, patterns: [...now.patterns, { id, name: `${INSTRUMENT_LABELS[instrument]} ${count}`, instrument, bars: 1, notes: [], ...extra }] }, now);
     setPatternId(id);
     return id;
   };
@@ -304,7 +304,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       setBusy('');
     }
     const now = docRef.current;
-    commit({ ...now, recordings: [...now.recordings, { name, fileId }] });
+    commit({ ...now, recordings: [...now.recordings, { name, fileId }] }, now);
   };
   const toggleRecord = async () => {
     if (recording) {
