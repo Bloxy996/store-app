@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconCheck, IconLoader, IconMessage, IconSettings, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
+import { IconCheck, IconFolder, IconListTree, IconLoader, IconMessage, IconSliders, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
-import { MODELS, normalizeCitations, askGroq, buildMessages, buildPassages, getChatKey, getChatModel, messagesToText, retrieve, setChatKey, setChatModel } from './chatEngine.js';
+import { normalizeCitations, askModel, buildMessages, buildPassages, loadChatSettings, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
+import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
+import { ChatSidebar } from './ChatSidebar.jsx';
+import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
 
 // The conversation outlives the tab being closed and reopened; it is not
@@ -12,28 +15,67 @@ let savedMessages = [];
 let savedFor = '';
 let nextId = 1;
 
-// Answer text with its [n] citations turned into buttons.
-function AnswerText({ text, sources, onOpenSource }) {
-  const parts = text.split(/(\[\d+\])/g);
+// The ticks of the scope panel, per store and project, kept in this browser.
+const scopeStorageKey = (storeId, scopeId) => `store-chat-scope:${storeId}:${scopeId}`;
+function loadTicks(storeId, scopeId) {
+  try {
+    const v = JSON.parse(localStorage.getItem(scopeStorageKey(storeId, scopeId)) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+function saveTicks(storeId, scopeId, ticks) {
+  try {
+    if (Object.keys(ticks).length) localStorage.setItem(scopeStorageKey(storeId, scopeId), JSON.stringify(ticks));
+    else localStorage.removeItem(scopeStorageKey(storeId, scopeId));
+  } catch {
+    // Storage unavailable: the scope lasts for this page only.
+  }
+}
+
+// A question with its @[[…]] references drawn as chips.
+function QuestionText({ text }) {
   return (
     <div className="chat-text">
-      {parts.map((part, i) => {
-        const m = /^\[(\d+)\]$/.exec(part);
-        const src = m && sources?.[Number(m[1]) - 1];
-        if (!src) {
-          // Just the two inline marks models use most: **bold** and `code`.
-          return part.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((bit, j) =>
-            bit.startsWith('**') && bit.length > 4 ? <strong key={`${i}-${j}`}>{bit.slice(2, -2)}</strong>
-              : bit.startsWith('`') && bit.length > 2 ? <code key={`${i}-${j}`}>{bit.slice(1, -1)}</code>
-                : <span key={`${i}-${j}`}>{bit}</span>
-          );
-        }
-        return (
-          <button key={i} className="chat-cite" title={src.kind === 'note' ? `${src.label}\n\n${src.text}` : src.text} onClick={() => onOpenSource(src)}>
-            {m[1]}
-          </button>
-        );
-      })}
+      {text.split(MENTION_RE).map((part, i) => (i % 2 ? <span key={i} className="chat-mention">@{part}</span> : <span key={i}>{part}</span>))}
+    </div>
+  );
+}
+
+// Answer text with its [n] citations turned into buttons.
+// [n] → a link the Markdown renderer keeps, outside code so examples stay as written.
+function linkCitations(text, sources) {
+  let fenced = false;
+  return text
+    .split('\n')
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) {
+        fenced = !fenced;
+        return line;
+      }
+      if (fenced) return line;
+      return line
+        .split(/(`[^`]+`)/g)
+        .map((bit) => (bit.startsWith('`') ? bit : bit.replace(/\[(\d+)\](?!\()/g, (m, n) => (sources?.[Number(n) - 1] ? `[${n}](#cite-${n})` : m))))
+        .join('');
+    })
+    .join('\n');
+}
+
+// An answer as Markdown, its [n] citations as buttons that open the source.
+function AnswerText({ text, sources, onOpenSource, md }) {
+  const blocks = useMemo(() => renderMarkdownBlocks(linkCitations(text, sources), md.handlers, md.linkIndex, 'chat'), [text, sources, md]);
+  const onClick = (e) => {
+    const a = e.target.closest?.('a[href^="#cite-"]');
+    if (!a) return;
+    e.preventDefault();
+    const src = sources?.[Number(a.getAttribute('href').slice(6)) - 1];
+    if (src) onOpenSource(src);
+  };
+  return (
+    <div className="chat-text chat-md" onClick={onClick}>
+      {blocks}
     </div>
   );
 }
@@ -137,13 +179,16 @@ function copyText(text) {
   ]);
 }
 
-function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
+function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
   const [messages, setMessages] = useState(() => (savedFor === storeId ? savedMessages : []));
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
-  const [apiKey, setApiKey] = useState(getChatKey);
-  const [model, setModel] = useState(getChatModel);
-  const [showSettings, setShowSettings] = useState(false);
+  const [settings, setSettings] = useState(loadChatSettings);
+  const [sideTab, setSideTab] = useState(''); // '', 'scope' or 'model'
+  const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
+  const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
+  const [mention, setMention] = useState(null); // { query, start, index } while "@…" is being typed
+  const inputRef = useRef(null);
   const [pasteFor, setPasteFor] = useState(null); // sources of the prompt copied for another assistant
   const [pasteText, setPasteText] = useState('');
   const [manualPrompt, setManualPrompt] = useState(''); // the prompt, when the clipboard refused it
@@ -158,10 +203,33 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
   }, [messages, status]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  // Another project (or store) has its own ticks.
+  if (ticksFor !== `${storeId}:${scopeId}`) {
+    setTicksFor(`${storeId}:${scopeId}`);
+    setTicks(loadTicks(storeId, scopeId));
+  }
+  const roots = useMemo(() => buildScopeTree(tree, sparks, sparkCategories), [tree, sparks, sparkCategories]);
+  const scopeState = useMemo(() => resolveScope(roots, ticks), [roots, ticks]);
+  const targets = useMemo(() => mentionTargets(roots), [roots]);
+  const mentionHits = useMemo(() => (mention ? searchMentions(targets, mention.query) : []), [targets, mention?.query]);
+  const cfg = providerSettings(settings);
+  const provider = providerInfo(settings.provider);
+  const picked = roots.reduce((n, r) => n + scopeState.get(r.key).picked, 0);
+  const total = roots.reduce((n, r) => n + r.count, 0);
+
+  const changeTicks = (next) => {
+    setTicks(next);
+    saveTicks(storeId, scopeId, next);
+  };
+  const changeSettings = (next) => {
+    setSettings(next);
+    saveChatSettings(next);
+  };
+
   const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
   const push = (m) => setMessages((prev) => [...prev, { id: nextId++, ...m }]);
 
-  const addReply = (replyText, sources) => {
+  const addReply = (replyText, sources, extra = {}) => {
     const parsed = parseApplyXml(replyText);
     const hasChanges = !parsed.parseError;
     push({
@@ -170,7 +238,8 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
       sources,
       changes: hasChanges ? parsed : null,
       scopeId,
-      changeState: hasChanges ? 'pending' : null
+      changeState: hasChanges ? 'pending' : null,
+      ...extra
     });
   };
 
@@ -179,26 +248,38 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
     setStatus('Reading the store…');
     if (!indexReady) await ensureIndexed();
     const { files, folders } = flattenVaultTree(tree);
-    const notes = files.map((f) => ({ id: f.id, path: f.path, content: getBody(f.id) || '' }));
-    const picked = await retrieve(question, buildPassages(notes, sparks), (p) =>
-      setStatus(p.total ? `${p.label} ${p.done}/${p.total}…` : `${p.label}…`)
+    // What is ticked in the scope panel, plus whatever the question references with @.
+    const inScope = scopeFilters(roots, ticks);
+    const named = resolveMentions(question, roots);
+    const notes = files.filter((f) => inScope.note(f.id) || named.note(f.id)).map((f) => ({ id: f.id, path: f.path, content: getBody(f.id) || '' }));
+    const pool = sparks.filter((s) => inScope.spark(s) || named.spark(s));
+    const pinnedSparks = new Set(named.any ? sparks.filter(named.spark).map((s) => s.id) : []);
+    const { maxPassages, contextChars, historyTurns } = retrievalSettings(settings);
+    const picked = await retrieve(
+      question,
+      buildPassages(notes, pool),
+      (p) => setStatus(p.total ? `${p.label} ${p.done}/${p.total}…` : `${p.label}…`),
+      { pinned: (p) => (p.kind === 'note' ? named.note(p.id) : pinnedSparks.has(p.id)), maxPassages, contextChars }
     );
-    const history = messages.filter((m) => m.text && !m.error).map((m) => ({ role: m.role, text: m.text }));
-    return { picked, prompt: buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path) }) };
+    const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
+    return { picked, unknown: named.unknown, prompt: buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns }) };
   };
 
   const run = async (viaCopy) => {
     const question = input.trim();
     if (!question || status) return;
-    if (!viaCopy && !apiKey) {
-      setShowSettings(true);
+    // A local server may need no key; the hosted services all do.
+    if (!viaCopy && (!cfg.model || !cfg.baseUrl || (!cfg.key && settings.provider !== 'custom'))) {
+      setSideTab('model');
       return;
     }
+    setMention(null);
     setInput('');
     setPasteFor(null);
     push({ role: 'user', text: question });
     try {
-      const { picked, prompt } = await prepare(question);
+      const { picked, prompt, unknown } = await prepare(question);
+      if (unknown.length) push({ role: 'assistant', note: true, text: `Nothing in this store is called ${unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` });
       if (viaCopy) {
         const text = messagesToText(prompt);
         const copied = await copyText(text);
@@ -216,8 +297,8 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
       } else {
         setStatus('Thinking…');
         abortRef.current = new AbortController();
-        const reply = await askGroq({ key: apiKey, model, messages: prompt, signal: abortRef.current.signal });
-        addReply(reply, picked);
+        const reply = await askModel({ providerId: settings.provider, cfg, messages: prompt, signal: abortRef.current.signal });
+        addReply(reply.text, picked, { reasoning: reply.reasoning, meta: `${cfg.model}${reply.usage?.total_tokens ? ` · ${reply.usage.total_tokens.toLocaleString()} tokens` : ''}` });
       }
     } catch (err) {
       if (err.name !== 'AbortError' && err.message !== CANCELLED) push({ role: 'assistant', error: true, text: err.message || 'Something went wrong.' });
@@ -262,72 +343,66 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
   };
 
   const openSource = (src) => (src.kind === 'note' ? onOpenNote(src.id) : onOpenSparks());
-  const saveKey = (v) => {
-    setApiKey(v.trim());
-    setChatKey(v);
+  // Puts the chosen reference where "@…" was being typed.
+  const pickMention = (t) => {
+    const el = inputRef.current;
+    const end = el ? el.selectionStart : input.length;
+    const insert = `${mentionText(t.target)} `;
+    const next = input.slice(0, mention.start) + insert + input.slice(end);
+    setInput(next);
+    setMention(null);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(mention.start + insert.length, mention.start + insert.length);
+    });
+  };
+  const trackMention = (text, caret) => {
+    const m = mentionAtCaret(text, caret);
+    setMention(m ? { ...m, index: 0 } : null);
   };
 
   return (
-    <div className="chat-page">
+    <div className={`chat-page ${sideTab ? 'with-side' : ''}`}>
+      <div className="chat-main">
       <div className="chat-header">
         <IconMessage size={14} />
         <span className="chat-title">Chat</span>
-        <select
-          className="ui-select chat-model"
-          value={model}
-          onChange={(e) => {
-            setModel(e.target.value);
-            setChatModel(e.target.value);
-          }}
-          aria-label="Model"
-        >
-          {MODELS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-        <button className={`ui-btn ghost ${showSettings ? 'active' : ''}`} onClick={() => setShowSettings((v) => !v)} title="API key">
-          <IconSettings size={13} /> Key
+        <button className={`ui-btn ghost ${sideTab === 'scope' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'scope' ? '' : 'scope'))} title="Choose which notes and sparks the chat may read">
+          <IconListTree size={13} /> {picked === total ? 'Whole store' : `${picked}/${total}`}
+        </button>
+        <button className={`ui-btn ghost chat-model-btn ${sideTab === 'model' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'model' ? '' : 'model'))} title={`${provider.label}: model, key and request settings`}>
+          <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
         <button className="ui-btn ghost" onClick={() => { abortRef.current?.abort(); setMessages([]); setPasteFor(null); }} disabled={!messages.length} title="Clear this conversation">
           <IconTrash size={13} /> New
         </button>
       </div>
-      {showSettings && (
-        <div className="chat-settings">
-          <label className="ui-label" htmlFor="chat-key">Groq API key</label>
-          <input
-            id="chat-key"
-            className="ui-input"
-            type="password"
-            autoComplete="off"
-            placeholder="gsk_…"
-            value={apiKey}
-            onChange={(e) => saveKey(e.target.value)}
-          />
-          <p className="muted chat-hint">
-            Free at console.groq.com → API Keys. The key is kept in this browser only and sent only to Groq. Without a key, use Copy for
-            Claude.
-          </p>
-        </div>
-      )}
       <div className="chat-list" ref={listRef}>
         {!messages.length && (
           <div className="chat-empty">
             <p>Ask about anything in your notes and sparks. Answers cite where they come from.</p>
+            <p className="muted">Type @ to point it at a note, a folder or a spark category.</p>
             <p className="muted">It can also make changes: "add a spark about…", "make a note in Ideas listing…", "in Boss ideas, change…". You approve each change first.</p>
           </div>
         )}
         {messages.map((m) => (
           <div key={m.id} className={`chat-msg ${m.role} ${m.error ? 'error' : ''} ${m.note ? 'note' : ''}`}>
-            {m.role === 'user' || m.error || m.note ? (
+            {m.role === 'user' ? (
+              <QuestionText text={m.text} />
+            ) : m.error || m.note ? (
               <div className="chat-text">{m.text}</div>
             ) : (
               <>
-                {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} />}
+                {m.reasoning && (
+                  <details className="chat-reasoning">
+                    <summary>Reasoning</summary>
+                    <div className="chat-reasoning-text">{m.reasoning}</div>
+                  </details>
+                )}
+                {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} md={markdown} />}
                 {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
                 <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />
+                {m.meta && <div className="chat-meta">{m.meta}</div>}
               </>
             )}
           </div>
@@ -353,13 +428,55 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
         </div>
       )}
       <div className="chat-composer">
+        {mention && mentionHits.length > 0 && (
+          <div className="chat-mentions ui-pop" role="listbox">
+            {mentionHits.map((t, i) => (
+              <button
+                key={t.target}
+                role="option"
+                aria-selected={i === mention.index}
+                className={`chat-mention-row ${i === mention.index ? 'active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickMention(t)}
+              >
+                {t.kind === 'note' ? <IconFile size={12} /> : t.kind === 'folder' ? <IconFolder size={12} /> : <IconZap size={12} />}
+                <span className="chat-mention-label">{t.label}</span>
+                <span className="chat-mention-hint">{t.hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
+          ref={inputRef}
           className="ui-input chat-input"
           rows={2}
-          placeholder="Ask your store, or tell it what to change…"
+          placeholder="Ask your store, or tell it what to change… (@ to reference a note)"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            trackMention(e.target.value, e.target.selectionStart);
+          }}
+          onClick={(e) => trackMention(e.target.value, e.target.selectionStart)}
+          onBlur={() => setMention(null)}
           onKeyDown={(e) => {
+            if (mention && mentionHits.length) {
+              const move = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+              if (move) {
+                e.preventDefault();
+                setMention({ ...mention, index: (mention.index + move + mentionHits.length) % mentionHits.length });
+                return;
+              }
+              if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                pickMention(mentionHits[Math.min(mention.index, mentionHits.length - 1)]);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setMention(null);
+                return;
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               run(false);
@@ -377,6 +494,8 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
           </button>
         </div>
       </div>
+      </div>
+      {sideTab && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} settings={settings} onSettings={changeSettings} />}
     </div>
   );
 }

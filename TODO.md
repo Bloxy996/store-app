@@ -34,6 +34,11 @@ _(none)_
   2. Ask something your notes answer; check the numbered sources open the right note.
   3. Ask it to edit a note and add a spark; check the preview, Apply, then Undo.
   4. Remove the key, use Copy for Claude, paste Claude's reply back and Apply.
+- **Chat: scope panel, @ references, model settings, Markdown answers.** Checked in a browser against a stub backend and a stub model service (the "Other" service pointed at it): unticking Notes left only sparks in the sources, `@[[Ideas]]` put that note first although unticked, `@[[sparks:apps]]` gave only that category, an unknown reference was reported, the model list loaded, the chosen settings and extra fields arrived in the request, the scope survived a reload, and an answer with a heading, list, table, code and citations was drawn as Markdown. Not checked: real Groq, OpenRouter or Gemini (no key), a real phone, real Drive.
+  1. Open Chat, press the second header button, paste your Groq key and press Load: every model your key can use is in the Model list.
+  2. Set a reasoning level and ask a question; the line under the answer names the model used.
+  3. Press the first header button, untick a folder, ask about something only in that folder: it is not in Sources.
+  4. Type @, pick that folder, ask again: it is in Sources.
 - **New file kinds: flowchart, asset library.** Both are on `main`. Not re-checked in a browser since later work was merged on top.
   1. Files → add menu → new flowchart (`.flow`): add two shapes from the toolbar, drag the round handle on one onto the other: an arrow joins them. Double-click a shape to edit its text. Reload: the chart is still there.
   2. Grid button in the left ribbon (or "Open asset library" in the command palette): images, video and audio in the store are listed. Filter by type, folder or name; click a card to open the file.
