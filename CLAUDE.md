@@ -310,13 +310,6 @@ for Claude" copies the identical prompt, and a pasted reply goes
 through the same parser, so the command format has one definition
 (`APPLY_FORMAT_PROMPT`) for the app, Groq and any other assistant.
 
-Citations are `[n]`; `normalizeCitations` rewrites gpt-oss's own
-`【n†L1-L4】` form to that. The model cites a passage, not a sentence, so
-`citedSentences` picks the passage sentence sharing the most words with
-the answer; Sources marks it, and opening a source parks it in
-`lib/noteJump.js`, which `CodeMirrorNoteEditor.jsx` takes once the note's
-content is loaded to select it and scroll it into view (edit view only).
-
 ## 4. Mobile performance
 
 Priority, not just a desktop app: code-split anything outside the

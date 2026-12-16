@@ -3,8 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconCheck, IconLoader, IconMessage, IconSettings, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
-import { MODELS, normalizeCitations, citedSentences, askGroq, buildMessages, buildPassages, getChatKey, getChatModel, messagesToText, retrieve, setChatKey, setChatModel } from './chatEngine.js';
-import { requestNoteJump } from '../../lib/noteJump.js';
+import { MODELS, normalizeCitations, askGroq, buildMessages, buildPassages, getChatKey, getChatModel, messagesToText, retrieve, setChatKey, setChatModel } from './chatEngine.js';
 import './chat.css';
 
 // The conversation outlives the tab being closed and reopened; it is not
@@ -30,25 +29,12 @@ function AnswerText({ text, sources, onOpenSource }) {
           );
         }
         return (
-          <button key={i} className="chat-cite" title={src.kind === 'note' ? `${src.label}\n\n${src.text}` : src.text} onClick={() => onOpenSource(src, Number(m[1]))}>
+          <button key={i} className="chat-cite" title={src.kind === 'note' ? `${src.label}\n\n${src.text}` : src.text} onClick={() => onOpenSource(src)}>
             {m[1]}
           </button>
         );
       })}
     </div>
-  );
-}
-
-// A source's passage with the sentence the answer leans on marked.
-function Passage({ text, mark }) {
-  const at = mark ? text.indexOf(mark) : -1;
-  if (at < 0) return text;
-  return (
-    <>
-      {text.slice(0, at)}
-      <mark>{mark}</mark>
-      {text.slice(at + mark.length)}
-    </>
   );
 }
 
@@ -58,7 +44,7 @@ function Sources({ text, sources, onOpenSource }) {
     const nums = new Set((text.match(/\[(\d+)\]/g) || []).map((c) => Number(c.slice(1, -1))));
     const rows = sources.map((s, i) => ({ s, n: i + 1 }));
     const used = rows.filter((r) => nums.has(r.n));
-    return { rows: used.length ? used : rows, anyCited: used.length > 0, sentences: citedSentences(text, sources) };
+    return { rows: used.length ? used : rows, anyCited: used.length > 0 };
   }, [text, sources]);
   if (!sources.length) return null;
   return (
@@ -67,12 +53,12 @@ function Sources({ text, sources, onOpenSource }) {
         {cited.anyCited ? `${cited.rows.length} source${cited.rows.length === 1 ? '' : 's'}` : `${cited.rows.length} passages read, none cited`}
       </summary>
       {cited.rows.map(({ s, n }) => (
-        <button key={n} className="chat-source" title={s.kind === 'note' ? 'Open this note' : 'Open Sparks'} onClick={() => onOpenSource(s, n)}>
+        <button key={n} className="chat-source" title={s.kind === 'note' ? 'Open this note' : 'Open Sparks'} onClick={() => onOpenSource(s)}>
           <span className="chat-source-n">{n}</span>
           {s.kind === 'note' ? <IconFile size={12} /> : <IconZap size={12} />}
           <span className="chat-source-body">
             <span className="chat-source-label">{s.kind === 'note' ? s.label.replace(/^vault\//, '') : s.label}</span>
-            <span className={`chat-source-text${cited.sentences[n] ? ' marked' : ''}`}><Passage text={s.text} mark={cited.sentences[n]} /></span>
+            <span className="chat-source-text">{s.text}</span>
           </span>
         </button>
       ))}
@@ -275,12 +261,7 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
     }
   };
 
-  const openSource = (src, n, msg) => {
-    if (src.kind !== 'note') return onOpenSparks();
-    // Land on the matched sentence, else on the start of the passage.
-    requestNoteJump(src.id, { passage: src.text, sentence: citedSentences(msg.text, msg.sources)[n] });
-    return onOpenNote(src.id);
-  };
+  const openSource = (src) => (src.kind === 'note' ? onOpenNote(src.id) : onOpenSparks());
   const saveKey = (v) => {
     setApiKey(v.trim());
     setChatKey(v);
@@ -344,9 +325,9 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
               <div className="chat-text">{m.text}</div>
             ) : (
               <>
-                {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={(src, n) => openSource(src, n, m)} />}
+                {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} />}
                 {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
-                <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={(src, n) => openSource(src, n, m)} />
+                <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />
               </>
             )}
           </div>
