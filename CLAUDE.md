@@ -285,6 +285,31 @@ compileVault.js`'s XML format rather than having its own), images→PDF
 base64 images out of the open note (`lib/embeddedImages.js`). (A fourth,
 a YouTube-audio-to-vault downloader via yt-dlp/ffmpeg, was removed.)
 
+### 3.11 Chat (store-scoped assistant)
+
+`features/chat/` — a full page in a tab (pseudo-file `__chat__`, kind
+`chat`, per 3.6; props in `handlers.chatPage`). `chatEngine.js` (no
+React) splits notes into ~700-character passages that are exact slices
+of the note, adds every spark, ranks them against the question (word
+overlap, then the similarity worker's `rank` op — the same MiniLM as
+3.9, no second model) and builds one prompt with numbered sources,
+capped at 14 passages / ~9,000 characters because Groq's free plan
+allows about 8,000 tokens a minute. `ChatView.jsx` sends it straight
+from the browser to Groq's OpenAI-compatible endpoint with the user's
+own key (`localStorage`, `store-chat-groq-key`); there is no shared key
+and nothing goes through `server/`. Never add a key to the repo or the
+build.
+
+The model never writes. It replies with the Compile/Apply commands
+(`compile/compileVault.js`: `<update>`, `<create>`, `<delete>`, plus
+`<spark>`), `parseApplyXml` (tolerant of prose and code fences around
+the blocks) turns them into a preview, and only the user's Apply calls
+`App.jsx`'s `applyCompiledChanges`, the same function Compile/Apply
+uses. It returns undo data that `undoAppliedChanges` reverses. "Copy
+for Claude" copies the identical prompt, and a pasted reply goes
+through the same parser, so the command format has one definition
+(`APPLY_FORMAT_PROMPT`) for the app, Groq and any other assistant.
+
 ## 4. Mobile performance
 
 Priority, not just a desktop app: code-split anything outside the
@@ -382,6 +407,7 @@ src/
     graph/          useForceGraph.js (d3-force simulation, Barnes-Hut repulsion,
                      so thousands of nodes stay smooth), graphSettings.js, graphPaneFile.js (3.6),
                      GraphView.jsx
+    chat/           chatEngine.js (passages, ranking, prompt, Groq call), ChatView.jsx
     compile/        compileVault.js (vault <-> XML for LLM mass-editing), CompilePanel.jsx
     palette/        PaletteModal.jsx
     help/           HelpModal.jsx — keep in sync, section 6

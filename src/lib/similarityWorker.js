@@ -1,9 +1,9 @@
 // Web Worker that runs the similarity engine (statementsEngine.js: model
 // download, embeddings, sorting) off the main thread, so the page stays
 // responsive while thousands of sparks are processed. One job per message:
-//   in:  { id, op: 'sort' | 'place' | 'search' | 'lookup' | 'spell', ...args }
+//   in:  { id, op: 'sort' | 'place' | 'search' | 'rank' | 'lookup' | 'spell', ...args }
 //   out: { id, progress: { label, done, total } }*, then { id, result } or { id, error }
-import { lookupMatches, placeOrder, similarityScores, sortOrder } from './statementsEngine.js';
+import { lookupMatches, placeOrder, semanticScores, similarityScores, sortOrder } from './statementsEngine.js';
 import { spellcheckPhrases } from './spellcheck.js';
 
 self.onmessage = async ({ data }) => {
@@ -14,6 +14,7 @@ self.onmessage = async ({ data }) => {
     if (op === 'sort') result = await sortOrder(data.texts, null, onProgress);
     else if (op === 'place') result = await placeOrder(data.texts, data.freshCount, null, onProgress);
     else if (op === 'search') result = await similarityScores(data.query, data.texts, null, onProgress);
+    else if (op === 'rank') result = await semanticScores(data.query, data.texts, onProgress);
     else if (op === 'lookup') result = await lookupMatches(data.queries, data.texts, data.n, null, onProgress);
     else if (op === 'spell') result = await spellcheckPhrases(data.phrases, onProgress);
     else throw new Error(`Unknown job: ${op}`);

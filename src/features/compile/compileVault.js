@@ -105,7 +105,12 @@ To create a new note, use <create> with the note's full content as its text. The
 </create>
 
 To delete a note, use a self-closing <delete>.
-<delete path="vault/Projects/Old Note.md" />`;
+<delete path="vault/Projects/Old Note.md" />
+
+To add a spark (a one-line idea), use <spark>. One spark per line of text. Both attributes are optional: category is a path such as "Ideas/Bosses", tags is a comma-separated list.
+<spark category="Ideas/Bosses" tags="combat,later">
+[One line of text per spark]
+</spark>`;
 
 // `files`: [{ path, content }]. CDATA keeps every note's raw content
 // (including its own literal `<`/`&`/wikilinks) safe without per-character
@@ -130,43 +135,97 @@ function trimXmlBlockText(text) {
   return (text || '').replace(/^\r?\n/, '').replace(/\r?\n[ \t]*$/, '');
 }
 
-// Parses an LLM's reply containing `<update>`, `<create>`, and/or
-// `<delete>` blocks (see APPLY_FORMAT_PROMPT for the exact shape of each).
-// Returns { updates, creates, deletes, parseError }:
+// Parses an LLM's reply containing `<update>`, `<create>`, `<delete>`
+// and/or `<spark>` blocks (see APPLY_FORMAT_PROMPT for the shape of each).
+// The blocks may sit among ordinary prose and inside ``` fences, as a chat
+// reply has them. Returns { updates, creates, deletes, sparks, prose,
+// parseError }:
 //   - `updates`: [{ path, changes: [{ search, replace }] }]
 //   - `creates`: [{ path, content }]
 //   - `deletes`: [{ path }]
-// A malformed document (not XML at all, or none of the three element
-// types present) sets `parseError` instead of throwing, since this is
+//   - `sparks`: [{ category, tags, text }] (text may hold several lines)
+//   - `prose`: the reply with the blocks taken out
+// No blocks at all sets `parseError` instead of throwing, since this is
 // user-pasted/uploaded input, not trusted data.
+const COMMAND_BLOCK_RE = /<(update|create|spark)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<delete\b([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
+
+function xmlAttr(attrs, name) {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs || '');
+  return decodeXmlText(m ? (m[1] ?? m[2]) : '');
+}
+
+function decodeXmlText(s) {
+  return String(s)
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+// A block's text: CDATA sections are taken literally; anything else has
+// the five XML entities decoded. Raw `<` and `&` (which a strict XML
+// parser would reject) pass through, since models rarely escape them.
+function xmlBlockText(raw) {
+  let out = '';
+  let last = 0;
+  const re = /<!\[CDATA\[([\s\S]*?)\]\]>/g;
+  let m;
+  while ((m = re.exec(raw))) {
+    out += decodeXmlText(raw.slice(last, m.index)) + m[1];
+    last = m.index + m[0].length;
+  }
+  return trimXmlBlockText(out + decodeXmlText(raw.slice(last)));
+}
+
 function parseApplyXml(xmlText) {
-  const empty = { updates: [], creates: [], deletes: [] };
-  let doc;
-  try {
-    doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-  } catch {
-    return { ...empty, parseError: 'Could not parse this as XML.' };
+  const text = String(xmlText || '');
+  const updates = [];
+  const creates = [];
+  const deletes = [];
+  const sparks = [];
+  let prose = '';
+  let last = 0;
+  let m;
+  COMMAND_BLOCK_RE.lastIndex = 0;
+  while ((m = COMMAND_BLOCK_RE.exec(text))) {
+    prose += text.slice(last, m.index);
+    last = m.index + m[0].length;
+    const [, tag, attrs, body, deleteAttrs] = m;
+    if (!tag) deletes.push({ path: xmlAttr(deleteAttrs, 'path') });
+    else if (tag === 'create') creates.push({ path: xmlAttr(attrs, 'path'), content: xmlBlockText(body) });
+    else if (tag === 'spark') {
+      sparks.push({
+        category: xmlAttr(attrs, 'category'),
+        tags: xmlAttr(attrs, 'tags').split(',').map((t) => t.trim()).filter(Boolean),
+        text: xmlBlockText(body).trim()
+      });
+    } else {
+      const changes = [];
+      const changeRe = /<change\b[^>]*>([\s\S]*?)<\/change\s*>/g;
+      let c;
+      while ((c = changeRe.exec(body))) {
+        const part = (name) => {
+          const r = new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}\\s*>`).exec(c[1]);
+          return r ? xmlBlockText(r[1]) : '';
+        };
+        changes.push({ search: part('search'), replace: part('replace') });
+      }
+      updates.push({ path: xmlAttr(attrs, 'path'), changes });
+    }
   }
-  if (doc.querySelector('parsererror')) return { ...empty, parseError: 'Could not parse this as XML.' };
-  const updateEls = Array.from(doc.querySelectorAll('update'));
-  const createEls = Array.from(doc.querySelectorAll('create'));
-  const deleteEls = Array.from(doc.querySelectorAll('delete'));
-  if (!updateEls.length && !createEls.length && !deleteEls.length) {
-    return { ...empty, parseError: 'No <update>, <create>, or <delete> blocks found in this document.' };
-  }
-  const updates = updateEls.map((el) => ({
-    path: el.getAttribute('path') || '',
-    changes: Array.from(el.querySelectorAll('change')).map((c) => ({
-      search: trimXmlBlockText(c.querySelector('search')?.textContent),
-      replace: trimXmlBlockText(c.querySelector('replace')?.textContent)
-    }))
-  }));
-  const creates = createEls.map((el) => ({
-    path: el.getAttribute('path') || '',
-    content: trimXmlBlockText(el.textContent)
-  }));
-  const deletes = deleteEls.map((el) => ({ path: el.getAttribute('path') || '' }));
-  return { updates, creates, deletes, parseError: null };
+  prose += text.slice(last);
+  // Fences left empty once their block was lifted out.
+  prose = prose.replace(/```[a-z]*\s*```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+  const found = updates.length + creates.length + deletes.length + sparks.length;
+  return {
+    updates,
+    creates,
+    deletes,
+    sparks,
+    prose,
+    parseError: found ? null : 'No <update>, <create>, <delete> or <spark> blocks found in this text.'
+  };
 }
 
 // Applies one update's changes to `content` in order, left to right,
