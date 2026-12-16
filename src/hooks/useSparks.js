@@ -252,7 +252,8 @@ function useSparks(token, folder, sync) {
         const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId, tags });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
-        const checked = dedupeCapture(sparks, newSparks);
+        // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
+        const checked = dedupeCapture(sparksRef.current, newSparks);
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
         return { added: checked.added, report: checked.report };
       } catch (err) {
