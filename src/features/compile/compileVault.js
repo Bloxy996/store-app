@@ -147,7 +147,7 @@ function trimXmlBlockText(text) {
 //   - `prose`: the reply with the blocks taken out
 // No blocks at all sets `parseError` instead of throwing, since this is
 // user-pasted/uploaded input, not trusted data.
-const COMMAND_BLOCK_RE = /<(update|create|spark)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<delete\b([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
+const COMMAND_BLOCK_RE = /<(update|create|spark)\b([^>]*)>((?:<!\[CDATA\[[\s\S]*?\]\]>|[\s\S])*?)<\/\1\s*>|<delete\b([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
 
 function xmlAttr(attrs, name) {
   const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs || '');
@@ -179,7 +179,8 @@ function xmlBlockText(raw) {
 }
 
 function parseApplyXml(xmlText) {
-  const text = String(xmlText || '');
+  // XML comments are dropped (a commented-out command must not run); CDATA is kept as is.
+  const text = String(xmlText || '').replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g, (m) => (m.startsWith('<!--') ? '' : m));
   const updates = [];
   const creates = [];
   const deletes = [];
@@ -202,11 +203,11 @@ function parseApplyXml(xmlText) {
       });
     } else {
       const changes = [];
-      const changeRe = /<change\b[^>]*>([\s\S]*?)<\/change\s*>/g;
+      const changeRe = /<change\b[^>]*>((?:<!\[CDATA\[[\s\S]*?\]\]>|[\s\S])*?)<\/change\s*>/g;
       let c;
       while ((c = changeRe.exec(body))) {
         const part = (name) => {
-          const r = new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}\\s*>`).exec(c[1]);
+          const r = new RegExp(`<${name}\\b[^>]*>((?:<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|[\\s\\S])*?)<\\/${name}\\s*>`).exec(c[1]);
           return r ? xmlBlockText(r[1]) : '';
         };
         changes.push({ search: part('search'), replace: part('replace') });
