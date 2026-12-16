@@ -293,12 +293,33 @@ React) splits notes into ~700-character passages that are exact slices
 of the note, adds every spark, ranks them against the question (word
 overlap, then the similarity worker's `rank` op — the same MiniLM as
 3.9, no second model) and builds one prompt with numbered sources,
-capped at 14 passages / ~9,000 characters because Groq's free plan
-allows about 8,000 tokens a minute. `ChatView.jsx` sends it straight
-from the browser to Groq's OpenAI-compatible endpoint with the user's
-own key (`localStorage`, `store-chat-groq-key`); there is no shared key
-and nothing goes through `server/`. Never add a key to the repo or the
-build.
+capped by default at 14 passages / ~9,000 characters because Groq's free
+plan allows about 8,000 tokens a minute. `ChatView.jsx` sends it straight
+from the browser to an OpenAI-compatible `/chat/completions` endpoint
+with the user's own key; there is no shared key and nothing goes through
+`server/`. Never add a key to the repo or the build.
+
+Services are the `PROVIDERS` list in `chatEngine.js` (Groq, OpenRouter,
+Gemini, a custom base URL); a new one is a row there, not a new code
+path. All settings sit in one `localStorage` entry, `store-chat-settings`
+(`loadChatSettings` migrates the older Groq-only keys): per service a
+key, base URL, model, cached model list (`listModels`, `GET /models`)
+and request settings, plus the retrieval limits. `buildRequestBody`
+sends only the settings the user filled in, then the user's extra JSON
+fields; `parseExtra` refuses `messages`, `model` and `stream`, which the
+app owns. The system prompt is not user-editable.
+
+What may be read is `chatScope.js` (no React): a tree of folders/notes
+and spark categories, ticks stored per store and project in
+`localStorage` (`store-chat-scope:<store>:<project>`) holding only what
+the user set, each item following its nearest ticked/unticked ancestor
+so new notes are included by default. `@[[Folder/Note]]`, `@[[Folder/]]`,
+`@[[sparks:Category]]` and `@[[sparks:*]]` in a question
+(`resolveMentions`) add their notes and sparks to the pool even when
+unticked and pin them ahead of ranked passages (`retrieve`'s `pinned`).
+`ChatSidebar.jsx` is the Scope/Model panel. Answers render through
+`renderMarkdownBlocks`; `withCitations` then walks the rendered tree
+and swaps each `[n]` in its text for a source button, skipping code.
 
 The model never writes. It replies with the Compile/Apply commands
 (`compile/compileVault.js`: `<update>`, `<create>`, `<delete>`, plus

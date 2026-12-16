@@ -8,21 +8,62 @@
 import { APPLY_FORMAT_PROMPT } from '../compile/compileVault.js';
 import { runSimilarityJob } from '../../lib/similarity.js';
 
-const KEY_STORAGE = 'store-chat-groq-key';
-const MODEL_STORAGE = 'store-chat-model';
-const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const MODELS = [
-  { id: 'openai/gpt-oss-120b', label: 'GPT OSS 120B (best answers)' },
-  { id: 'openai/gpt-oss-20b', label: 'GPT OSS 20B (faster)' },
-  { id: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B' }
-];
+const OLD_KEY_STORAGE = 'store-chat-groq-key';
+const OLD_MODEL_STORAGE = 'store-chat-model';
+const SETTINGS_STORAGE = 'store-chat-settings';
 
-// Groq's free plan allows 8,000 tokens a minute, prompt and reply together.
-// These keep one question near 5,000, leaving the rest for the reply.
+// Services reached with the OpenAI chat-completions request shape. `models`
+// is what the model box offers before the live list is loaded; `defaults`
+// are request settings the service needs to work well out of the box.
+const PROVIDERS = [
+  {
+    id: 'groq',
+    label: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    keyHint: 'gsk_…',
+    help: 'Free key at console.groq.com → API Keys. The free plan allows about 8,000 tokens a minute, question and reply together.',
+    models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
+    // Low reasoning and a short reply keep one question inside the free plan's minute.
+    defaults: { model: 'openai/gpt-oss-120b', reasoningEffort: 'low', maxTokens: '2000', temperature: '0.2' }
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    keyHint: 'sk-or-…',
+    help: 'Key at openrouter.ai → Keys. Models whose id ends in :free cost nothing.',
+    models: [],
+    defaults: {}
+  },
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    keyHint: 'AIza…',
+    help: 'Key at aistudio.google.com → Get API key.',
+    models: [],
+    defaults: {}
+  },
+  {
+    id: 'custom',
+    label: 'Other (OpenAI-compatible)',
+    baseUrl: '',
+    keyHint: '',
+    help: 'Any service or local server that accepts OpenAI chat-completions requests. Enter its base URL, ending before /chat/completions.',
+    models: [],
+    defaults: {}
+  }
+];
+const REASONING_LEVELS = ['none', 'default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const REASONING_FORMATS = ['hidden', 'raw', 'parsed'];
+const SERVICE_TIERS = ['auto', 'on_demand', 'flex', 'performance'];
+// A provider's request settings. '' means "leave it out of the request",
+// so the service's own default applies.
+const BLANK_PROVIDER = { key: '', model: '', baseUrl: '', temperature: '', topP: '', maxTokens: '', reasoningEffort: '', includeReasoning: '', reasoningFormat: '', frequencyPenalty: '', presencePenalty: '', stop: '', serviceTier: '', seed: '', extra: '', modelList: [] };
+// How much of the store and the conversation goes with each question.
+// The defaults keep a question near 5,000 tokens (Groq's free plan allows 8,000 a minute).
+const DEFAULT_RETRIEVAL = { maxPassages: 14, contextChars: 9000, historyTurns: 4 };
 const PASSAGE_CHARS = 700;
-const CONTEXT_CHARS = 9000;
-const MAX_PASSAGES = 14;
-const MAX_REPLY_TOKENS = 2000;
 // Note passages embedded per question; the rest are dropped by word match
 // first, so a first question on a big store doesn't embed all of it.
 const MAX_NOTE_CANDIDATES = 800;
@@ -42,13 +83,44 @@ const writeSetting = (k, v) => {
     // Storage unavailable: the setting lasts for this page only.
   }
 };
-const getChatKey = () => readSetting(KEY_STORAGE);
-const setChatKey = (v) => writeSetting(KEY_STORAGE, v.trim());
-const getChatModel = () => {
-  const m = readSetting(MODEL_STORAGE);
-  return MODELS.some((x) => x.id === m) ? m : MODELS[0].id;
+
+const providerInfo = (id) => PROVIDERS.find((p) => p.id === id) || PROVIDERS[0];
+// One provider's settings with its defaults filled in.
+const providerSettings = (settings, id = settings.provider) => {
+  const info = providerInfo(id);
+  return { ...BLANK_PROVIDER, baseUrl: info.baseUrl, ...info.defaults, ...settings.providers?.[id] };
 };
-const setChatModel = (v) => writeSetting(MODEL_STORAGE, v);
+const clampInt = (v, lo, hi, dflt) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && String(v).trim() !== '' ? Math.min(hi, Math.max(lo, n)) : dflt;
+};
+const retrievalSettings = (settings) => ({
+  maxPassages: clampInt(settings.retrieval?.maxPassages, 1, 200, DEFAULT_RETRIEVAL.maxPassages),
+  contextChars: clampInt(settings.retrieval?.contextChars, 500, 2000000, DEFAULT_RETRIEVAL.contextChars),
+  historyTurns: clampInt(settings.retrieval?.historyTurns, 0, 50, DEFAULT_RETRIEVAL.historyTurns)
+});
+
+// { provider, providers: { [id]: {...} }, retrieval }. Kept in this browser
+// only; keys go nowhere but to their own provider.
+function loadChatSettings() {
+  let saved = null;
+  try {
+    saved = JSON.parse(readSetting(SETTINGS_STORAGE) || 'null');
+  } catch {
+    saved = null;
+  }
+  if (saved && typeof saved === 'object' && saved.providers) {
+    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {} };
+  }
+  // Before there were settings there was one Groq key and model.
+  const groq = {};
+  if (readSetting(OLD_KEY_STORAGE)) groq.key = readSetting(OLD_KEY_STORAGE);
+  if (readSetting(OLD_MODEL_STORAGE)) groq.model = readSetting(OLD_MODEL_STORAGE);
+  return { provider: 'groq', providers: { groq }, retrieval: {} };
+}
+function saveChatSettings(settings) {
+  writeSetting(SETTINGS_STORAGE, JSON.stringify(settings));
+}
 
 // Cuts a note into passages of whole paragraphs, each an exact slice of
 // the note so an <update> can quote it. A heading starts a new passage.
@@ -114,22 +186,25 @@ function wordScore(qWords, p) {
 }
 
 // The passages closest to `question`, best first, within the prompt budget.
-async function retrieve(question, passages, onProgress) {
+// `pinned(p)` marks passages the user referenced by name: they go in first.
+async function retrieve(question, passages, onProgress, { pinned = () => false, maxPassages = DEFAULT_RETRIEVAL.maxPassages, contextChars = DEFAULT_RETRIEVAL.contextChars } = {}) {
   if (!passages.length) return [];
   const qWords = words(question);
-  let pool = passages.map((p) => ({ p, w: wordScore(qWords, p) }));
-  const notePool = pool.filter((x) => x.p.kind === 'note');
+  let pool = passages.map((p) => ({ p, w: wordScore(qWords, p), pin: pinned(p) }));
+  const notePool = pool.filter((x) => x.p.kind === 'note' && !x.pin);
   if (notePool.length > MAX_NOTE_CANDIDATES) {
     const keep = new Set([...notePool].sort((a, b) => b.w - a.w).slice(0, MAX_NOTE_CANDIDATES));
-    pool = pool.filter((x) => x.p.kind !== 'note' || keep.has(x));
+    pool = pool.filter((x) => x.p.kind !== 'note' || x.pin || keep.has(x));
   }
   const scores = await runSimilarityJob('rank', { query: question, texts: pool.map((x) => x.p.embedText) }, onProgress);
-  const ranked = pool.map((x, i) => ({ p: x.p, score: scores[i] * 0.65 + x.w * 0.35 })).sort((a, b) => b.score - a.score);
+  const ranked = pool
+    .map((x, i) => ({ p: x.p, pin: x.pin, score: scores[i] * 0.65 + x.w * 0.35 }))
+    .sort((a, b) => b.pin - a.pin || b.score - a.score);
   const picked = [];
   let used = 0;
   for (const { p } of ranked) {
-    if (picked.length >= MAX_PASSAGES) break;
-    if (used + p.text.length > CONTEXT_CHARS) continue;
+    if (picked.length >= maxPassages) break;
+    if (used + p.text.length > contextChars) continue;
     picked.push(p);
     used += p.text.length;
   }
@@ -152,13 +227,13 @@ Changing the store:
 
 // The whole prompt as [{ role, content }]. `history` is earlier turns
 // ({ role, text }), `folders` the folder paths a note can be created in.
-function buildMessages({ question, passages, history = [], folders = [] }) {
+function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns }) {
   const sources = passages.length
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
-    : '(the store has no matching notes or sparks)';
+    : '(nothing in the part of the store the user selected matches)';
   const folderList = ['vault', ...folders].slice(0, 80).join('\n');
   const system = `${RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
-  const past = history.slice(-4).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
+  const past = (historyTurns > 0 ? history.slice(-historyTurns) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
   return [
     { role: 'system', content: system },
     ...past,
@@ -178,30 +253,99 @@ function waitText(res) {
   return s > 0 ? ` Try again in ${s < 90 ? `${Math.ceil(s)} seconds` : `${Math.ceil(s / 60)} minutes`}.` : '';
 }
 
-// Sends the prompt to Groq with the user's own key; returns the reply text.
-async function askGroq({ key, model, messages, signal }) {
-  const body = { model, messages, max_completion_tokens: MAX_REPLY_TOKENS, temperature: 0.2 };
-  if (model.includes('gpt-oss')) body.reasoning_effort = 'low';
-  let res;
+const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
+
+// The "extra request fields" box: '' or a JSON object. -> { value, error }
+function parseExtra(text) {
+  if (!String(text || '').trim()) return { value: {}, error: '' };
   try {
-    res = await fetch(GROQ_URL, {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify(body)
-    });
+    const v = JSON.parse(text);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return { value: {}, error: 'Must be a JSON object, like {"top_k": 40}.' };
+    // The app owns these: the prompt and commands live in `messages`, and replies are read whole.
+    const owned = ['messages', 'model', 'stream'].filter((k) => k in v);
+    if (owned.length) return { value: {}, error: `${owned.join(', ')} cannot be set here.` };
+    return { value: v, error: '' };
+  } catch (err) {
+    return { value: {}, error: `Not valid JSON: ${err.message}` };
+  }
+}
+
+// The request body for one question. Only settings the user filled in are
+// sent; the extra fields go last so they can override any setting above
+// (parseExtra refuses `messages`, `model` and `stream`).
+function buildRequestBody(providerId, cfg, messages) {
+  const body = { model: cfg.model, messages };
+  const num = (v) => (String(v).trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  if (num(cfg.temperature) !== undefined) body.temperature = num(cfg.temperature);
+  if (num(cfg.topP) !== undefined) body.top_p = num(cfg.topP);
+  // Groq has retired `max_tokens`; the other services still expect it.
+  if (num(cfg.maxTokens) !== undefined) body[providerId === 'groq' ? 'max_completion_tokens' : 'max_tokens'] = Math.round(num(cfg.maxTokens));
+  if (num(cfg.seed) !== undefined) body.seed = Math.round(num(cfg.seed));
+  if (num(cfg.frequencyPenalty) !== undefined) body.frequency_penalty = num(cfg.frequencyPenalty);
+  if (num(cfg.presencePenalty) !== undefined) body.presence_penalty = num(cfg.presencePenalty);
+  if (cfg.reasoningEffort) body.reasoning_effort = cfg.reasoningEffort;
+  if (cfg.includeReasoning) body.include_reasoning = cfg.includeReasoning === 'yes';
+  if (cfg.reasoningFormat) body.reasoning_format = cfg.reasoningFormat;
+  if (cfg.serviceTier) body.service_tier = cfg.serviceTier;
+  const stop = String(cfg.stop || '').split('\n').filter((l) => l.trim());
+  if (stop.length) body.stop = stop;
+  return { ...body, ...parseExtra(cfg.extra).value };
+}
+
+async function providerFetch(label, url, init) {
+  try {
+    return await fetch(url, init);
   } catch (err) {
     if (err.name === 'AbortError') throw err;
-    throw new Error('Could not reach Groq. Check your connection.');
+    throw new Error(`Could not reach ${label}. Check your connection and the base URL.`);
   }
-  if (res.status === 401) throw new Error('Groq did not accept this API key. Check it in the chat settings.');
-  if (res.status === 429) throw new Error(`Groq's free limit was reached.${waitText(res)}`);
-  if (res.status === 413) throw new Error('The question and its sources were too large for Groq\'s free limit. Ask something narrower.');
+}
+const authHeaders = (key) => (key ? { Authorization: `Bearer ${key}` } : {});
+
+// The model ids this key can use, from the provider's own list.
+async function listModels(providerId, cfg) {
+  const label = providerInfo(providerId).label;
+  const base = trimUrl(cfg.baseUrl);
+  if (!base) throw new Error('Enter the base URL first.');
+  const res = await providerFetch(label, `${base}/models`, { headers: authHeaders(cfg.key) });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message || `Groq returned an error (${res.status}).`);
-  const text = data?.choices?.[0]?.message?.content;
-  if (!text) throw new Error('Groq returned an empty answer. Try again.');
-  return text;
+  if (res.status === 401 || res.status === 403) throw new Error(`${label} did not accept this API key.`);
+  if (!res.ok) throw new Error(data?.error?.message || `${label} returned an error (${res.status}).`);
+  const ids = (data?.data || data?.models || []).map((m) => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean);
+  if (!ids.length) throw new Error(`${label} returned no models.`);
+  return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+}
+
+// Sends the prompt with the user's own key. -> { text, reasoning, usage }
+async function askModel({ providerId, cfg, messages, signal }) {
+  const label = providerInfo(providerId).label;
+  const base = trimUrl(cfg.baseUrl);
+  if (!base) throw new Error('Enter the base URL in the model settings.');
+  if (!cfg.model) throw new Error('Choose a model in the model settings.');
+  const extra = parseExtra(cfg.extra);
+  if (extra.error) throw new Error(`Extra request fields: ${extra.error}`);
+  const res = await providerFetch(label, `${base}/chat/completions`, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', ...authHeaders(cfg.key) },
+    body: JSON.stringify(buildRequestBody(providerId, cfg, messages))
+  });
+  if (res.status === 401) throw new Error(`${label} did not accept this API key. Check it in the model settings.`);
+  if (res.status === 429) throw new Error(`${label}'s rate limit was reached.${waitText(res)}`);
+  if (res.status === 413) throw new Error(`The question and its sources were too large for ${label}. Ask something narrower, or send fewer passages (model settings).`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error?.message || `${label} returned an error (${res.status}).`);
+  const msg = data?.choices?.[0]?.message;
+  const text = typeof msg?.content === 'string' ? msg.content : '';
+  const reasoning = msg?.reasoning || msg?.reasoning_content || '';
+  if (!text) {
+    throw new Error(
+      data?.choices?.[0]?.finish_reason === 'length'
+        ? `${label} used the whole reply length before answering. Raise the reply length or lower the reasoning level (model settings).`
+        : `${label} returned an empty answer. Try again.`
+    );
+  }
+  return { text, reasoning: typeof reasoning === 'string' ? reasoning : '', usage: data?.usage || null };
 }
 
 // gpt-oss often cites in its own notation, 【2†L1-L4】; the app shows [2].
@@ -211,4 +355,24 @@ function normalizeCitations(text) {
 }
 
 export {
-  normalizeCitations, MODELS, getChatKey, setChatKey, getChatModel, setChatModel, splitNote, buildPassages, retrieve, buildMessages, messagesToText, askGroq };
+  PROVIDERS,
+  REASONING_LEVELS,
+  REASONING_FORMATS,
+  SERVICE_TIERS,
+  DEFAULT_RETRIEVAL,
+  providerInfo,
+  providerSettings,
+  retrievalSettings,
+  loadChatSettings,
+  saveChatSettings,
+  parseExtra,
+  buildRequestBody,
+  listModels,
+  normalizeCitations,
+  splitNote,
+  buildPassages,
+  retrieve,
+  buildMessages,
+  messagesToText,
+  askModel
+};

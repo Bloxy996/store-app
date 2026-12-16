@@ -1770,12 +1770,28 @@ export default function App() {
     [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
   );
   // Props for the Chat page (a pseudo-file tab, CLAUDE.md 3.6).
+  // What the chat needs to draw an answer as Markdown, with working [[links]].
+  const chatMarkdown = useMemo(
+    () => ({
+      linkIndex: scopedLinkIndex,
+      handlers: {
+        token,
+        onOpenById: (id) => openFileInPane(activePaneId, id),
+        onOpenAsset: (file) => openFileInPane(activePaneId, file.id),
+        onCreateOrOpenByName: () => {},
+        onOpenTag: () => {}
+      }
+    }),
+    [scopedLinkIndex, token, openFileInPane, activePaneId]
+  );
   const chatPage = useMemo(
     () => ({
       tree,
       storeId: folder?.id || '',
       scopeId: scope.rootId,
       sparks: sparks.sparks,
+      sparkCategories: sparks.categoryTree,
+      markdown: chatMarkdown,
       getBody: vaultIndex.getBody,
       ensureIndexed: vaultIndex.ensureIndexed,
       indexReady: vaultIndex.ready,
@@ -1784,7 +1800,7 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, folder?.id, scope.rootId, sparks.sparks, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+    [tree, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise

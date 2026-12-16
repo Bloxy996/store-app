@@ -1,10 +1,16 @@
 .chat-page {
   display: flex;
-  flex-direction: column;
   height: 100%;
   width: 100%;
   min-height: 0;
   background: var(--bg-1);
+}
+.chat-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .chat-header {
   display: flex;
@@ -19,22 +25,6 @@
   font-weight: 600;
   color: var(--text-normal);
   margin-right: auto;
-}
-.chat-model {
-  max-width: 190px;
-  min-width: 0;
-  font-size: 12px;
-}
-.chat-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-0);
-}
-.chat-settings .ui-input {
-  max-width: 420px;
 }
 .chat-hint {
   margin: 0;
@@ -86,6 +76,40 @@
 .chat-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* Answers are Markdown: blocks carry their own spacing. */
+.chat-md {
+  white-space: normal;
+}
+.chat-md > :first-child {
+  margin-top: 0;
+}
+.chat-md > :last-child {
+  margin-bottom: 0;
+}
+.chat-md h1,
+.chat-md h2,
+.chat-md h3,
+.chat-md h4 {
+  margin: 10px 0 4px;
+  font-size: 1em;
+}
+.chat-md h1 {
+  font-size: 1.15em;
+}
+.chat-md h2 {
+  font-size: 1.08em;
+}
+.chat-md p {
+  margin: 0 0 6px;
+}
+.chat-md pre,
+.chat-md table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.chat-md .wikilink-new {
+  cursor: text;
 }
 .chat-cite {
   display: inline-block;
@@ -268,12 +292,254 @@
   gap: 6px;
   justify-content: flex-end;
 }
+.chat-model-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-mention {
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
+  color: var(--accent);
+}
+.chat-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-faint, var(--text-muted));
+}
+.chat-reasoning {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.chat-reasoning summary {
+  cursor: pointer;
+}
+.chat-reasoning-text {
+  margin-top: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* @ reference list, floating above the question box */
+.chat-composer {
+  position: relative;
+}
+.chat-mentions {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 100%;
+  max-width: 460px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  z-index: 5;
+}
+.chat-mention-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctl-h);
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-normal);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-mention-row.active,
+.chat-mention-row:hover {
+  background: var(--bg-3);
+}
+.chat-mention-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-mention-hint {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+/* Side panel: scope and model settings */
+.chat-side {
+  width: 300px;
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--bg-0);
+}
+.chat-side-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.chat-side-tab {
+  height: var(--ctl-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chat-side-tab.active {
+  background: var(--bg-3);
+  color: var(--text-normal);
+}
+.chat-side-close {
+  margin-left: auto;
+}
+.chat-side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-side-heading {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+.chat-scope-actions {
+  display: flex;
+  gap: 4px;
+}
+.chat-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--ctl-h);
+  padding-right: 4px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--text-normal);
+}
+.chat-scope-row:hover {
+  background: var(--bg-2);
+}
+.chat-scope-row.root {
+  font-weight: 600;
+}
+.chat-scope-twist {
+  flex: none;
+  width: 18px;
+  height: var(--ctl-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.chat-scope-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.chat-scope-label input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--text-muted);
+}
+.chat-scope-label svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.chat-scope-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-scope-count {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.chat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.chat-field .ui-input,
+.chat-field .ui-select {
+  width: 100%;
+  min-width: 0;
+}
+.chat-field-row {
+  display: flex;
+  gap: 4px;
+}
+.chat-field-row .ui-btn {
+  flex: none;
+}
+.chat-field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+}
+.chat-extra {
+  height: auto;
+  padding: 4px 6px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  resize: vertical;
+}
+.chat-extra.invalid {
+  border-color: var(--danger, #c0392b);
+}
+
 @media (max-width: 720px) {
   .chat-input,
   .chat-paste-input {
     font-size: 16px; /* no zoom-on-focus on iOS */
   }
-  .chat-model {
-    max-width: 120px;
+  .chat-model-name {
+    max-width: 90px;
+  }
+  /* The panel covers the conversation on a phone. */
+  .chat-page.with-side .chat-main {
+    display: none;
+  }
+  .chat-side {
+    width: 100%;
+    border-left: 0;
+  }
+  .chat-field .ui-input,
+  .chat-extra {
+    font-size: 16px;
   }
 }
