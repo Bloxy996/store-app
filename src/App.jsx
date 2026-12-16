@@ -523,7 +523,10 @@ export default function App() {
         // like an external edit and trigger a pointless refetch of the
         // content that was just saved. baseContent is what Drive now holds
         // (the merge result if one happened) — the next conflict check's base.
-        setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], ...(toSave !== value ? { content: toSave } : null), baseContent: toSave, dirty: false, saving: false, modifiedTime: updated.modifiedTime } } : prev));
+        const saved = (b) => ({ ...b, ...(toSave !== value ? { content: toSave } : null), baseContent: toSave, dirty: false, saving: false, modifiedTime: updated.modifiedTime });
+        // The ref too, now: a caller saving this note again before the next render (Apply, Undo) needs the new base.
+        if (buffersRef.current[fileId]) buffersRef.current = { ...buffersRef.current, [fileId]: saved(buffersRef.current[fileId]) };
+        setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: saved(prev[fileId]) } : prev));
         return true; // written to Drive; every other way out leaves it unsaved
       } catch (err) {
         if (!err.status && offline.offlineFileIds.has(fileId)) { await offline.setOfflineContent(fileId, value, { dirty: true }); } else console.error(err);
