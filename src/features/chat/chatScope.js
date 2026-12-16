@@ -104,7 +104,8 @@ function scopeFilters(roots, ticks) {
 // @[[sparks:Category/Sub]] a spark category, @[[sparks:*]] every spark.
 // A bare name is always a note, so a note called "Sparks" stays a note.
 // A name may itself hold brackets ("Boss [WIP]"): the reference ends at the last ]] of a run.
-const MENTION_RE = /@\[\[(.+?)\]\](?!\])/g;
+// An unfinished @[[ never swallows the reference after it.
+const MENTION_RE = /@\[\[((?:(?!@\[\[).)+?)\]\](?!\])/g;
 const mentionText = (target) => `@[[${target}]]`;
 
 // Everything that can be referenced: [{ kind, target, label, hint }]
