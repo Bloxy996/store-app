@@ -117,17 +117,17 @@
 }
 .chat-source {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   width: 100%;
-  padding: 3px 4px;
+  padding: 4px;
   border: 0;
   background: none;
   color: var(--text-muted);
   font: inherit;
   text-align: left;
-  cursor: pointer;
   border-radius: var(--radius-md);
+  cursor: pointer;
 }
 .chat-source:hover {
   background: var(--bg-2);
@@ -135,6 +135,7 @@
 }
 .chat-source svg {
   flex: none;
+  margin-top: 2px;
 }
 .chat-source-n {
   flex: none;
@@ -142,10 +143,26 @@
   text-align: right;
   color: var(--text-faint);
 }
+.chat-source-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .chat-source-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-normal);
+}
+/* The passage the answer was given, so the exact words are visible. */
+.chat-source-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .chat-changes {
   margin-top: 8px;
