@@ -524,6 +524,7 @@ export default function App() {
         // content that was just saved. baseContent is what Drive now holds
         // (the merge result if one happened) — the next conflict check's base.
         setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], ...(toSave !== value ? { content: toSave } : null), baseContent: toSave, dirty: false, saving: false, modifiedTime: updated.modifiedTime } } : prev));
+        return true; // written to Drive; every other way out leaves it unsaved
       } catch (err) {
         if (!err.status && offline.offlineFileIds.has(fileId)) { await offline.setOfflineContent(fileId, value, { dirty: true }); } else console.error(err);
         setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], saving: false } } : prev));
@@ -619,7 +620,8 @@ export default function App() {
         buffersRef.current = { ...buffersRef.current, [fileId]: { ...buffersRef.current[fileId], content: text } };
         setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], content: text } } : prev));
       }
-      await saveNow(fileId, text);
+      // saveNow parks a sync conflict or a failed write quietly; the caller must not report it as saved.
+      if (!(await saveNow(fileId, text))) throw new Error('not saved to Drive (sync conflict or failed write); open the note to resolve it');
     },
     [saveNow]
   );
