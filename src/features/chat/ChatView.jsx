@@ -45,7 +45,7 @@ function QuestionText({ text }) {
 
 // Answer text with its [n] citations turned into buttons.
 // A query fence in an answer is an example to read, not a live query to run.
-const inertFences = (text) => text.replace(/^([ \t]*(?:```|~~~))[ \t]*(?:query|dataview)[ \t]*$/gm, '$1text');
+const inertFences = (text) => text.replace(/^([^\S\n]*(?:```|~~~))[^\S\n]*(?:query|dataview)[^\S\n]*$/gm, '$1text');
 
 // Rendered Markdown with each [n] in its text turned into a source button.
 // Code is left as written; so is anything inside a component (embeds, callouts).
