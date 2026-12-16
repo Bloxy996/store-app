@@ -7,8 +7,9 @@ import { MODELS, askGroq, buildMessages, buildPassages, getChatKey, getChatModel
 import './chat.css';
 
 // The conversation outlives the tab being closed and reopened; it is not
-// kept across a page reload.
+// kept across a page reload, and belongs to one store (`savedFor`).
 let savedMessages = [];
+let savedFor = '';
 let nextId = 1;
 
 // Answer text with its [n] citations turned into buttons.
@@ -133,8 +134,8 @@ function copyText(text) {
   ]);
 }
 
-function ChatView({ tree, sparks, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
-  const [messages, setMessages] = useState(savedMessages);
+function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
+  const [messages, setMessages] = useState(() => (savedFor === storeId ? savedMessages : []));
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
   const [apiKey, setApiKey] = useState(getChatKey);
@@ -148,6 +149,7 @@ function ChatView({ tree, sparks, getBody, ensureIndexed, indexReady, onApplyCha
 
   useEffect(() => {
     savedMessages = messages;
+    savedFor = storeId;
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, status]);
@@ -164,6 +166,7 @@ function ChatView({ tree, sparks, getBody, ensureIndexed, indexReady, onApplyCha
       text: hasChanges ? parsed.prose : replyText.trim(),
       sources,
       changes: hasChanges ? parsed : null,
+      scopeId,
       changeState: hasChanges ? 'pending' : null
     });
   };
@@ -222,6 +225,11 @@ function ChatView({ tree, sparks, getBody, ensureIndexed, indexReady, onApplyCha
   };
 
   const apply = async (msg) => {
+    // Paths in a proposal belong to the project it was made in.
+    if (msg.scopeId !== scopeId) {
+      patch(msg.id, { changeError: 'These changes were proposed in another project. Switch back to it to apply them.' });
+      return;
+    }
     patch(msg.id, { changeState: 'applying', changeError: '' });
     try {
       const res = await onApplyChanges(msg.changes);
@@ -239,8 +247,12 @@ function ChatView({ tree, sparks, getBody, ensureIndexed, indexReady, onApplyCha
   const undo = async (msg) => {
     patch(msg.id, { changeState: 'undoing', changeError: '' });
     try {
-      await onUndoChanges(msg.undo);
-      patch(msg.id, { changeState: 'undone', results: null });
+      const { changed } = await onUndoChanges(msg.undo);
+      patch(msg.id, {
+        changeState: 'undone',
+        results: null,
+        changeError: changed.length ? `${changed.join(', ')} changed after this was applied, so it was left as it is.` : ''
+      });
     } catch (err) {
       patch(msg.id, { changeState: 'applied', changeError: `Undo failed: ${err.message}` });
     }

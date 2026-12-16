@@ -610,6 +610,19 @@ export default function App() {
       delete saveTimers.current[fileId];
     }
   }, []);
+  // Saves `text` as a note's whole content from outside the editor. An open
+  // note's buffer is set first: saveNow drops a save whose text is not the
+  // buffer's (it takes it for an outdated autosave).
+  const writeNoteText = useCallback(
+    async (fileId, text) => {
+      if (buffersRef.current[fileId]) {
+        buffersRef.current = { ...buffersRef.current, [fileId]: { ...buffersRef.current[fileId], content: text } };
+        setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], content: text } } : prev));
+      }
+      await saveNow(fileId, text);
+    },
+    [saveNow]
+  );
   const applyCompiledChanges = useCallback(
     async (xmlTextOrParsed) => {
       const { updates, creates, deletes, sparks: sparkBlocks = [], parseError } =
@@ -682,8 +695,8 @@ export default function App() {
           continue;
         }
         try {
-          await saveNow(fileId, next);
-          undo.updates.push({ fileId, previous: current });
+          await writeNoteText(fileId, next);
+          undo.updates.push({ fileId, path: update.path, previous: current, applied: next });
           results.push({ path: update.path, ok: true, message: `${changeResults.length} change${changeResults.length === 1 ? '' : 's'} applied` });
         } catch (err) {
           results.push({ path: update.path, ok: false, message: `Write failed: ${err.message}` });
@@ -736,14 +749,21 @@ export default function App() {
 
       return { parseError: null, files: results, undo };
     },
-    [tree, buffers, token, saveNow, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
+    [tree, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
   // notes and added sparks are restored/removed.
   const undoAppliedChanges = useCallback(
     async (undo) => {
-      for (const u of undo.updates) await saveNow(u.fileId, u.previous);
+      // A note changed since the apply keeps its newer text.
+      const changed = [];
+      for (const u of undo.updates) {
+        const buf = buffersRef.current[u.fileId];
+        const now = buf ? buf.content : await driveGetFileContent(token, u.fileId);
+        if (now !== u.applied) changed.push(u.path);
+        else await writeNoteText(u.fileId, u.previous);
+      }
       for (const id of undo.created) {
         await driveTrashItem(token, id);
         sync.removeFile(id);
@@ -757,8 +777,9 @@ export default function App() {
         for (const id of undo.deleted) await driveUntrashItem(token, id);
         await sync.syncNow();
       }
+      return { changed };
     },
-    [saveNow, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks]
+    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks]
   );
 
   // Manual save shortcut — saves whichever file the focused pane has open.
@@ -1745,6 +1766,8 @@ export default function App() {
   const chatPage = useMemo(
     () => ({
       tree,
+      storeId: folder?.id || '',
+      scopeId: scope.rootId,
       sparks: sparks.sparks,
       getBody: vaultIndex.getBody,
       ensureIndexed: vaultIndex.ensureIndexed,
@@ -1754,7 +1777,7 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, sparks.sparks, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+    [tree, folder?.id, scope.rootId, sparks.sparks, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
