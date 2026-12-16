@@ -523,7 +523,11 @@ export default function App() {
         // like an external edit and trigger a pointless refetch of the
         // content that was just saved. baseContent is what Drive now holds
         // (the merge result if one happened) — the next conflict check's base.
-        setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], ...(toSave !== value ? { content: toSave } : null), baseContent: toSave, dirty: false, saving: false, modifiedTime: updated.modifiedTime } } : prev));
+        const saved = (b) => ({ ...b, ...(toSave !== value ? { content: toSave } : null), baseContent: toSave, dirty: false, saving: false, modifiedTime: updated.modifiedTime });
+        // The ref too, now: a caller saving this note again before the next render (Apply, Undo) needs the new base.
+        if (buffersRef.current[fileId]) buffersRef.current = { ...buffersRef.current, [fileId]: saved(buffersRef.current[fileId]) };
+        setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: saved(prev[fileId]) } : prev));
+        return true; // written to Drive; every other way out leaves it unsaved
       } catch (err) {
         if (!err.status && offline.offlineFileIds.has(fileId)) { await offline.setOfflineContent(fileId, value, { dirty: true }); } else console.error(err);
         setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], saving: false } } : prev));
@@ -619,7 +623,8 @@ export default function App() {
         buffersRef.current = { ...buffersRef.current, [fileId]: { ...buffersRef.current[fileId], content: text } };
         setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], content: text } } : prev));
       }
-      await saveNow(fileId, text);
+      // saveNow parks a sync conflict or a failed write quietly; the caller must not report it as saved.
+      if (!(await saveNow(fileId, text))) throw new Error('not saved to Drive (sync conflict or failed write); open the note to resolve it');
     },
     [saveNow]
   );
@@ -670,7 +675,8 @@ export default function App() {
           results.push({ path: update.path, ok: false, message: 'Not found in the vault' });
           continue;
         }
-        const buf = buffers[fileId];
+        // The ref, not `buffers`: an earlier block of this run may have just edited the note.
+        const buf = buffersRef.current[fileId];
         if (buf?.dirty) {
           results.push({ path: update.path, ok: false, message: 'Skipped — unsaved changes open in editor, save first' });
           continue;
@@ -758,7 +764,8 @@ export default function App() {
     async (undo) => {
       // A note changed since the apply keeps its newer text.
       const changed = [];
-      for (const u of undo.updates) {
+      // Newest first: a note edited twice in one run is unwound step by step.
+      for (const u of [...undo.updates].reverse()) {
         const buf = buffersRef.current[u.fileId];
         const now = buf ? buf.content : await driveGetFileContent(token, u.fileId);
         if (now !== u.applied) changed.push(u.path);

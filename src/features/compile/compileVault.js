@@ -147,7 +147,32 @@ function trimXmlBlockText(text) {
 //   - `prose`: the reply with the blocks taken out
 // No blocks at all sets `parseError` instead of throwing, since this is
 // user-pasted/uploaded input, not trusted data.
-const COMMAND_BLOCK_RE = /<(update|create|spark)\b([^>]*)>((?:<!\[CDATA\[[\s\S]*?\]\]>|[\s\S])*?)<\/\1\s*>|<delete\b([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
+// Where `<tag ...>body</tag>` blocks sit in `text`, for the given tag names:
+// [{ tag, attrs, body, start, end }]. A closing tag inside a CDATA section
+// is content, not the end. Walks forward only (a block with no closing tag,
+// as in a reply cut off mid-command, is skipped), so a long reply can't
+// stall the way one backtracking regex over the whole block did.
+function findBlocks(text, names) {
+  const open = new RegExp(`<(${names.join('|')})\\b([^>]*)>`, 'g');
+  const out = [];
+  let m;
+  while ((m = open.exec(text))) {
+    const close = new RegExp(`<!\\[CDATA\\[|<\\/${m[1]}\\s*>`, 'g');
+    close.lastIndex = open.lastIndex;
+    let c;
+    while ((c = close.exec(text)) && c[0] === '<![CDATA[') {
+      const cdataEnd = text.indexOf(']]>', close.lastIndex);
+      if (cdataEnd < 0) { c = null; break; }
+      close.lastIndex = cdataEnd + 3;
+    }
+    if (!c) continue;
+    out.push({ tag: m[1], attrs: m[2], body: text.slice(open.lastIndex, c.index), start: m.index, end: close.lastIndex });
+    open.lastIndex = close.lastIndex;
+  }
+  return out;
+}
+
+const DELETE_RE = /<delete\b([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
 
 function xmlAttr(attrs, name) {
   const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs || '');
@@ -187,13 +212,20 @@ function parseApplyXml(xmlText) {
   const sparks = [];
   let prose = '';
   let last = 0;
-  let m;
-  COMMAND_BLOCK_RE.lastIndex = 0;
-  while ((m = COMMAND_BLOCK_RE.exec(text))) {
-    prose += text.slice(last, m.index);
-    last = m.index + m[0].length;
-    const [, tag, attrs, body, deleteAttrs] = m;
-    if (!tag) deletes.push({ path: xmlAttr(deleteAttrs, 'path') });
+  const blocks = findBlocks(text, ['update', 'create', 'spark']);
+  // A <delete> is its own tag; one written inside another block is that block's content.
+  // Nor is one inside a CDATA section, closed or cut off: that is quoted text.
+  const cdata = [...text.matchAll(/<!\[CDATA\[[\s\S]*?(?:\]\]>|$)/g)].map((c) => ({ start: c.index, end: c.index + c[0].length }));
+  for (const d of text.matchAll(DELETE_RE)) {
+    if (![...blocks, ...cdata].some((b) => d.index >= b.start && d.index < b.end)) {
+      blocks.push({ tag: 'delete', attrs: d[1], body: '', start: d.index, end: d.index + d[0].length });
+    }
+  }
+  blocks.sort((a, b) => a.start - b.start);
+  for (const { tag, attrs, body, start, end } of blocks) {
+    prose += text.slice(last, start);
+    last = end;
+    if (tag === 'delete') deletes.push({ path: xmlAttr(attrs, 'path') });
     else if (tag === 'create') creates.push({ path: xmlAttr(attrs, 'path'), content: xmlBlockText(body) });
     else if (tag === 'spark') {
       sparks.push({
@@ -202,16 +234,14 @@ function parseApplyXml(xmlText) {
         text: xmlBlockText(body).trim()
       });
     } else {
-      const changes = [];
-      const changeRe = /<change\b[^>]*>((?:<!\[CDATA\[[\s\S]*?\]\]>|[\s\S])*?)<\/change\s*>/g;
-      let c;
-      while ((c = changeRe.exec(body))) {
-        const part = (name) => {
-          const r = new RegExp(`<${name}\\b[^>]*>((?:<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|[\\s\\S])*?)<\\/${name}\\s*>`).exec(c[1]);
-          return r ? xmlBlockText(r[1]) : '';
-        };
-        changes.push({ search: part('search'), replace: part('replace') });
-      }
+      const changes = findBlocks(body, ['change']).map((c) => {
+        const parts = findBlocks(c.body, ['search', 'replace']);
+        const part = (name) => xmlBlockText(parts.find((x) => x.tag === name)?.body ?? '');
+        // A <replace> that opens but never closes is an incomplete edit, not
+        // "replace with nothing": drop the search so Apply rejects the change.
+        const unclosed = /<replace\b(?![^>]*\/>)/.test(c.body) && !parts.some((x) => x.tag === 'replace');
+        return { search: unclosed ? '' : part('search'), replace: part('replace') };
+      });
       updates.push({ path: xmlAttr(attrs, 'path'), changes });
     }
   }
