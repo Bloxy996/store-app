@@ -214,8 +214,10 @@ function parseApplyXml(xmlText) {
   let last = 0;
   const blocks = findBlocks(text, ['update', 'create', 'spark']);
   // A <delete> is its own tag; one written inside another block is that block's content.
+  // Nor is one inside a CDATA section, closed or cut off: that is quoted text.
+  const cdata = [...text.matchAll(/<!\[CDATA\[[\s\S]*?(?:\]\]>|$)/g)].map((c) => ({ start: c.index, end: c.index + c[0].length }));
   for (const d of text.matchAll(DELETE_RE)) {
-    if (!blocks.some((b) => d.index >= b.start && d.index < b.end)) {
+    if (![...blocks, ...cdata].some((b) => d.index >= b.start && d.index < b.end)) {
       blocks.push({ tag: 'delete', attrs: d[1], body: '', start: d.index, end: d.index + d[0].length });
     }
   }
