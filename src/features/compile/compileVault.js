@@ -237,7 +237,10 @@ function parseApplyXml(xmlText) {
       const changes = findBlocks(body, ['change']).map((c) => {
         const parts = findBlocks(c.body, ['search', 'replace']);
         const part = (name) => xmlBlockText(parts.find((x) => x.tag === name)?.body ?? '');
-        return { search: part('search'), replace: part('replace') };
+        // A <replace> that opens but never closes is an incomplete edit, not
+        // "replace with nothing": drop the search so Apply rejects the change.
+        const unclosed = /<replace\b/.test(c.body) && !parts.some((x) => x.tag === 'replace');
+        return { search: unclosed ? '' : part('search'), replace: part('replace') };
       });
       updates.push({ path: xmlAttr(attrs, 'path'), changes });
     }
