@@ -239,7 +239,7 @@ function parseApplyXml(xmlText) {
         const part = (name) => xmlBlockText(parts.find((x) => x.tag === name)?.body ?? '');
         // A <replace> that opens but never closes is an incomplete edit, not
         // "replace with nothing": drop the search so Apply rejects the change.
-        const unclosed = /<replace\b/.test(c.body) && !parts.some((x) => x.tag === 'replace');
+        const unclosed = /<replace\b[^>]*(?<!\/)>/.test(c.body) && !parts.some((x) => x.tag === 'replace');
         return { search: unclosed ? '' : part('search'), replace: part('replace') };
       });
       updates.push({ path: xmlAttr(attrs, 'path'), changes });
