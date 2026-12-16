@@ -295,6 +295,18 @@ async function similarityScores(query, texts, weights, onProgress = () => {}) {
   return scores;
 }
 
+// Meaning-only closeness of each text to `query` (cosine of the
+// embeddings, 0..1), in input order. For passages longer than a phrase,
+// where the word-level scoring above doesn't apply.
+async function semanticScores(query, texts, onProgress = () => {}) {
+  const phrases = texts.map((t) => t || '');
+  const embs = await embed(phrases, (done, total) => onProgress('Reading the store', done, total));
+  const [qEmb] = await embed([query]);
+  const scores = new Float32Array(phrases.length);
+  for (let i = 0; i < phrases.length; i++) scores[i] = Math.max(0, cosineSimilarity(qEmb, embs[i]));
+  return scores;
+}
+
 // For each query phrase, the `n` most similar texts. Returns
 // [{ query, matches: [{ index, score }] }], `index` a position in `texts`.
 async function lookupMatches(queries, texts, n, weights, onProgress = () => {}) {
@@ -323,4 +335,4 @@ function tick() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export { DEFAULT_WEIGHTS, sortOrder, placeOrder, similarityScores, lookupMatches };
+export { DEFAULT_WEIGHTS, sortOrder, placeOrder, similarityScores, semanticScores, lookupMatches };

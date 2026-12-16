@@ -21,6 +21,7 @@ const FlowchartView = lazy(() => import('../flowchart/FlowchartView.jsx').then((
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
 const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
+const ChatView = lazy(() => import('../chat/ChatView.jsx').then((m) => ({ default: m.ChatView })));
 const SparksPanel = lazy(() => import('../sparks/SparksPanel.jsx').then((m) => ({ default: m.SparksPanel })));
 const AssetLibraryView = lazy(() => import('../assetlib/AssetLibraryView.jsx').then((m) => ({ default: m.AssetLibraryView })));
 const CanvasView = lazy(() => import('../canvas/CanvasView.jsx').then((m) => ({ default: m.CanvasView })));
@@ -215,6 +216,14 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <SparksPanel page {...handlers.sparksPage} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'chat') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <ChatView {...handlers.chatPage} />
       </Suspense>
     );
   }

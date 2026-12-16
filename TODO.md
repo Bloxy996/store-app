@@ -14,18 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Store-scoped chatbot.** Answers questions using only this vault's
-  own content (files + sparks), citing which file/spark each answer
-  draws from. Needs scoping: retrieval approach (likely reuses/extends
-  the Statements embeddings pipeline — `lib/statementsEngine.js`/
-  `statementsEmbeddings.js` — rather than building a new one), where it
-  runs (client-side like Statements, or a `server/` route), and UI
-  placement.
-  It should also act on the store from a prompt (make notes, edit them,
-  etc.), not only answer. Combine this with the XML Compile/Apply
-  (`features/compile/`): maybe one file that lists the commands plus a
-  prompt explaining how to use them, so the same commands also work when
-  pasted into Claude.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -41,6 +29,11 @@ _(none)_
 
 ## Verify
 
+- **Store chatbot (Chat page, Groq).** Checked in a browser against a stub backend with a real Groq key, desktop width: a question answered with a citation, an edit plus a new spark previewed, applied and undone. Copy for Claude with a pasted reply (create a note, apply, undo) checked at phone width. Not checked: opening a cited note from Sources, delete commands through the UI, a long conversation, the daily limit message, a real phone, real Drive.
+  1. Open Chat from the left bar, press Key and paste a Groq key.
+  2. Ask something your notes answer; check the numbered sources open the right note.
+  3. Ask it to edit a note and add a spark; check the preview, Apply, then Undo.
+  4. Remove the key, use Copy for Claude, paste Claude's reply back and Apply.
 - **New file kinds: flowchart, asset library.** Both are on `main`. Not re-checked in a browser since later work was merged on top.
   1. Files → add menu → new flowchart (`.flow`): add two shapes from the toolbar, drag the round handle on one onto the other: an arrow joins them. Double-click a shape to edit its text. Reload: the chart is still there.
   2. Grid button in the left ribbon (or "Open asset library" in the command palette): images, video and audio in the store are listed. Filter by type, folder or name; click a card to open the file.

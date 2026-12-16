@@ -118,7 +118,7 @@ const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex
         </button>
       </div>
       <div className="rs-body">
-        {!file || ['graph', 'assetlib', 'home', 'codex', 'sparks'].includes(file.kind) ? (
+        {!file || ['graph', 'assetlib', 'home', 'codex', 'sparks', 'chat'].includes(file.kind) ? (
           <p className="muted small empty-hint">Open a file to see its details.</p>
         ) : tab === 'outline' ? (
           !isNote ? (

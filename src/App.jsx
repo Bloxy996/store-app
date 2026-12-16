@@ -5,7 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconPanelRight } from './components/icons.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
@@ -15,7 +15,7 @@ import { makeDefaultDatabaseState, serializeDatabaseState } from './features/dat
 import { makeDefaultVectorState, serializeVectorState } from './features/vector/vectorState.js';
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
-import { CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -75,7 +75,7 @@ const SCOPE_STORAGE_PREFIX = 'store_scope_';
 const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   flowchart: { version: 1, nodes: [], edges: [] },
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
@@ -338,6 +338,7 @@ export default function App() {
     map.set(HOME_FILE_ID, HOME_FILE);
     map.set(CODEX_FILE_ID, CODEX_FILE);
     map.set(SPARKS_FILE_ID, SPARKS_FILE);
+    map.set(CHAT_FILE_ID, CHAT_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -609,10 +610,26 @@ export default function App() {
       delete saveTimers.current[fileId];
     }
   }, []);
+  // Saves `text` as a note's whole content from outside the editor. An open
+  // note's buffer is set first: saveNow drops a save whose text is not the
+  // buffer's (it takes it for an outdated autosave).
+  const writeNoteText = useCallback(
+    async (fileId, text) => {
+      if (buffersRef.current[fileId]) {
+        buffersRef.current = { ...buffersRef.current, [fileId]: { ...buffersRef.current[fileId], content: text } };
+        setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], content: text } } : prev));
+      }
+      await saveNow(fileId, text);
+    },
+    [saveNow]
+  );
   const applyCompiledChanges = useCallback(
-    async (xmlText) => {
-      const { updates, creates, deletes, parseError } = parseApplyXml(xmlText);
+    async (xmlTextOrParsed) => {
+      const { updates, creates, deletes, sparks: sparkBlocks = [], parseError } =
+        typeof xmlTextOrParsed === 'string' ? parseApplyXml(xmlTextOrParsed) : xmlTextOrParsed;
       if (parseError) return { parseError, files: [] };
+      // What undoAppliedChanges needs to take this apply back.
+      const undo = { updates: [], created: [], deleted: [], sparkIds: [] };
       const { folders, files: allFiles } = flattenVaultTree(tree);
       const pathToId = new Map(allFiles.map((f) => [f.path, f.id]));
       const results = [];
@@ -640,6 +657,7 @@ export default function App() {
           setBuffers((prev) => ({ ...prev, [createdFile.id]: { content: create.content, dirty: false, saving: false, loading: false } }));
           vaultIndex.updateBody(createdFile.id, create.content);
           pathToId.set(create.path, createdFile.id);
+          undo.created.push(createdFile.id);
           results.push({ path: create.path, ok: true, message: 'Created' });
         } catch (err) {
           results.push({ path: create.path, ok: false, message: `Create failed: ${err.message}` });
@@ -677,7 +695,8 @@ export default function App() {
           continue;
         }
         try {
-          await saveNow(fileId, next);
+          await writeNoteText(fileId, next);
+          undo.updates.push({ fileId, path: update.path, previous: current, applied: next });
           results.push({ path: update.path, ok: true, message: `${changeResults.length} change${changeResults.length === 1 ? '' : 's'} applied` });
         } catch (err) {
           results.push({ path: update.path, ok: false, message: `Write failed: ${err.message}` });
@@ -701,15 +720,66 @@ export default function App() {
           purgeFileEverywhere(fileId);
           if (bookmarks.has(fileId)) toggleBookmark(fileId);
           pathToId.delete(del.path);
+          undo.deleted.push(fileId);
           results.push({ path: del.path, ok: true, message: 'Deleted (moved to Drive trash)' });
         } catch (err) {
           results.push({ path: del.path, ok: false, message: `Delete failed: ${err.message}` });
         }
       }
 
-      return { parseError: null, files: results };
+      for (const block of sparkBlocks) {
+        const label = `Spark${block.category ? ` in ${block.category}` : ''}`;
+        if (!block.text) {
+          results.push({ path: label, ok: false, message: 'Skipped — no text' });
+          continue;
+        }
+        try {
+          const { added, report } = await sparks.addSparkCapture({ category: block.category, textLines: block.text, tags: block.tags });
+          undo.sparkIds.push(...added.map((sp) => sp.id));
+          const dupes = report.filter((r) => r.action !== 'added').length;
+          results.push({
+            path: label,
+            ok: added.length > 0,
+            message: `${added.length} added${dupes ? `, ${dupes} already a spark` : ''}`
+          });
+        } catch (err) {
+          results.push({ path: label, ok: false, message: `Spark not saved: ${err.message}` });
+        }
+      }
+
+      return { parseError: null, files: results, undo };
     },
-    [tree, buffers, token, saveNow, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark]
+    [tree, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
+  );
+  // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
+  // get their earlier text, created notes go to Drive's trash, deleted
+  // notes and added sparks are restored/removed.
+  const undoAppliedChanges = useCallback(
+    async (undo) => {
+      // A note changed since the apply keeps its newer text.
+      const changed = [];
+      for (const u of undo.updates) {
+        const buf = buffersRef.current[u.fileId];
+        const now = buf ? buf.content : await driveGetFileContent(token, u.fileId);
+        if (now !== u.applied) changed.push(u.path);
+        else await writeNoteText(u.fileId, u.previous);
+      }
+      for (const id of undo.created) {
+        await driveTrashItem(token, id);
+        sync.removeFile(id);
+        purgeFileEverywhere(id);
+      }
+      if (undo.sparkIds.length) {
+        const gone = new Set(undo.sparkIds);
+        await sparks.saveSparks(sparks.sparks.filter((sp) => !gone.has(sp.id)));
+      }
+      if (undo.deleted.length) {
+        for (const id of undo.deleted) await driveUntrashItem(token, id);
+        await sync.syncNow();
+      }
+      return { changed };
+    },
+    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks]
   );
 
   // Manual save shortcut — saves whichever file the focused pane has open.
@@ -1692,6 +1762,23 @@ export default function App() {
     }),
     [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
   );
+  // Props for the Chat page (a pseudo-file tab, CLAUDE.md 3.6).
+  const chatPage = useMemo(
+    () => ({
+      tree,
+      storeId: folder?.id || '',
+      scopeId: scope.rootId,
+      sparks: sparks.sparks,
+      getBody: vaultIndex.getBody,
+      ensureIndexed: vaultIndex.ensureIndexed,
+      indexReady: vaultIndex.ready,
+      onApplyChanges: applyCompiledChanges,
+      onUndoChanges: undoAppliedChanges,
+      onOpenNote: (id) => openFileInPane(activePaneId, id),
+      onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
+    }),
+    [tree, folder?.id, scope.rootId, sparks.sparks, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+  );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
   // replace the tab it just opened.
@@ -1773,6 +1860,7 @@ export default function App() {
         openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
       sparksPage,
+      chatPage,
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID),
       onResolveConflict: resolveConflict
     }),
@@ -1798,6 +1886,7 @@ export default function App() {
       getOpenContent,
       sparks.sparksByFileId,
       sparksPage,
+      chatPage,
       workspaceApi,
       scopedLinkIndex,
       assetLibraryDir,
@@ -1825,6 +1914,7 @@ export default function App() {
       { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
       { id: 'new-song', label: 'Create new song (MIDI editor)', icon: <IconAudio size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'song') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
+      { id: 'open-chat', label: 'Open Chat (ask your store)', icon: <IconMessage size={15} />, run: () => openFileInPane(activePaneId, CHAT_FILE_ID) },
       { id: 'open-sparks', label: 'Open Sparks', icon: <IconZap size={15} />, run: () => openFileInPane(activePaneId, SPARKS_FILE_ID) },
       { id: 'open-codex', label: 'Open Codex', icon: <IconBook size={15} />, run: () => openFileInPane(activePaneId, CODEX_FILE_ID) },
       { id: 'asset-library', label: 'Open asset library', icon: <IconLibrary size={15} />, run: () => openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID) },
@@ -1962,6 +2052,10 @@ export default function App() {
           }}
           onOpenSparks={() => {
             openFileInPane(activePaneId, SPARKS_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenChat={() => {
+            openFileInPane(activePaneId, CHAT_FILE_ID);
             setMobileDockOpen(false);
           }}
           onSync={() => sync.syncNow()}
