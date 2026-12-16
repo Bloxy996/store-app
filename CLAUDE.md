@@ -314,12 +314,12 @@ and spark categories, ticks stored per store and project in
 `localStorage` (`store-chat-scope:<store>:<project>`) holding only what
 the user set, each item following its nearest ticked/unticked ancestor
 so new notes are included by default. `@[[Folder/Note]]`, `@[[Folder/]]`,
-`@[[sparks:Category]]` and `@[[sparks]]` in a question
+`@[[sparks:Category]]` and `@[[sparks:*]]` in a question
 (`resolveMentions`) add their notes and sparks to the pool even when
 unticked and pin them ahead of ranked passages (`retrieve`'s `pinned`).
 `ChatSidebar.jsx` is the Scope/Model panel. Answers render through
-`renderMarkdownBlocks`; `[n]` becomes a `#cite-n` link first
-(`linkCitations`, skipping code).
+`renderMarkdownBlocks`; `withCitations` then walks the rendered tree
+and swaps each `[n]` in its text for a source button, skipping code.
 
 The model never writes. It replies with the Compile/Apply commands
 (`compile/compileVault.js`: `<update>`, `<create>`, `<delete>`, plus

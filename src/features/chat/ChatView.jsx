@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidElement } from 'react';
 
 import { IconCheck, IconFolder, IconListTree, IconLoader, IconMessage, IconSliders, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
@@ -44,40 +44,35 @@ function QuestionText({ text }) {
 }
 
 // Answer text with its [n] citations turned into buttons.
-// [n] → a link the Markdown renderer keeps, outside code so examples stay as written.
-function linkCitations(text, sources) {
-  let fenced = false;
-  return text
-    .split('\n')
-    .map((line) => {
-      if (/^\s*(```|~~~)/.test(line)) {
-        fenced = !fenced;
-        return line;
-      }
-      if (fenced) return line;
-      return line
-        .split(/(`[^`]+`)/g)
-        .map((bit) => (bit.startsWith('`') ? bit : bit.replace(/\[(\d+)\](?!\()/g, (m, n) => (sources?.[Number(n) - 1] ? `[${n}](#cite-${n})` : m))))
-        .join('');
-    })
-    .join('\n');
+// A query fence in an answer is an example to read, not a live query to run.
+const inertFences = (text) => text.replace(/^(\s*(?:```|~~~))\s*(?:query|dataview)\s*$/gm, '$1text');
+
+// Rendered Markdown with each [n] in its text turned into a source button.
+// Code is left as written; so is anything inside a component (embeds, callouts).
+function withCitations(node, sources, onOpenSource, key = 'c') {
+  if (typeof node === 'string') {
+    const parts = node.split(/\[(\d+)\]/g);
+    if (parts.length === 1) return node;
+    return parts.map((part, i) => {
+      if (i % 2 === 0) return part;
+      const src = sources?.[Number(part) - 1];
+      if (!src) return `[${part}]`;
+      return (
+        <button key={`${key}-${i}`} className="chat-cite" title={src.kind === 'note' ? `${src.label}\n\n${src.text}` : src.text} onClick={() => onOpenSource(src)}>
+          {part}
+        </button>
+      );
+    });
+  }
+  if (Array.isArray(node)) return node.map((n, i) => withCitations(n, sources, onOpenSource, `${key}-${i}`));
+  if (!isValidElement(node) || (typeof node.type !== 'string' && node.type !== Fragment) || node.type === 'code' || node.type === 'pre' || node.props.children == null) return node;
+  return cloneElement(node, undefined, withCitations(node.props.children, sources, onOpenSource, key));
 }
 
 // An answer as Markdown, its [n] citations as buttons that open the source.
 function AnswerText({ text, sources, onOpenSource, md }) {
-  const blocks = useMemo(() => renderMarkdownBlocks(linkCitations(text, sources), md.handlers, md.linkIndex, 'chat'), [text, sources, md]);
-  const onClick = (e) => {
-    const a = e.target.closest?.('a[href^="#cite-"]');
-    if (!a) return;
-    e.preventDefault();
-    const src = sources?.[Number(a.getAttribute('href').slice(6)) - 1];
-    if (src) onOpenSource(src);
-  };
-  return (
-    <div className="chat-text chat-md" onClick={onClick}>
-      {blocks}
-    </div>
-  );
+  const blocks = useMemo(() => renderMarkdownBlocks(inertFences(text), md.handlers, md.linkIndex, 'chat'), [text, md]);
+  return <div className="chat-text chat-md">{withCitations(blocks, sources, onOpenSource)}</div>;
 }
 
 function Sources({ text, sources, onOpenSource }) {
@@ -184,6 +179,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
   const [settings, setSettings] = useState(loadChatSettings);
+  const settingsRef = useRef(settings);
   const [sideTab, setSideTab] = useState(''); // '', 'scope' or 'model'
   const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
@@ -221,9 +217,12 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
     setTicks(next);
     saveTicks(storeId, scopeId, next);
   };
+  // `next` is the new settings, or (latest) => new settings.
   const changeSettings = (next) => {
-    setSettings(next);
-    saveChatSettings(next);
+    const value = typeof next === 'function' ? next(settingsRef.current) : next;
+    settingsRef.current = value;
+    setSettings(value);
+    saveChatSettings(value);
   };
 
   const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));

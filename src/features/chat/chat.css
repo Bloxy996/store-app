@@ -111,7 +111,6 @@
 .chat-md .wikilink-new {
   cursor: text;
 }
-.chat-md a[href^='#cite-'],
 .chat-cite {
   display: inline-block;
   min-width: 16px;
@@ -125,11 +124,8 @@
   font-size: 10.5px;
   line-height: 16px;
   vertical-align: 1px;
-  text-align: center;
-  text-decoration: none;
   cursor: pointer;
 }
-.chat-md a[href^='#cite-']:hover,
 .chat-cite:hover {
   background: var(--bg-4);
   color: var(--text-normal);

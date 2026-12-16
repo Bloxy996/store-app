@@ -92,7 +92,9 @@ function ModelTab({ settings, onSettings }) {
     setLoading(true);
     setListError('');
     try {
-      set({ modelList: await listModels(id, cfg) });
+      const modelList = await listModels(id, cfg);
+      // Settings may have changed while the list loaded: add to the latest, not to this render's copy.
+      onSettings((latest) => ({ ...latest, providers: { ...latest.providers, [id]: { ...latest.providers?.[id], modelList } } }));
     } catch (err) {
       setListError(err.message);
     } finally {

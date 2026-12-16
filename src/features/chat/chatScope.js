@@ -101,8 +101,10 @@ function scopeFilters(roots, ticks) {
 
 // ---- @ references ----------------------------------------------------------
 // In a question: @[[Folder/Note]] a note, @[[Folder/]] a folder,
-// @[[sparks:Category/Sub]] a spark category, @[[sparks]] every spark.
-const MENTION_RE = /@\[\[([^\]\n]+)\]\]/g;
+// @[[sparks:Category/Sub]] a spark category, @[[sparks:*]] every spark.
+// A bare name is always a note, so a note called "Sparks" stays a note.
+// A name may itself hold brackets ("Boss [WIP]"): the reference ends at the last ]] of a run.
+const MENTION_RE = /@\[\[(.+?)\]\](?!\])/g;
 const mentionText = (target) => `@[[${target}]]`;
 
 // Everything that can be referenced: [{ kind, target, label, hint }]
@@ -115,7 +117,7 @@ function mentionTargets(roots) {
     node.children.forEach(walk);
   };
   roots.forEach(walk);
-  if (roots[1]?.count) out.push({ kind: 'category', target: 'sparks', label: 'All sparks', hint: `${roots[1].count} sparks` });
+  if (roots[1]?.count) out.push({ kind: 'category', target: 'sparks:*', label: 'All sparks', hint: `${roots[1].count} sparks` });
   return out;
 }
 
@@ -152,12 +154,22 @@ function resolveMentions(question, roots) {
     node.children.forEach(walk);
   };
   walk(roots[0]);
+  const categoryPaths = new Set();
+  const walkCats = (node) => {
+    if (node.kind === 'category' && node.path) categoryPaths.add(node.path.toLowerCase());
+    node.children.forEach(walkCats);
+  };
+  walkCats(roots[1]);
   const addAll = (node) => (node.kind === 'note' ? noteIds.add(node.id) : node.children.forEach(addAll));
   for (const m of question.matchAll(MENTION_RE)) {
     const target = m[1].trim();
     const low = target.toLowerCase();
-    if (low === 'sparks') allSparks = true;
-    else if (low.startsWith('sparks:')) categories.push(low.slice(7).replace(/\/+$/, ''));
+    if (low === 'sparks:*') allSparks = true;
+    else if (low.startsWith('sparks:')) {
+      const path = low.slice(7).replace(/\/+$/, '');
+      if (categoryPaths.has(path)) categories.push(path);
+      else unknown.push(target);
+    }
     else if (low.endsWith('/')) {
       const hit = folders.filter((f) => f.path.toLowerCase() === low.slice(0, -1));
       if (hit.length) hit.forEach(addAll);
