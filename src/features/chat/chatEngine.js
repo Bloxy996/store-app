@@ -140,7 +140,7 @@ const RULES = `You are the assistant built into "store", a personal notes app fo
 
 Answering:
 - Use only the numbered sources given with the question. They are passages from the user's notes and sparks (one-line ideas).
-- After each fact, cite its source number in square brackets, like [2]. Several: [1][4].
+- After each fact, cite its source number in square brackets, like [2]. Several: [1][4]. Use exactly that form: plain square brackets with only the number, no line ranges and no other bracket style.
 - If the sources do not contain the answer, say so plainly. Do not use outside knowledge to fill the gap unless the user asks for your own ideas.
 - Be brief. Plain text or simple markdown.
 
@@ -204,4 +204,11 @@ async function askGroq({ key, model, messages, signal }) {
   return text;
 }
 
-export { MODELS, getChatKey, setChatKey, getChatModel, setChatModel, splitNote, buildPassages, retrieve, buildMessages, messagesToText, askGroq };
+// gpt-oss often cites in its own notation, 【2†L1-L4】; the app shows [2].
+// Only that form is rewritten: a plain [1, 4] may be the user's own text (coordinates, an array).
+function normalizeCitations(text) {
+  return String(text || '').replace(/【\s*(\d+)[^】]*】/g, '[$1]');
+}
+
+export {
+  normalizeCitations, MODELS, getChatKey, setChatKey, getChatModel, setChatModel, splitNote, buildPassages, retrieve, buildMessages, messagesToText, askGroq };

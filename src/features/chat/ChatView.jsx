@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconCheck, IconLoader, IconMessage, IconSettings, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
-import { MODELS, askGroq, buildMessages, buildPassages, getChatKey, getChatModel, messagesToText, retrieve, setChatKey, setChatModel } from './chatEngine.js';
+import { MODELS, normalizeCitations, askGroq, buildMessages, buildPassages, getChatKey, getChatModel, messagesToText, retrieve, setChatKey, setChatModel } from './chatEngine.js';
 import './chat.css';
 
 // The conversation outlives the tab being closed and reopened; it is not
@@ -29,7 +29,7 @@ function AnswerText({ text, sources, onOpenSource }) {
           );
         }
         return (
-          <button key={i} className="chat-cite" title={src.kind === 'note' ? src.label : src.text} onClick={() => onOpenSource(src)}>
+          <button key={i} className="chat-cite" title={src.kind === 'note' ? `${src.label}\n\n${src.text}` : src.text} onClick={() => onOpenSource(src)}>
             {m[1]}
           </button>
         );
@@ -53,10 +53,13 @@ function Sources({ text, sources, onOpenSource }) {
         {cited.anyCited ? `${cited.rows.length} source${cited.rows.length === 1 ? '' : 's'}` : `${cited.rows.length} passages read, none cited`}
       </summary>
       {cited.rows.map(({ s, n }) => (
-        <button key={n} className="chat-source" onClick={() => onOpenSource(s)}>
+        <button key={n} className="chat-source" title={s.kind === 'note' ? 'Open this note' : 'Open Sparks'} onClick={() => onOpenSource(s)}>
           <span className="chat-source-n">{n}</span>
           {s.kind === 'note' ? <IconFile size={12} /> : <IconZap size={12} />}
-          <span className="chat-source-label">{s.kind === 'note' ? s.label.replace(/^vault\//, '') : s.text}</span>
+          <span className="chat-source-body">
+            <span className="chat-source-label">{s.kind === 'note' ? s.label.replace(/^vault\//, '') : s.label}</span>
+            <span className="chat-source-text">{s.text}</span>
+          </span>
         </button>
       ))}
     </details>
@@ -163,7 +166,7 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
     const hasChanges = !parsed.parseError;
     push({
       role: 'assistant',
-      text: hasChanges ? parsed.prose : replyText.trim(),
+      text: normalizeCitations(hasChanges ? parsed.prose : replyText.trim()),
       sources,
       changes: hasChanges ? parsed : null,
       scopeId,
