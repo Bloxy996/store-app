@@ -21,6 +21,11 @@ A task lives in exactly one section; verified tasks are deleted.
   `statementsEmbeddings.js` — rather than building a new one), where it
   runs (client-side like Statements, or a `server/` route), and UI
   placement.
+  It should also act on the store from a prompt (make notes, edit them,
+  etc.), not only answer. Combine this with the XML Compile/Apply
+  (`features/compile/`): maybe one file that lists the commands plus a
+  prompt explaining how to use them, so the same commands also work when
+  pasted into Claude.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -32,15 +37,16 @@ _(none)_
 
 ## Active
 
-- **New file kinds: flowchart, asset library.** Flowchart
-  (node-and-edge diagrams) and an asset library browsing the store's
-  images, video and audio.
-- **Whole-app restyle.** Cleaner styling throughout, keeping the current
-  greys (no blue), with particular work on the vector editor and graph
-  view; mobile layout must stay very good on every screen.
+_(none)_
 
 ## Verify
 
+- **New file kinds: flowchart, asset library.** Both are on `main`. Not re-checked in a browser since later work was merged on top.
+  1. Files → add menu → new flowchart (`.flow`): add two shapes from the toolbar, drag the round handle on one onto the other: an arrow joins them. Double-click a shape to edit its text. Reload: the chart is still there.
+  2. Grid button in the left ribbon (or "Open asset library" in the command palette): images, video and audio in the store are listed. Filter by type, folder or name; click a card to open the file.
+- **Whole-app restyle.** On `main` (shared grey tokens and controls, vector tool rail, graph view rework, mobile pass). Not re-checked in a browser since later work was merged on top, and never on a real phone.
+  1. Click through Home, Files, a note, Sparks, the vector editor and Graph view on desktop: greys only, no blue tint; your accent only on links and the active thing.
+  2. Same screens at phone width: nothing cut off, controls large enough to tap.
 - **Sparks: tags.** Checked in a browser against a stub backend with 443 sparks at desktop width: add tags on a row (several with commas, a leading # dropped), remove one, filter by clicking a tag, add and remove a tag for three ticked sparks, tags still there after a reload, the spark text unchanged. Phone width only looked at. Not checked: tags in the New spark form and the Android quick sheet, Merge/Dedupe keeping tags, real touch, real Drive.
   1. Sparks page → All sparks → point at a row → + → type `combat, boss` → Enter: two tags on the row; × removes one.
   2. Tick several sparks → Tags + in the selection bar → `later`: all get it; × on a tag there removes it from all.
