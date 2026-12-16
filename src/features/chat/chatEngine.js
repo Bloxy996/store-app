@@ -229,7 +229,7 @@ function citedSentences(answer, sources) {
     let best = null;
     let bestScore = 1;
     // Sentences as exact slices of the passage, so they can be found in the note.
-    (src.text.match(/[^\n.!?]+[.!?]*/g) || []).forEach((raw) => {
+    (src.text.match(/[^\n]+?(?:[.!?]+(?=\s|$)|$)/gm) || []).forEach((raw) => {
       const s = raw.trim();
       if (s.length < 12) return;
       const score = new Set(words(s).filter((x) => want.has(x))).size;
