@@ -278,7 +278,7 @@ function ChatView({ tree, storeId, scopeId, sparks, getBody, ensureIndexed, inde
   const openSource = (src, n, msg) => {
     if (src.kind !== 'note') return onOpenSparks();
     // Land on the matched sentence, else on the start of the passage.
-    requestNoteJump(src.id, [citedSentences(msg.text, msg.sources)[n], src.text.split('\n')[0]]);
+    requestNoteJump(src.id, { passage: src.text, sentence: citedSentences(msg.text, msg.sources)[n] });
     return onOpenNote(src.id);
   };
   const saveKey = (v) => {
