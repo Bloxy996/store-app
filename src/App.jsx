@@ -759,7 +759,8 @@ export default function App() {
     async (undo) => {
       // A note changed since the apply keeps its newer text.
       const changed = [];
-      for (const u of undo.updates) {
+      // Newest first: a note edited twice in one run is unwound step by step.
+      for (const u of [...undo.updates].reverse()) {
         const buf = buffersRef.current[u.fileId];
         const now = buf ? buf.content : await driveGetFileContent(token, u.fileId);
         if (now !== u.applied) changed.push(u.path);
