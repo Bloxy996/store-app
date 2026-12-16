@@ -210,5 +210,36 @@ function normalizeCitations(text) {
   return String(text || '').replace(/【\s*(\d+)[^】]*】/g, '[$1]');
 }
 
+// The model cites a passage, not a sentence. For each cited source, pick the
+// sentence in its passage that shares the most words with the answer
+// sentences carrying that citation. -> { [n]: sentence } (absent when no
+// sentence shares at least two words).
+function citedSentences(answer, sources) {
+  const claims = {};
+  String(answer || '').split(/(?<=[.!?\]])\s+(?=[^\[])|\n+/).forEach((sent) => {
+    const nums = (sent.match(/\[(\d+)\]/g) || []).map((c) => Number(c.slice(1, -1)));
+    const w = words(sent.replace(/\[\d+\]/g, ' '));
+    nums.forEach((n) => { claims[n] = (claims[n] || []).concat(w); });
+  });
+  const out = {};
+  Object.entries(claims).forEach(([n, w]) => {
+    const src = sources?.[n - 1];
+    if (!src) return;
+    const want = new Set(w);
+    let best = null;
+    let bestScore = 1;
+    // Sentences as exact slices of the passage, so they can be found in the note.
+    (src.text.match(/[^\n.!?]+[.!?]*/g) || []).forEach((raw) => {
+      const s = raw.trim();
+      if (s.length < 12) return;
+      const score = new Set(words(s).filter((x) => want.has(x))).size;
+      if (score > bestScore) { best = s; bestScore = score; }
+    });
+    if (best) out[n] = best;
+  });
+  return out;
+}
+
 export {
+  citedSentences,
   normalizeCitations, MODELS, getChatKey, setChatKey, getChatModel, setChatModel, splitNote, buildPassages, retrieve, buildMessages, messagesToText, askGroq };

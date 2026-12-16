@@ -10,6 +10,7 @@ import { frontmatterCompletionSource } from './frontmatterCompletion.js';
 import { buildInlinePreviewPlugin } from './inlinePreviewPlugin.js';
 import { slashCommandSource } from './slashCommands.js';
 import { wikilinkTagCompletionSource } from './wikilinkCompletion.js';
+import { takeNoteJump } from '../../lib/noteJump.js';
 
 
 // ---------------------------------------------------------------------------
@@ -20,9 +21,20 @@ import { wikilinkTagCompletionSource } from './wikilinkCompletion.js';
 // than this editor's own last edit, so external updates (initial load,
 // rename-triggered reload) never fight the user's cursor.
 // ---------------------------------------------------------------------------
+
 function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRecords, allTags, frontmatterSchema, handlers, foldState, onSelectionChange, isActivePane, registerNav }) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
+  // A source opened from Chat: select the cited text and bring it into view.
+  const jumpToPending = () => {
+    const view = viewRef.current;
+    const hit = view && takeNoteJump(fileId, view.state.doc.toString());
+    if (!hit) return;
+    view.dispatch({
+      selection: { anchor: hit.from, head: hit.to },
+      effects: EditorView.scrollIntoView(hit.from, { y: 'center' })
+    });
+  };
   const lastEmittedRef = useRef(content);
   const ctxRef = useRef(null);
 
@@ -103,7 +115,11 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
       });
     }
 
+    jumpToPending();
+    window.addEventListener('store:note-jump', jumpToPending);
+
     return () => {
+      window.removeEventListener('store:note-jump', jumpToPending);
       registerNav?.(null);
       view.destroy();
       viewRef.current = null;
@@ -123,6 +139,7 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: content }
     });
+    jumpToPending();
   }, [content]);
 
   useEffect(() => {
