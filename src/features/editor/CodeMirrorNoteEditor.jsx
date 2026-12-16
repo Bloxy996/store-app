@@ -26,9 +26,12 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   // A source opened from Chat: select the cited text and bring it into view.
+  // Only the active pane takes it: the note may also be open in another pane.
+  const isActiveRef = useRef(isActivePane);
+  isActiveRef.current = isActivePane;
   const jumpToPending = () => {
     const view = viewRef.current;
-    const hit = view && takeNoteJump(fileId, view.state.doc.toString());
+    const hit = view && isActiveRef.current && takeNoteJump(fileId, view.state.doc.toString());
     if (!hit) return;
     view.dispatch({
       selection: { anchor: hit.from, head: hit.to },
@@ -143,7 +146,11 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
   }, [content]);
 
   useEffect(() => {
-    if (isActivePane) viewRef.current?.focus();
+    if (isActivePane) {
+      viewRef.current?.focus();
+      jumpToPending();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActivePane, fileId]);
 
   // "Find and replace" from the command palette (the only way in on touch
