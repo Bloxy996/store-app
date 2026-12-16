@@ -204,13 +204,10 @@ async function askGroq({ key, model, messages, signal }) {
   return text;
 }
 
-// Models cite in several notations; the app shows one: [n].
-//   【2†L1-L4】 (gpt-oss's own)  ->  [2]
-//   [1, 4] / [1-3] is left alone unless it is a plain list  ->  [1][4]
+// gpt-oss often cites in its own notation, 【2†L1-L4】; the app shows [2].
+// Only that form is rewritten: a plain [1, 4] may be the user's own text (coordinates, an array).
 function normalizeCitations(text) {
-  return String(text || '')
-    .replace(/【\s*(\d+)[^】]*】/g, '[$1]')
-    .replace(/\[(\d+(?:\s*,\s*\d+)+)\]/g, (_, list) => list.split(',').map((n) => `[${n.trim()}]`).join(''));
+  return String(text || '').replace(/【\s*(\d+)[^】]*】/g, '[$1]');
 }
 
 export {
