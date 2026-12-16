@@ -670,7 +670,8 @@ export default function App() {
           results.push({ path: update.path, ok: false, message: 'Not found in the vault' });
           continue;
         }
-        const buf = buffers[fileId];
+        // The ref, not `buffers`: an earlier block of this run may have just edited the note.
+        const buf = buffersRef.current[fileId];
         if (buf?.dirty) {
           results.push({ path: update.path, ok: false, message: 'Skipped — unsaved changes open in editor, save first' });
           continue;
