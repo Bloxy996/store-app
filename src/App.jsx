@@ -2173,9 +2173,9 @@ export default function App() {
                 indexVersion={vaultIndex.version}
                 sparks={sparks.sparks}
                 getFileContent={chatPage.getFileContent}
-                onOpenSpark={(text) => {
+                onOpenSpark={(request) => {
                   setSparkFocusFileId(null);
-                  setSparkTagRequest({ query: text });
+                  setSparkTagRequest(request);
                   openFileInPane(activePaneId, SPARKS_FILE_ID);
                   setMobileDockOpen(false);
                 }}

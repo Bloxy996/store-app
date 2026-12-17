@@ -35,6 +35,9 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
   // Meaning search runs when asked (Enter), not per keystroke: { query, results, progress, error }.
   const [meaning, setMeaning] = useState(null);
   const [docVersion, setDocVersion] = useState(0);
+  const [docsLoading, setDocsLoading] = useState(false);
+  // A Meaning search asked for while files were still being read; it starts when they are in.
+  const [waiting, setWaiting] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set());
   // Result groups vary in height, so they are paged rather than windowed:
@@ -74,6 +77,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
     const stale = filesMeta.filter((f) => READABLE_KINDS[f.kind] && docCache.get(f.id)?.modifiedTime !== f.modifiedTime);
     if (!stale.length) return undefined;
     let live = true;
+    setDocsLoading(true);
     Promise.all(
       Array.from({ length: Math.min(6, stale.length) }, async () => {
         for (let f = stale.shift(); f && live; f = stale.shift()) {
@@ -84,9 +88,14 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
           }
         }
       })
-    ).then(() => live && setDocVersion((v) => v + 1));
+    ).then(() => {
+      if (!live) return;
+      setDocsLoading(false);
+      setDocVersion((v) => v + 1);
+    });
     return () => {
       live = false;
+      setDocsLoading(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasQuery, filesMeta]);
@@ -108,13 +117,26 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
   }, [filesMeta, docVersion]);
 
   const sparkHits = useMemo(
-    () => (mode === 'words' && debouncedQuery.trim() ? searchSparks(debouncedQuery, sparks) : { sparks: [], terms: [] }),
+    () => (mode === 'words' && debouncedQuery.trim() ? searchSparks(debouncedQuery, sparks) : { sparks: [], terms: [], tags: [] }),
     [mode, debouncedQuery, sparks]
   );
+
+  const filesLoading = indexing.building || docsLoading;
+  useEffect(() => {
+    if (!waiting || filesLoading) return;
+    setWaiting(false);
+    if (mode === 'meaning') runMeaning();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, filesLoading, docTexts]);
 
   const runMeaning = async () => {
     const q = query.trim();
     if (!q) return;
+    if (filesLoading) {
+      setMeaning({ query: q, results: null, progress: 'Reading files…' });
+      setWaiting(true);
+      return;
+    }
     const notes = filesMeta.flatMap((f) => {
       const content = f.kind === 'note' ? getBody(f.id) : docTexts.get(f.id);
       return content ? [{ id: f.id, path: f.name, content }] : [];
@@ -238,7 +260,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
           {meaning?.error && <p className="muted small empty-hint">{meaning.error}</p>}
           {meaning?.results && !meaning.error && meaning.results.length === 0 && <p className="muted small empty-hint">Nothing to search yet.</p>}
           {meaning?.results?.map(({ p, score }, i) => (
-            <div className="search-snippet search-meaning-hit" key={i} onClick={() => (p.kind === 'spark' ? onOpenSpark?.(p.text.slice(0, 80)) : onOpenNote(p.id))}>
+            <div className="search-snippet search-meaning-hit" key={i} onClick={() => (p.kind === 'spark' ? onOpenSpark?.({ query: p.text.slice(0, 80) }) : onOpenNote(p.id))}>
               <div className="search-meaning-head">
                 <span className="search-result-name">{p.kind === 'spark' ? p.label.replace(/^spark/, 'Spark') : p.label.replace(/\.[^.]+$/, '')}</span>
                 <span className="search-result-count" title="Closeness in meaning">{score.toFixed(2)}</span>
@@ -289,12 +311,12 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
                 {!collapsed.has('__sparks__') && (
                   <div className="search-result-snippets">
                     {sparkHits.sparks.slice(0, RESULT_PAGE).map((s) => (
-                      <div className="search-snippet" key={s.id} onClick={() => onOpenSpark?.((s.text || '').slice(0, 80))} title={s.category || ''}>
+                      <div className="search-snippet" key={s.id} onClick={() => onOpenSpark?.(s.text ? { query: s.text.slice(0, 80) } : { id: s.id })} title={s.category || ''}>
                         <SearchHighlightedLine line={s.text || s.category || ''} terms={sparkHits.terms} />
                       </div>
                     ))}
                     {sparkHits.sparks.length > RESULT_PAGE && (
-                      <button className="link-btn small search-more" onClick={() => onOpenSpark?.(sparkHits.terms[0] || '')}>
+                      <button className="link-btn small search-more" onClick={() => onOpenSpark?.(sparkHits.terms.length ? { query: sparkHits.terms[0] } : { tag: sparkHits.tags[0] })}>
                         Open Sparks to see all {sparkHits.sparks.length.toLocaleString()}
                       </button>
                     )}
