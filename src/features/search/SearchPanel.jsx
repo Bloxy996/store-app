@@ -2,13 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconChevronDown, IconChevronRight, IconInfo, IconLoader, IconSearch, IconSliders, IconX } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
-import { runVaultSearch } from '../../lib/search.js';
+import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
+import { buildPassages } from '../../lib/passages.js';
+import { runVaultSearch, searchSparks } from '../../lib/search.js';
+import { runSimilarityJob } from '../../lib/similarity.js';
 
 
 // ---------------------------------------------------------------------------
 // Search panel — Obsidian-style operators (path:, file:, tag:, line:,
 // section:, [property]), grouped-by-file results with highlighted context
-// snippets, collapsible per file.
+// snippets, collapsible per file. It searches notes, the text of databases,
+// boards and timelines (lib/fileText.js), and sparks. Words finds exact
+// words; Meaning ranks the same things with the meaning model Chat uses.
 // ---------------------------------------------------------------------------
 const SEARCH_HELP = [
   { op: 'path:', desc: 'match path of the file' },
@@ -21,8 +26,15 @@ const SEARCH_HELP = [
 
 
 const RESULT_PAGE = 50;
+const MEANING_RESULTS = 40;
+// Downloaded databases, boards and timelines by file id, kept while the tab is open.
+const docCache = new Map();
 
-const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta, linkIndex, getBody, tagsByFileId, onOpenNote, indexing, ensureIndexed, indexVersion }) {
+const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta, linkIndex, getBody, tagsByFileId, onOpenNote, indexing, ensureIndexed, indexVersion, sparks = [], getFileContent, onOpenSpark }) {
+  const [mode, setMode] = useState('words');
+  // Meaning search runs when asked (Enter), not per keystroke: { query, results, progress, error }.
+  const [meaning, setMeaning] = useState(null);
+  const [docVersion, setDocVersion] = useState(0);
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set());
   // Result groups vary in height, so they are paged rather than windowed:
@@ -54,13 +66,82 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Databases, boards and timelines are not in the note index: fetch the
+  // ones that changed once there is something to search for.
+  const hasQuery = !!query.trim();
+  useEffect(() => {
+    if (!hasQuery || !getFileContent) return undefined;
+    const stale = filesMeta.filter((f) => READABLE_KINDS[f.kind] && docCache.get(f.id)?.modifiedTime !== f.modifiedTime);
+    if (!stale.length) return undefined;
+    let live = true;
+    Promise.all(
+      Array.from({ length: Math.min(6, stale.length) }, async () => {
+        for (let f = stale.shift(); f && live; f = stale.shift()) {
+          try {
+            docCache.set(f.id, { modifiedTime: f.modifiedTime, content: await getFileContent(f.id) });
+          } catch {
+            // Left out of the search; tried again next time.
+          }
+        }
+      })
+    ).then(() => live && setDocVersion((v) => v + 1));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasQuery, filesMeta]);
+
+  const docTexts = useMemo(() => {
+    const names = new Map(filesMeta.map((f) => [f.id, f.name.replace(/\.md$/i, '')]));
+    const out = new Map();
+    filesMeta.forEach((f) => {
+      const saved = READABLE_KINDS[f.kind] && docCache.get(f.id);
+      if (!saved) return;
+      try {
+        out.set(f.id, fileText(f.kind, saved.content, (id) => names.get(id) || ''));
+      } catch {
+        // A file that cannot be read as text is left out.
+      }
+    });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filesMeta, docVersion]);
+
+  const sparkHits = useMemo(
+    () => (mode === 'words' && debouncedQuery.trim() ? searchSparks(debouncedQuery, sparks) : { sparks: [], terms: [] }),
+    [mode, debouncedQuery, sparks]
+  );
+
+  const runMeaning = async () => {
+    const q = query.trim();
+    if (!q) return;
+    const notes = filesMeta.flatMap((f) => {
+      const content = f.kind === 'note' ? getBody(f.id) : docTexts.get(f.id);
+      return content ? [{ id: f.id, path: f.name, content }] : [];
+    });
+    const passages = buildPassages(notes, sparks);
+    setMeaning({ query: q, results: null, progress: 'Starting…' });
+    try {
+      const scores = await runSimilarityJob('rank', { query: q, texts: passages.map((p) => p.embedText) }, (p) =>
+        setMeaning((m) => (m?.query === q && !m.results ? { ...m, progress: p.total ? `${p.label} ${p.done.toLocaleString()}/${p.total.toLocaleString()}…` : `${p.label}…` } : m))
+      );
+      const results = passages
+        .map((p, i) => ({ p, score: scores[i] }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MEANING_RESULTS);
+      setMeaning((m) => (m?.query === q ? { query: q, results } : m));
+    } catch (e) {
+      setMeaning((m) => (m?.query === q ? { query: q, results: [], error: e?.message || 'Search failed' } : m));
+    }
+  };
+
   const results = useMemo(() => {
     if (!debouncedQuery.trim()) return [];
     const effectiveGetBody = caseSensitive ? getBody : (id) => getBody(id);
-    const r = runVaultSearch(debouncedQuery, filesMeta, linkIndex, effectiveGetBody, tagsByFileId);
+    const r = runVaultSearch(debouncedQuery, filesMeta, linkIndex, effectiveGetBody, tagsByFileId, docTexts);
     return sortDesc ? r.slice().reverse() : r;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, filesMeta, linkIndex, getBody, tagsByFileId, sortDesc, caseSensitive, indexVersion]);
+  }, [debouncedQuery, filesMeta, linkIndex, getBody, tagsByFileId, sortDesc, caseSensitive, indexVersion, docTexts]);
 
   useEffect(() => setShown(RESULT_PAGE), [debouncedQuery, sortDesc]);
   const hasMore = results.length > shown;
@@ -92,6 +173,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
             placeholder="Search…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && mode === 'meaning' && runMeaning()}
           />
           {query && (
             <button className="search-bar-clear" onClick={() => setQuery('')} aria-label="Clear search">
@@ -111,6 +193,14 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
             title="Search options"
           >
             <IconSliders size={15} />
+          </button>
+        </div>
+        <div className="search-mode" role="tablist">
+          <button role="tab" aria-selected={mode === 'words'} className={mode === 'words' ? 'active' : ''} onClick={() => setMode('words')} title="Find the exact words, in notes, databases, boards, timelines and sparks">
+            Words
+          </button>
+          <button role="tab" aria-selected={mode === 'meaning'} className={mode === 'meaning' ? 'active' : ''} onClick={() => setMode('meaning')} title="Find what is closest in meaning, even with different words (press Enter to search)">
+            Meaning
           </button>
         </div>
         {showOptions && (
@@ -136,23 +226,45 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
         </div>
       )}
 
-      {query.trim() ? (
+      {mode === 'meaning' ? (
+        <div className="side-panel-body search-results">
+          {!meaning && <p className="muted small empty-hint">Type a phrase or question and press Enter. Notes, databases, boards, timelines and sparks are ranked by how close they are in meaning. The first search reads the whole store and can take a while.</p>}
+          {meaning && !meaning.results && (
+            <div className="indexing-banner">
+              <IconLoader size={13} />
+              {meaning.progress}
+            </div>
+          )}
+          {meaning?.error && <p className="muted small empty-hint">{meaning.error}</p>}
+          {meaning?.results && !meaning.error && meaning.results.length === 0 && <p className="muted small empty-hint">Nothing to search yet.</p>}
+          {meaning?.results?.map(({ p, score }, i) => (
+            <div className="search-snippet search-meaning-hit" key={i} onClick={() => (p.kind === 'spark' ? onOpenSpark?.(p.text.slice(0, 80)) : onOpenNote(p.id))}>
+              <div className="search-meaning-head">
+                <span className="search-result-name">{p.kind === 'spark' ? p.label.replace(/^spark/, 'Spark') : p.label.replace(/\.[^.]+$/, '')}</span>
+                <span className="search-result-count" title="Closeness in meaning">{score.toFixed(2)}</span>
+              </div>
+              {p.text.length > 260 ? `${p.text.slice(0, 260)}…` : p.text}
+            </div>
+          ))}
+        </div>
+      ) : query.trim() ? (
         <>
           <div className="search-results-meta">
-            <span>{results.length} result{results.length === 1 ? '' : 's'}</span>
+            <span>{results.length} file{results.length === 1 ? '' : 's'}{sparkHits.sparks.length ? `, ${sparkHits.sparks.length.toLocaleString()} spark${sparkHits.sparks.length === 1 ? '' : 's'}` : ''}</span>
             <button className="link-btn small" onClick={() => setSortDesc((v) => !v)}>
               File name ({sortDesc ? 'Z to A' : 'A to Z'})
             </button>
           </div>
           <div className="side-panel-body search-results">
-            {results.length === 0 && <p className="muted small empty-hint">No matches found.</p>}
+            {results.length === 0 && sparkHits.sparks.length === 0 && <p className="muted small empty-hint">No matches found.</p>}
             {results.slice(0, shown).map(({ file, path, matches }) => {
               const isCollapsed = collapsed.has(file.id);
               return (
                 <div className="search-result-group" key={file.id}>
                   <button className="search-result-header" onClick={() => toggleCollapsed(file.id)}>
                     {isCollapsed ? <IconChevronRight size={13} /> : <IconChevronDown size={13} />}
-                    <span className="search-result-name">{file.name.replace(/\.md$/i, '')}</span>
+                    <span className="search-result-name">{file.name.replace(/\.[^.]+$/, '')}</span>
+                    {READABLE_KINDS[file.kind] && <span className="search-result-kind">{READABLE_KINDS[file.kind]}</span>}
                     <span className="search-result-count">{matches.length || 1}</span>
                   </button>
                   {!isCollapsed && (
@@ -167,6 +279,29 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
                 </div>
               );
             })}
+            {!hasMore && sparkHits.sparks.length > 0 && (
+              <div className="search-result-group">
+                <button className="search-result-header" onClick={() => toggleCollapsed('__sparks__')}>
+                  {collapsed.has('__sparks__') ? <IconChevronRight size={13} /> : <IconChevronDown size={13} />}
+                  <span className="search-result-name">Sparks</span>
+                  <span className="search-result-count">{sparkHits.sparks.length.toLocaleString()}</span>
+                </button>
+                {!collapsed.has('__sparks__') && (
+                  <div className="search-result-snippets">
+                    {sparkHits.sparks.slice(0, RESULT_PAGE).map((s) => (
+                      <div className="search-snippet" key={s.id} onClick={() => onOpenSpark?.((s.text || '').slice(0, 80))} title={s.category || ''}>
+                        <SearchHighlightedLine line={s.text || s.category || ''} terms={sparkHits.terms} />
+                      </div>
+                    ))}
+                    {sparkHits.sparks.length > RESULT_PAGE && (
+                      <button className="link-btn small search-more" onClick={() => onOpenSpark?.(sparkHits.terms[0] || '')}>
+                        Open Sparks to see all {sparkHits.sparks.length.toLocaleString()}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {results.length > shown && (
               <button ref={moreRef} className="link-btn small search-more" onClick={() => setShown((n) => n + RESULT_PAGE)}>
                 Show more ({results.length - shown} left)
@@ -176,7 +311,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
         </>
       ) : (
         <p className="muted small empty-hint">
-          Type to search across your store. Try <code>tag:</code>, <code>path:</code>, or plain text.
+          Type to search notes, databases, boards, timelines and sparks. Try <code>tag:</code>, <code>path:</code>, or plain text.
         </p>
       )}
     </div>

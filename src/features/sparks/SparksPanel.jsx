@@ -146,10 +146,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   // page does not apply it again.
   useEffect(() => {
     if (!tagRequest || !loaded) return;
-    const tagged = sparksRef.current.filter((s) => hasSparkTag(s, tagRequest.tag));
-    setTagFilter(tagRequest.tag);
+    // The Search panel asks the same way with `query` instead of `tag`.
+    const asked = (tagRequest.query || '').toLowerCase();
+    const tagged = sparksRef.current.filter((s) => (tagRequest.tag ? hasSparkTag(s, tagRequest.tag) : (s.text || '').toLowerCase().includes(asked)));
+    setTagFilter(tagRequest.tag || '');
     setActiveCategory(ALL);
-    setQuery('');
+    setQuery(tagRequest.query || '');
     // Only leave the current view when it has no spark with the tag.
     const hasText = tagged.some((s) => !isImageSpark(s));
     const hasImages = tagged.some(isImageSpark);

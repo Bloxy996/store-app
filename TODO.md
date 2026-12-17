@@ -45,6 +45,11 @@ _(none)_
 
 ## Verify
 
+- **One Search over notes, structured files and sparks.** Checked in Chrome with Drive stubbed at 1280px (6 files, 3 sparks); 390px only for overflow.
+  1. Sidebar → Search, type a word that is only on a board or in a database: the file is listed with its kind next to the name.
+  2. Type a word from a spark: a Sparks group lists it; clicking it opens Sparks on All sparks filtered to that spark.
+  3. Switch to Meaning, type a phrase in other words, press Enter: notes, files and sparks are listed closest first with a score.
+  4. Not checked: a large store (first Meaning search time), real Drive, a real phone.
 - **Spark kind is an ordinary tag.** Checked in Chrome with Drive stubbed at 1280px only; an old spark with a kind was read in a script, not in the app.
   1. Sparks → All sparks, tick a spark, click Setting rule under Mark as: the spark gets a "setting rule" tag chip and leaves Inbox.
   2. The row of All / Idea / Reference / … filter buttons is gone; pick the tag in the tag dropdown instead.

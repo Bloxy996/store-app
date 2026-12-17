@@ -2171,6 +2171,14 @@ export default function App() {
                 indexing={vaultIndex}
                 ensureIndexed={vaultIndex.ensureIndexed}
                 indexVersion={vaultIndex.version}
+                sparks={sparks.sparks}
+                getFileContent={chatPage.getFileContent}
+                onOpenSpark={(text) => {
+                  setSparkFocusFileId(null);
+                  setSparkTagRequest({ query: text });
+                  openFileInPane(activePaneId, SPARKS_FILE_ID);
+                  setMobileDockOpen(false);
+                }}
               />
             )}
             {activeSideView === 'tags' && (
