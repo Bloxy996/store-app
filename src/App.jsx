@@ -5,7 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
 import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
@@ -70,6 +70,14 @@ import { buildPagesIndex } from './lib/queryEngine.js';
 import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
 
 
+// The side dock's own panels, shown as tabs at its top.
+const SIDE_TABS = [
+  ['explorer', IconFilePlus, 'Files'],
+  ['search', IconSearch, 'Search'],
+  ['toc', IconListTree, 'Outline'],
+  ['tags', IconTag, 'Tags'],
+  ['bookmarks', IconStar, 'Bookmarks']
+];
 const LAYOUT_STORAGE_PREFIX = 'store_layout_';
 const SCOPE_STORAGE_PREFIX = 'store_scope_';
 // Tabs that aren't backed by a Drive file (CLAUDE.md 3.6).
@@ -172,7 +180,7 @@ export default function App() {
   const [poppedOutFileIds, setPoppedOutFileIds] = useState(() => new Set());
 
   const [undoDelete, setUndoDelete] = useState(null); // { id, label, key } of the last deleted item, while its Undo toast shows
-  const [activeSideView, setActiveSideView] = useState('explorer'); // explorer | search | tags | bookmarks
+  const [activeSideView, setActiveSideView] = useState('explorer'); // one of SIDE_TABS, or 'tools'
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
   const [quickSparkRequested, setQuickSparkRequested] = useState(false);
 
@@ -2008,6 +2016,22 @@ export default function App() {
               setMobileDockOpen(false);
             }}
           />
+          {activeSideView !== 'tools' && (
+            <div className="side-tabs">
+              {SIDE_TABS.map(([view, Icon, label]) => (
+                <button
+                  key={view}
+                  aria-pressed={activeSideView === view}
+                  className={`side-tab ${activeSideView === view ? 'active' : ''}`}
+                  title={label}
+                  aria-label={label}
+                  onClick={() => setActiveSideView(view)}
+                >
+                  <Icon size={15} />
+                </button>
+              ))}
+            </div>
+          )}
           <div className="side-dock-panels">
             {activeSideView === 'explorer' && (
               <ExplorerPanel
