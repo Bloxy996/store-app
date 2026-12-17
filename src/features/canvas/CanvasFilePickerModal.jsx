@@ -12,7 +12,7 @@ import { opensInEditorPane } from '../../lib/vaultConfig.js';
 // a static row" pattern as DbViewPanel/the tab-bar menu, since
 // .canvas-toolbar is exactly that kind of fixed top row (CLAUDE.md popup
 // pass 6).
-function CanvasFilePickerModal({ files, onPick, onClose }) {
+function CanvasFilePickerModal({ files, onPick, onClose, title = 'Embed a file' }) {
   const [q, setQ] = useState('');
   const panelRef = useRef(null);
   useClickOutside([panelRef], onClose);
@@ -24,7 +24,7 @@ function CanvasFilePickerModal({ files, onPick, onClose }) {
   return (
     <div className="canvas-file-picker-inline" ref={panelRef}>
       <div className="help-modal-header">
-        <h3>Embed a file</h3>
+        <h3>{title}</h3>
         <button className="icon-btn" onClick={onClose} aria-label="Close">
           <IconX size={16} />
         </button>

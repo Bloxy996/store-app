@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconExternalLink, IconPlus, IconRedo, IconTrash, IconUndo, IconX } from '../../components/icons.jsx';
+import { IconExternalLink, IconFile, IconPlus, IconRedo, IconTrash, IconUndo, IconX } from '../../components/icons.jsx';
+import { parseFrontmatter } from '../../lib/markdownParse.js';
+import { CanvasFilePickerModal } from '../canvas/CanvasFilePickerModal.jsx';
+import '../canvas/canvas.css';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { layoutTimeline, parseTimeline, wouldLoop } from './timelineState.js';
 import '../diagram/diagram.css';
@@ -33,7 +36,17 @@ function Field({ value, onCommit, multiline, ...rest }) {
   );
 }
 
-function TimelineView({ content, onChange, loading, handlers }) {
+// A note's own date, if its properties give one, becomes the event's "When".
+const WHEN_KEYS = ['when', 'date', 'year'];
+function noteWhen(body) {
+  const props = parseFrontmatter(body || '').properties;
+  const hit = WHEN_KEYS.map((k) => props.find((p) => p.key.toLowerCase() === k)).find((p) => p && String(p.value ?? '').trim());
+  return hit ? String(hit.value).trim() : '';
+}
+
+function TimelineView({ content, onChange, loading, handlers, allFiles, getBody }) {
+  const [pickingNote, setPickingNote] = useState(false);
+  const notes = useMemo(() => (allFiles || []).filter((f) => f.kind === 'note'), [allFiles]);
   const { doc, commit, undo, redo, canUndo, canRedo } = useDiagramDoc(content, onChange, parseTimeline, loading);
   const [sel, setSel] = useState(null); // { type: 'event' | 'track', id }
   const layout = useMemo(() => layoutTimeline(doc), [doc]);
@@ -82,6 +95,15 @@ function TimelineView({ content, onChange, loading, handlers }) {
   const addEvent = (trackId, after = []) => {
     const id = newId('ev');
     commit({ ...doc, events: [...doc.events, { id, track: trackId, title: 'New event', when: '', note: '', link: '', after }] });
+    setSel({ type: 'event', id });
+  };
+  // Any note can sit on the timeline: an event named after it and linked to it.
+  const addNoteEvent = (file) => {
+    setPickingNote(false);
+    const name = file.name.replace(/\.md$/i, '');
+    const id = newId('ev');
+    const trackId = event?.track || track?.id || doc.tracks[0].id;
+    commit({ ...doc, events: [...doc.events, { id, track: trackId, title: name, when: noteWhen(getBody?.(file.id)), note: '', link: name, after: [] }] });
     setSel({ type: 'event', id });
   };
   const addTrack = (from = '') => {
@@ -142,6 +164,9 @@ function TimelineView({ content, onChange, loading, handlers }) {
           <button className="diagram-text-btn" onClick={() => addEvent(event?.track || track?.id || doc.tracks[0].id)}>
             <IconPlus size={13} /> Event
           </button>
+          <button className="diagram-text-btn" onClick={() => setPickingNote(true)} disabled={!notes.length} title="Put a note on the timeline as an event">
+            <IconPlus size={13} /> Note
+          </button>
           <button className="diagram-text-btn" onClick={() => addTrack()}>
             <IconPlus size={13} /> Track
           </button>
@@ -155,6 +180,7 @@ function TimelineView({ content, onChange, loading, handlers }) {
           </button>
         </div>
       </div>
+      {pickingNote && <CanvasFilePickerModal title="Add a note to the timeline" files={notes} onPick={addNoteEvent} onClose={() => setPickingNote(false)} />}
       <div className="tl-body">
         <div className="tl-stage" ref={stageRef} onClick={() => setSel(null)}>
           <div className="tl-grid" style={{ height: totalH }}>
@@ -198,9 +224,14 @@ function TimelineView({ content, onChange, loading, handlers }) {
                       ev.stopPropagation();
                       setSel({ type: 'event', id: e.id });
                     }}
+                    onDoubleClick={() => e.link && handlers.onCreateOrOpenByName?.(e.link)}
+                    title={e.link ? `Linked to ${e.link} (double-click to open)` : undefined}
                   >
                     <span className="tl-card-when">{e.when || (e.after.length ? 'Undated' : 'Unplaced')}</span>
-                    <span className="tl-card-title">{e.title || 'Untitled'}</span>
+                    <span className="tl-card-title">
+                      {e.link && <IconFile size={11} />}
+                      {e.title || 'Untitled'}
+                    </span>
                   </button>
                 );
               })}

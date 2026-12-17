@@ -45,6 +45,9 @@ _(none)_
 
 ## Verify
 
+- **Timeline: any note as an event.** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. Open a timeline, press + Note, pick a note: an event named after it appears on the selected track with a file mark; double-click opens the note.
+  2. Not checked: a note with a `date:`/`when:`/`year:` property filling in When, real Drive.
 - **One Search over notes, structured files and sparks.** Checked in Chrome with Drive stubbed at 1280px (6 files, 3 sparks); 390px only for overflow.
   1. Sidebar → Search, type a word that is only on a board or in a database: the file is listed with its kind next to the name.
   2. Type a word from a spark: a Sparks group lists it; clicking it opens Sparks on All sparks filtered to that spark.
