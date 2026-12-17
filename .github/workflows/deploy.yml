@@ -43,19 +43,23 @@ jobs:
       # stable URL. A failing Android build must never block the website
       # deploy, hence continue-on-error.
       #
-      # The APK is only rebuilt when this push touched android/ or this file,
-      # on a manual run, or when no APK has been published yet. Anything
-      # unclear (first push, force push, API error) builds.
+      # The APK is only rebuilt when a file under android/ or this file changed
+      # since the commit the published APK was built from (recorded in the
+      # release notes below, so a cancelled or failed build is retried by the
+      # next push), on a manual run, or when no APK has been published yet.
+      # Anything unclear (no recorded commit, history rewritten, API error)
+      # builds.
       - name: Check whether the Android app changed
         id: android
         env:
           GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
         run: |
           changed=true
           if [ "$GITHUB_EVENT_NAME" = push ] \
             && gh release view android-latest --json assets --jq '.assets[].name' | grep -qx store-sparks.apk \
-            && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files | if length >= 300 then error("too many") else .[].filename end') \
+            && built=$(gh release view android-latest --json body --jq .body | grep -oE 'Built from [0-9a-f]{40}' | cut -d' ' -f3) \
+            && [ -n "$built" ] \
+            && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$built...$GITHUB_SHA" --jq 'if (.status != "ahead" and .status != "identical") or (.files | length) >= 300 then error("unclear") else .files[].filename end') \
             && ! echo "$files" | grep -qE '^(android/|\.github/workflows/deploy\.yml$)'; then
             changed=false
           fi
@@ -98,6 +102,7 @@ jobs:
             gh release create android-latest --title "Android app (latest)" \
               --notes "Latest Sparks Android build, updated on every deploy." --latest=false
           gh release upload android-latest "$RUNNER_TEMP/store-sparks.apk" --clobber
+          gh release edit android-latest --notes "Latest Sparks Android build. Built from $GITHUB_SHA"
 
       - name: Upload build artifact
         uses: actions/upload-pages-artifact@v3
