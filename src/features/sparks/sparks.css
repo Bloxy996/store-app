@@ -1094,7 +1094,6 @@ button.spark-tag-name:hover {
   grid-column: 1 / -1;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  overflow: hidden;
 }
 .spark-image-pick {
   display: flex;
