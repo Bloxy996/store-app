@@ -18,7 +18,8 @@
 // by @xenova/transformers in the browser's Cache Storage, so first use
 // needs network once.
 //
-// The model itself runs in helper workers (lib/embedWorker.js), up to
+// The model itself runs in helper workers (lib/embedWorker.js, started by
+// the page on this worker's request), up to
 // MAX_HELPERS copies side by side, each on its own processor core: one copy
 // reads a store of thousands several times slower. Texts waiting to be read
 // are grouped by length (the model pads a group to its longest text, so a
@@ -130,30 +131,36 @@ function groupByLength(texts) {
 }
 
 // A helper is one copy of the model in a worker of its own:
-// `run(texts)` resolves to { data } or { error }.
+// `run(texts)` resolves to { data } or { error }. This worker cannot own
+// those workers (ending it would leave them running), so it asks the page
+// for one (lib/similarity.js) and talks to it over a MessagePort.
+let nextHelperId = 1;
 function startHelper() {
-  if (typeof Worker === 'undefined') throw new Error('This browser is too old to run the language model');
-  const worker = new Worker(new URL('./embedWorker.js', import.meta.url), { type: 'module' });
+  const id = nextHelperId++;
+  const { port1, port2 } = new MessageChannel();
   let waiting = null;
-  worker.onmessage = ({ data }) => waiting?.(data);
+  port1.onmessage = ({ data }) => waiting?.(data);
   const helper = {
+    id,
     busy: false,
     dead: false,
     run: (texts) =>
       new Promise((resolve) => {
         waiting = resolve;
-        worker.postMessage({ model: MODEL_ID, texts });
+        port1.postMessage({ model: MODEL_ID, texts });
       }),
-    stop: () => worker.terminate()
+    stop: () => {
+      port1.close();
+      self.postMessage({ helper: 'stop', helperId: id });
+    },
+    // The helper's script failed to load or it crashed: it will never answer.
+    failed: (message) => {
+      helper.dead = true;
+      helper.stop();
+      waiting?.({ error: message || 'The language model failed to start' });
+    }
   };
-  // The worker's script failed to load or it crashed: it will never answer.
-  worker.onerror = (e) => {
-    helper.dead = true;
-    worker.terminate();
-    const at = helpers.indexOf(helper);
-    if (at >= 0) helpers.splice(at, 1);
-    waiting?.({ error: e.message || 'The language model failed to start' });
-  };
+  self.postMessage({ helper: 'start', helperId: id, port: port2 }, [port2]);
   helpers.push(helper);
   return helper;
 }
@@ -163,6 +170,12 @@ function staff() {
   const wanted = modelLoaded ? Math.min(MAX_HELPERS, Math.max(1, Math.ceil(groups.length / 4))) : 1;
   while (helpers.length < wanted) startHelper();
   helpers.forEach((h) => work(h));
+}
+
+// Called by the similarity worker when the page reports a helper's error.
+function helperFailed(id, message) {
+  const at = helpers.findIndex((h) => h.id === id);
+  if (at >= 0) helpers.splice(at, 1)[0].failed(message);
 }
 
 function fail(group, message) {
@@ -298,4 +311,4 @@ function phraseCloseness(a, b) {
   return Math.max(0, Math.min(1, (cosineSimilarity(a, b) - PHRASE_FLOOR) / (1 - PHRASE_FLOOR)));
 }
 
-export { embed, embedQuery, cosineSimilarity, phraseCloseness };
+export { helperFailed, embed, embedQuery, cosineSimilarity, phraseCloseness };

@@ -3,11 +3,29 @@
 let worker = null;
 let nextId = 1;
 const pending = new Map();
+// Workers running the model for the similarity worker, by its id for them.
+const helpers = new Map();
+
+function onHelper(data) {
+  if (data.helper === 'stop') {
+    helpers.get(data.helperId)?.terminate();
+    helpers.delete(data.helperId);
+    return;
+  }
+  const owner = worker;
+  const helper = new Worker(new URL('./embedWorker.js', import.meta.url), { type: 'module' });
+  helper.onerror = (e) => {
+    if (worker === owner) owner.postMessage({ helperError: data.helperId, message: e.message || '' });
+  };
+  helper.postMessage({ port: data.port }, [data.port]);
+  helpers.set(data.helperId, helper);
+}
 
 function getWorker() {
   if (!worker) {
     worker = new Worker(new URL('./similarityWorker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
+      if (data.helper) return onHelper(data);
       const job = pending.get(data.id);
       if (!job) return;
       if (data.progress) return job.onProgress(data.progress);
@@ -23,6 +41,8 @@ function getWorker() {
 function stopAll(message) {
   if (worker) worker.terminate();
   worker = null;
+  helpers.forEach((h) => h.terminate());
+  helpers.clear();
   pending.forEach((job) => job.reject(new Error(message)));
   pending.clear();
 }

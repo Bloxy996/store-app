@@ -275,7 +275,8 @@ Sparks tab) exposes `{ job, sortSparks, findSimilar, cancel }` and the
 page draws `job` as a progress bar. Embeddings are cached per phrase in
 the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). The
 model runs in up to four helper workers (`lib/embedWorker.js` →
-`lib/embedModel.js`) started by the similarity worker, fed groups of
+`lib/embedModel.js`) started by the page (`lib/similarity.js`) when the similarity worker asks
+and wired to it by a MessagePort, fed groups of
 similar-length texts; `hooks/useEmbeddingWarmup.js` sends every note
 passage (`lib/passages.js`, the same cut Chat uses) and spark through a
 quiet `warm` job once the store is loaded, which yields to any job the

@@ -3,11 +3,15 @@
 // responsive while thousands of sparks are processed. One job per message:
 //   in:  { id, op: 'sort' | 'place' | 'search' | 'rank' | 'lookup' | 'spell' | 'warm', ...args }
 //   out: { id, progress: { label, done, total } }*, then { id, result } or { id, error }
+// It also asks the page to start and stop the workers that run the model
+// ({ helper: 'start' | 'stop', helperId, port }) and hears of their failures
+// ({ helperError: helperId, message }); see statementsEmbeddings.js.
 import { lookupMatches, placeOrder, semanticScores, similarityScores, sortOrder } from './statementsEngine.js';
 import { spellcheckPhrases } from './spellcheck.js';
-import { embed } from './statementsEmbeddings.js';
+import { embed, helperFailed } from './statementsEmbeddings.js';
 
 self.onmessage = async ({ data }) => {
+  if (data.helperError) return helperFailed(data.helperError, data.message);
   const { id, op } = data;
   const onProgress = (label, done, total) => self.postMessage({ id, progress: { label, done, total } });
   try {
