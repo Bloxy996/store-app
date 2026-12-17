@@ -147,9 +147,10 @@ usually a local `open` boolean + a block in normal document flow, closed
 via `useClickOutside`; `DbPopover` (`features/database/DbCells.jsx`) is a
 portal-based approach used where an anchor's scroll position is
 unpredictable — a reasonable pattern to reuse, not a one-off to avoid
-copying. `PaletteModal` and `HelpModal` are centered modals (summon
-from anywhere), as is `SettingsModal` (the one place for app settings:
-appearance, note properties, Chat model, store folder); `DbRowDetailModal`/
+copying. `PaletteModal` is a centered modal (summon from anywhere).
+Settings is a page, not a modal (`features/settings/SettingsView.jsx`,
+pseudo-file `__settings__`, per 3.6): appearance, note properties, Chat
+model, store folder, and the Help pages; `DbRowDetailModal`/
 `DbManageColumnsModal` (right-docked slide-overs) follow the shape that
 fits their interaction, not a fixed rule.
 
@@ -508,9 +509,9 @@ src/
     chat/           chatEngine.js (passages, ranking, prompt, Groq call), ChatView.jsx
     compile/        compileVault.js (vault <-> XML for LLM mass-editing), CompilePanel.jsx
     palette/        PaletteModal.jsx
-    help/           HelpModal.jsx — keep in sync, section 6
+    help/           HelpPages.jsx — keep in sync, section 6
     offline/        OfflineConflictsPanel.jsx
-    settings/       SettingsModal.jsx, FrontmatterSchemaSettings.jsx
+    settings/       SettingsView.jsx, FrontmatterSchemaSettings.jsx
     accent/         accentColor.js, AppearanceSettings.jsx
     theme/          themeMode.js — system/light/dark; sets `data-theme` on <html>, light
                      palette is `:root[data-theme='light']` in styles/theme.css
@@ -543,7 +544,7 @@ piece's styles; some features share one stylesheet instead
 
 ## 6. Keep the in-app help in sync
 
-`features/help/HelpModal.jsx` (`HELP_SHORTCUTS`, `HELP_MARKDOWN`,
+`features/help/HelpPages.jsx` (`HELP_SHORTCUTS`, `HELP_MARKDOWN`,
 `HELP_FEATURES`) is the in-app reference. Update it in the same piece of
 work when a shortcut, markdown syntax, or feature behavior changes.
 

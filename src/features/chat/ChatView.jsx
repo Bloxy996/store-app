@@ -18,6 +18,7 @@ let savedMessages = [];
 let savedFor = '';
 // Which saved chat (lib/chatStore.js) that conversation is: `key` changes with every new or opened one.
 let savedChat = { key: 1, id: '', title: '' };
+let savedInput = ''; // the unsent question, so leaving Chat (for Settings, say) keeps it
 // Saves run one at a time and outlive the view, like the conversation itself.
 let saving = Promise.resolve();
 let lastChatKey = 1; // keys are unique across panes, since `keyFiles` is shared
@@ -351,7 +352,10 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const chatRef = useRef(chat);
   chatRef.current = chat;
   const [saveError, setSaveError] = useState('');
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => (savedFor === storeId ? savedInput : ''));
+  useEffect(() => {
+    savedInput = input;
+  }, [input]);
   const [status, setStatus] = useState(''); // what a running question is doing
   const [settings, setSettings] = useState(loadChatSettings);
   // Edited in Settings; every open Chat follows.
@@ -749,7 +753,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         <button className={`ui-btn ghost ${sideTab === 'scope' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'scope' ? '' : 'scope'))} title="Choose which notes and sparks the chat may read">
           <IconListTree size={13} /> <span className="chat-hdr-label">{picked === total ? 'Whole store' : `${picked}/${total}`}</span>
         </button>
-        <button className="ui-btn ghost chat-model-btn" onClick={() => onOpenSettings('chat')} title={`${provider.label}: model, key and request settings (opens Settings)`}>
+        <button className="ui-btn ghost chat-model-btn" onClick={() => onOpenSettings('chat')} disabled={!!status} title={`${provider.label}: model, key and request settings (opens Settings)`}>
           <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
         <button className="ui-btn ghost" onClick={() => startChat({})} disabled={!messages.length} title="Start a new chat (this one stays in Chats)">
