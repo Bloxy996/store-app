@@ -629,7 +629,8 @@ export default function App() {
   // Once per device: a `type` row from the older frontmatter settings moves
   // into the store's shared note types and leaves the device's list.
   useEffect(() => {
-    if (!token || !folder || !workspaceStore.loaded) return;
+    // Not after a failed read: saving then would replace the stored list with the defaults.
+    if (!token || !folder || !workspaceStore.loaded || workspaceStore.readFailed) return;
     if (!frontmatterSchema.properties?.some((p) => p.key === 'type')) return;
     const merged = mergeLocalTypes(frontmatterSchema, workspaceStore.workspace.codex.kinds);
     if (merged) workspaceStore.update((w) => ({ ...w, codex: { ...w.codex, kinds: cleanKinds(merged) } }));
@@ -638,15 +639,21 @@ export default function App() {
   }, [token, folder, workspaceStore.loaded]);
   // Sets one frontmatter property of a note from outside the editor (the
   // Codex table). Throws when the note has unsaved edits or the save fails.
+  const propertyWrites = useRef(new Map()); // fileId -> the last queued write, so two cell edits of one note run in turn
   const setNoteProperty = useCallback(
-    async (fileId, key, value) => {
-      const buf = buffersRef.current[fileId];
-      if (buf?.dirty) throw new Error('the note has unsaved changes open in the editor; save it first');
-      const current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
-      const next = setFrontmatterProperty(current, key, value);
-      if (next === current) return;
-      await writeNoteText(fileId, next);
-      vaultIndex.updateBody(fileId, next);
+    (fileId, key, value) => {
+      const run = async () => {
+        const buf = buffersRef.current[fileId];
+        if (buf?.dirty) throw new Error('the note has unsaved changes open in the editor; save it first');
+        const current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
+        const next = setFrontmatterProperty(current, key, value);
+        if (next === current) return;
+        await writeNoteText(fileId, next);
+        vaultIndex.updateBody(fileId, next);
+      };
+      const queued = (propertyWrites.current.get(fileId) || Promise.resolve()).catch(() => {}).then(run);
+      propertyWrites.current.set(fileId, queued);
+      return queued;
     },
     [token, writeNoteText, vaultIndex]
   );

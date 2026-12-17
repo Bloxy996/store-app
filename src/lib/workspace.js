@@ -26,9 +26,9 @@ const DEFAULT_CODEX_KINDS = [
   { id: 'location', name: 'Location', plural: 'Locations', properties: ['region', 'kind', 'ruler'], headings: ['Description', 'History', 'Points of interest', 'Inhabitants'] },
   { id: 'faction', name: 'Faction', plural: 'Factions', properties: ['leader', 'base', 'alignment'], headings: ['Goals', 'History', 'Members', 'Relations'] },
   { id: 'creature', name: 'Creature', plural: 'Creatures', properties: ['habitat', 'threat', 'drops'], headings: ['Description', 'Behavior', 'Abilities'] },
-  { id: 'item', name: 'Item', plural: 'Items', properties: ['type', 'rarity', 'owner'], headings: ['Description', 'Effects', 'How to get it'] },
+  { id: 'item', name: 'Item', plural: 'Items', properties: ['kind', 'rarity', 'owner'], headings: ['Description', 'Effects', 'How to get it'] },
   { id: 'quest', name: 'Quest', plural: 'Quests', properties: ['giver', 'location', 'reward', 'status'], headings: ['Summary', 'Steps', 'Outcomes'] },
-  { id: 'ability', name: 'Ability', plural: 'Abilities', properties: ['type', 'cost', 'cooldown'], headings: ['Effect', 'Scaling', 'Notes'] },
+  { id: 'ability', name: 'Ability', plural: 'Abilities', properties: ['kind', 'cost', 'cooldown'], headings: ['Effect', 'Scaling', 'Notes'] },
   { id: 'lore', name: 'Lore', plural: 'Lore', properties: ['era', 'source'], headings: ['Summary', 'Details'] }
 ];
 
