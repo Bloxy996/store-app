@@ -811,7 +811,8 @@ function setSnapAxisEndpoint(state, axisId, which, point) {
 // Deleting any one corner (deleteVertices, updated above) takes the whole
 // text with it, same as an edge loses its shape if either endpoint goes.
 //
-// Rendering warps a <foreignObject> onto those 4 corners via a CSS
+// Rendering warps the text's <div> (inside a <foreignObject>, laid out at
+// textLayoutBox's size) onto those 4 corners via a CSS
 // matrix3d homography (vectorTopology.js's computeQuadWarpMatrix3d) rather
 // than storing position/rotation/scale fields — the quad IS the source of
 // truth, so there's nothing else to keep in sync when a corner moves.
@@ -855,6 +856,18 @@ function deleteTexts(state, textIds) {
     if (textIds.has(t.id)) [t.v1, t.v2, t.v3, t.v4].forEach((id) => cornerIds.add(id));
   }
   return deleteVertices(state, cornerIds);
+}
+
+// The size a text is laid out at before it is warped onto its quad: the
+// quad's own width and height (opposite sides averaged), so the words wrap
+// and align inside the box as drawn and a plain rectangle shows the font
+// at its real size. Only a non-rectangular quad distorts the letters.
+function textLayoutBox(quad) {
+  const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  return {
+    width: Math.max(1, (len(quad[0], quad[1]) + len(quad[3], quad[2])) / 2),
+    height: Math.max(1, (len(quad[0], quad[3]) + len(quad[1], quad[2])) / 2)
+  };
 }
 
 // Resolves a text's 4 live corner points from the current vertex
@@ -1127,9 +1140,10 @@ function compileVectorSvg(state) {
         .map((t) => {
           const quad = resolveTextQuad(state.vertices, t);
           if (!quad) return '';
-          const matrix = computeQuadWarpMatrix3d(quad, DEFAULT_TEXT_WIDTH, DEFAULT_TEXT_HEIGHT);
+          const box = textLayoutBox(quad);
+          const matrix = computeQuadWarpMatrix3d(quad, box.width, box.height);
           const justifyContent = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[t.valign] || 'flex-start';
-          const style = `width:${DEFAULT_TEXT_WIDTH}px;height:${DEFAULT_TEXT_HEIGHT}px;transform:${matrix};transform-origin:0 0;color:${t.color};font-size:${t.fontSize}px;text-align:${t.align};display:flex;flex-direction:column;justify-content:${justifyContent};white-space:pre-wrap;word-wrap:break-word;font-family:sans-serif;line-height:1.25;`;
+          const style = `width:${box.width}px;height:${box.height}px;transform:${matrix};transform-origin:0 0;color:${t.color};font-size:${t.fontSize}px;text-align:${t.align};display:flex;flex-direction:column;justify-content:${justifyContent};white-space:pre-wrap;word-wrap:break-word;font-family:sans-serif;line-height:1.25;`;
           // The foreignObject's own box only needs to be big enough not to
           // clip the warped div inside it (the div's CSS transform is what
           // actually positions/shapes it, via transform-origin:0 0) — the
@@ -1227,6 +1241,7 @@ export {
   setTextStyle,
   deleteTexts,
   resolveTextQuad,
+  textLayoutBox,
   setDescription,
   addLayer,
   removeLayer,

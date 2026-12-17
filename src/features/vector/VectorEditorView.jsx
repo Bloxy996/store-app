@@ -62,6 +62,7 @@ import {
   resizeCircle,
   resizeReferenceImage,
   resolveTextQuad,
+  textLayoutBox,
   selectionIsExactlyOneGroup,
   serializeVectorState,
   setCanvasBackground,
@@ -2346,7 +2347,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                     .map((t) => {
                       const quad = resolveTextQuad(verticesForRender, t);
                       if (!quad) return null;
-                      const matrix = computeQuadWarpMatrix3d(quad, DEFAULT_TEXT_WIDTH, DEFAULT_TEXT_HEIGHT);
+                      const box = textLayoutBox(quad);
+                      const matrix = computeQuadWarpMatrix3d(quad, box.width, box.height);
                       const allCornersSelected = [t.v1, t.v2, t.v3, t.v4].every((id) => selectedVertexIds.has(id));
                       const isEmpty = !t.content;
                       return (
@@ -2354,13 +2356,19 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                           {allCornersSelected && !viewMode && (
                             <polygon points={quad.map((p) => `${p.x},${p.y}`).join(' ')} className="vector-selection-halo" fill="none" strokeWidth={2 / viewport.zoom} />
                           )}
-                          <foreignObject x="0" y="0" width={DEFAULT_TEXT_WIDTH} height={DEFAULT_TEXT_HEIGHT} overflow="visible" style={{ transform: matrix, transformOrigin: '0 0', pointerEvents: viewMode || editingTextId === t.id ? 'none' : 'auto' }}>
+                          {/* The warp sits on the <div>, not the <foreignObject>: browsers
+                              drop the perspective part of a matrix3d on an SVG element, which
+                              drew any non-parallelogram quad in the wrong place. */}
+                          <foreignObject x="0" y="0" width={box.width} height={box.height} overflow="visible" style={{ pointerEvents: 'none' }}>
                             <div
                               xmlns="http://www.w3.org/1999/xhtml"
                               className="vector-text-body"
                               style={{
-                                width: DEFAULT_TEXT_WIDTH,
-                                height: DEFAULT_TEXT_HEIGHT,
+                                width: box.width,
+                                height: box.height,
+                                transform: matrix,
+                                transformOrigin: '0 0',
+                                pointerEvents: viewMode || editingTextId === t.id ? 'none' : 'auto',
                                 color: isEmpty ? undefined : t.color,
                                 fontSize: t.fontSize,
                                 textAlign: t.align,
