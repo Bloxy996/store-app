@@ -143,7 +143,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [selected, setSelected] = useState(() => new Set());
   const [query, setQuery] = useState('');
   // The Tags panel asked for a tag: show every spark carrying it, so drop
-  // the other filters and pick the view (Text / Images) that has matches.
+  // the other filters and make sure the view (Text / Images) has matches.
   // The request is handed back once applied, so a later remount of this
   // page does not apply it again.
   useEffect(() => {
@@ -153,7 +153,10 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     setActiveCategory(ALL);
     setKindFilter('all');
     setQuery('');
-    if (tagged.length) setView(tagged.some((s) => !isImageSpark(s)) ? 'text' : 'images');
+    // Only leave the current view when it has no spark with the tag.
+    const hasText = tagged.some((s) => !isImageSpark(s));
+    const hasImages = tagged.some(isImageSpark);
+    setView((v) => (v === 'images' ? (hasImages || !hasText ? v : 'text') : hasText || !hasImages ? v : 'images'));
     onTagRequestHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tagRequest, loaded]);
