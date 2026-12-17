@@ -132,7 +132,7 @@ function ModelTab({ settings, onSettings }) {
             <IconRefresh size={12} /> {loading ? 'Loading…' : 'Load'}
           </button>
         </span>
-        {(typing || !models.includes(cfg.model)) && text('model', { placeholder: 'model id', spellCheck: false, 'aria-label': 'Model id' })}
+        {(typing || !models.includes(cfg.model)) && text('model', { placeholder: 'model id', spellCheck: false, 'aria-label': 'Model id', onFocus: () => setTyping(true) })}
       </Field>
       <Field label="Reasoning level" hint="How much the model thinks before answering. Not every model accepts every level; the service says so if not.">
         {pick('reasoningEffort', REASONING_LEVELS)}
