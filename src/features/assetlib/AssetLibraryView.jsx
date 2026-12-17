@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconAudio, IconFile, IconUpload, IconVideo } from '../../components/icons.jsx';
+import { IconAudio, IconFile, IconUpload, IconVideo, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { formatFileSize } from '../assets/AssetPane.jsx';
+import { isImageSpark } from '../../lib/sparkStore.js';
+import { SparkLightbox } from '../sparks/SparkImages.jsx';
+import '../sparks/sparks.css';
 import './AssetLibraryView.css';
 
 // ---------------------------------------------------------------------------
 // Asset library: every image, video, audio and other non-page file in the
 // store on one page, filterable by type, folder and name. It only reads
 // the file list the sync already has; a thumbnail's bytes are fetched when
-// its card scrolls into view.
+// its card scrolls into view. Pictures of image sparks (kept in `.store`,
+// so not in the file list) are listed too, as kind `spark`: one card per
+// picture, named by the spark's caption, opening a full-size viewer.
 // ---------------------------------------------------------------------------
 const KINDS = [
   ['all', 'All'],
   ['image', 'Images'],
+  ['spark', 'Spark pictures'],
   ['video', 'Video'],
   ['audio', 'Audio'],
   ['file', 'Other']
@@ -35,7 +41,7 @@ function AssetCard({ asset, token, onOpen }) {
   const ref = useRef(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
-    if (seen || asset.kind !== 'image' || !ref.current) return undefined;
+    if (seen || (asset.kind !== 'image' && asset.kind !== 'spark') || !ref.current) return undefined;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((en) => en.isIntersecting)) setSeen(true);
@@ -47,11 +53,20 @@ function AssetCard({ asset, token, onOpen }) {
   }, [seen, asset.kind]);
   const Icon = KIND_ICONS[asset.kind] || IconFile;
   const size = formatFileSize(asset.size);
+  const isSpark = asset.kind === 'spark';
   return (
-    <button ref={ref} className="asset-card" onClick={() => onOpen(asset.id)} title={asset.dir ? `${asset.dir}/${asset.name}` : asset.name}>
-      <span className="asset-card-thumb">{asset.kind === 'image' ? seen && <Thumb token={token} fileId={asset.id} /> : <Icon size={28} />}</span>
+    <button ref={ref} className="asset-card" onClick={() => onOpen(asset)} title={isSpark ? `Spark picture: ${asset.name}` : asset.dir ? `${asset.dir}/${asset.name}` : asset.name}>
+      <span className="asset-card-thumb">{asset.kind === 'image' || isSpark ? seen && <Thumb token={token} fileId={asset.id} /> : <Icon size={28} />}</span>
       <span className="asset-card-name">{asset.name}</span>
-      <span className="asset-card-meta">{[asset.dir || 'Top level', size].filter(Boolean).join(' · ')}</span>
+      <span className="asset-card-meta">
+        {isSpark ? (
+          <>
+            <IconZap size={10} /> {asset.category || 'No category'}
+          </>
+        ) : (
+          [asset.dir || 'Top level', size].filter(Boolean).join(' · ')
+        )}
+      </span>
     </button>
   );
 }
@@ -69,7 +84,22 @@ function AssetLibraryView({ linkIndex, handlers }) {
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef(null);
 
-  const assets = useMemo(() => (linkIndex?.records || []).filter((r) => r.isAsset), [linkIndex]);
+  const [viewing, setViewing] = useState(null); // { ids, start, caption } in the full-size viewer
+  const sparks = handlers.sparksPage?.sparks;
+  const assets = useMemo(() => {
+    const files = (linkIndex?.records || []).filter((r) => r.isAsset);
+    // A picture that is also a store file (an adopted "Spark images" one) is listed once, as the file.
+    const fileIds = new Set(files.map((f) => f.id));
+    const pictures = [];
+    (sparks || []).filter(isImageSpark).forEach((s) =>
+      s.imageFileIds.forEach((id, i) => {
+        if (fileIds.has(id)) return;
+        pictures.push({ id, kind: 'spark', name: s.text || 'Untitled picture', dir: '', category: s.category, modifiedTime: s.createdAt ? new Date(s.createdAt).toISOString() : '', spark: s, at: i });
+      })
+    );
+    return [...files, ...pictures];
+  }, [linkIndex, sparks]);
+  const openAsset = (a) => (a.kind === 'spark' ? setViewing({ ids: a.spark.imageFileIds, start: a.at, caption: a.spark.text }) : handlers.onOpenById(a.id));
   const counts = useMemo(() => {
     const c = { all: assets.length };
     assets.forEach((a) => {
@@ -80,7 +110,7 @@ function AssetLibraryView({ linkIndex, handlers }) {
   const dirs = useMemo(() => Array.from(new Set(assets.map((a) => a.dir))).filter(Boolean).sort((a, b) => a.localeCompare(b)), [assets]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = assets.filter((a) => (kind === 'all' || a.kind === kind) && (!dir || a.dir === dir || a.dir.startsWith(`${dir}/`)) && (!q || a.name.toLowerCase().includes(q)));
+    const list = assets.filter((a) => (kind === 'all' || a.kind === kind) && (!dir || (a.kind !== 'spark' && (a.dir === dir || a.dir.startsWith(`${dir}/`)))) && (!q || a.name.toLowerCase().includes(q)));
     if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
     else if (sort === 'size') list.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0));
     else list.sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
@@ -139,11 +169,11 @@ function AssetLibraryView({ linkIndex, handlers }) {
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className="muted asset-library-empty">{assets.length ? 'Nothing matches these filters.' : 'No images, video, audio or other files in the store yet. Upload some here or from the file tree.'}</p>
+        <p className="muted asset-library-empty">{assets.length ? 'Nothing matches these filters.' : 'No images, video, audio, spark pictures or other files in the store yet. Upload some here or from the file tree.'}</p>
       ) : (
         <div className="asset-grid">
           {shown.slice(0, limit).map((a) => (
-            <AssetCard key={a.id} asset={a} token={handlers.token} onOpen={handlers.onOpenById} />
+            <AssetCard key={a.id} asset={a} token={handlers.token} onOpen={openAsset} />
           ))}
         </div>
       )}
@@ -152,6 +182,7 @@ function AssetLibraryView({ linkIndex, handlers }) {
           Show more ({shown.length - limit} left)
         </button>
       )}
+      {viewing && <SparkLightbox token={handlers.token} ids={viewing.ids} start={viewing.start} caption={viewing.caption} onClose={() => setViewing(null)} />}
     </div>
   );
 }
