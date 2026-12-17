@@ -779,6 +779,30 @@ button.spark-thumb-btn {
 .spark-spell-chips .spark-chip {
   cursor: pointer;
 }
+.spark-spell-list {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.spark-spell-close {
+  margin-left: auto;
+}
+.spark-spell-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.spark-spell-word button:first-child {
+  cursor: pointer;
+  color: inherit;
+}
+.spark-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg-1);
+}
 .spark-lookup {
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);

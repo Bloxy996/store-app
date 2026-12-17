@@ -10,6 +10,8 @@ import nspell from 'nspell';
 import affUrl from 'dictionary-en/index.aff?url';
 import dicUrl from 'dictionary-en/index.dic?url';
 
+import { URL_SPLIT_RE } from './phraseText.js';
+
 const WORD_RE = /[A-Za-z']+/g;
 
 let spellerPromise = null;
@@ -30,21 +32,29 @@ async function spellcheckPhrases(phrases, onProgress = () => {}) {
   const speller = await loadSpeller();
   let done = 0;
   const results = [];
+  // The same misspelling in many phrases is looked up once.
+  const guesses = new Map();
   for (const raw of phrases) {
     const phrase = (raw || '').trim();
     if (!phrase) continue;
     const issues = [];
-    const words = phrase.match(WORD_RE) || [];
+    const prose = phrase.split(URL_SPLIT_RE).filter((part, i) => i % 2 === 0).join(' ');
+    const words = prose.match(WORD_RE) || [];
     for (const word of words) {
       const lower = word.toLowerCase();
       if (lower.length < 2 || speller.correct(lower)) continue;
       // nspell lists its best guesses first.
-      const candidates = (speller.suggest(lower) || []).slice(0, 5);
+      if (!guesses.has(lower)) guesses.set(lower, (speller.suggest(lower) || []).slice(0, 5));
+      const candidates = guesses.get(lower);
       issues.push({ word, suggestion: candidates[0] || null, candidates });
     }
     results.push({ phrase, issues });
-    onProgress('Checking spelling', ++done, phrases.length);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    done += 1;
+    // Report (and let a cancel through) every so often, not per phrase.
+    if (done % 50 === 0 || done === phrases.length) {
+      onProgress('Checking spelling', done, phrases.length);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
   }
   return results;
 }
