@@ -542,6 +542,13 @@
   .chat-model-name {
     max-width: 90px;
   }
+  /* Icon-only buttons leave room for the chat's title. */
+  .chat-hdr-label {
+    display: none;
+  }
+  .chat-header .ui-btn {
+    padding: 0 6px;
+  }
   /* The panel covers the conversation on a phone. */
   .chat-page.with-side .chat-main {
     display: none;
