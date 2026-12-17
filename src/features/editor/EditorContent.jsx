@@ -18,6 +18,7 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
 const SongEditorView = lazy(() => import('../song/SongEditorView.jsx').then((m) => ({ default: m.SongEditorView })));
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
+const TimelinePage = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelinePage })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
 const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
 const ChatView = lazy(() => import('../chat/ChatView.jsx').then((m) => ({ default: m.ChatView })));
@@ -192,7 +193,24 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
   if (file.kind === 'timeline') {
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
-        <TimelineView key={file.id} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} allFiles={allFiles} getBody={getBody} />
+        <TimelineView
+          key={file.id}
+          content={content}
+          onChange={(value) => onChange(value)}
+          loading={loadingNote}
+          handlers={handlers}
+          allFiles={allFiles}
+          getBody={getBody}
+          onAddToBuiltIn={handlers.timelinePage?.ready ? (doc) => handlers.timelinePage.onAddFile(doc, file.name.replace(/\.[^.]+$/, '')) : undefined}
+        />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'timelinepage') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <TimelinePage page={handlers.timelinePage} handlers={handlers} allFiles={allFiles} getBody={getBody} />
       </Suspense>
     );
   }

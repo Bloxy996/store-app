@@ -1,5 +1,7 @@
 // ---------------------------------------------------------------------------
-// `.timeline` documents: a nonlinear timeline.
+// Timeline documents: a nonlinear timeline. The built-in Timeline page keeps
+// one per scope (General, each project) in `.store/workspace.json`
+// (lib/workspace.js); older `.timeline` files hold the same document.
 //   { version: 1,
 //     tracks: [{ id, name, from }],        from = id of the event this
 //                                           track branches off, or ''
@@ -148,5 +150,17 @@ function layoutTimeline(doc) {
   const columns = Math.max(0, ...col.values()) + 1;
   return { columns, rows, pos };
 }
+// `from`'s tracks and events added to `into`, under new ids so nothing
+// collides. `label` prefixes the track names to say where they came from.
+function mergeTimelines(into, from, label, newId) {
+  const ids = new Map();
+  const swap = (id, prefix) => ids.get(id) || ids.set(id, newId(prefix)).get(id);
+  from.events.forEach((e) => swap(e.id, 'ev'));
+  const tracks = from.tracks.map((t) => ({ id: swap(t.id, 'tr'), name: label ? `${label}: ${t.name}` : t.name, from: t.from ? ids.get(t.from) || '' : '' }));
+  const events = from.events.map((e) => ({ ...e, id: ids.get(e.id), track: ids.get(e.track), after: e.after.map((a) => ids.get(a)).filter(Boolean) }));
+  // A timeline that is still just its empty starting track is replaced, not added to.
+  const untouched = !into.events.length && into.tracks.length === 1 && into.tracks[0].id === 'main';
+  return { version: 1, tracks: [...(untouched ? [] : into.tracks), ...tracks], events: [...into.events, ...events] };
+}
 
-export { emptyTimeline, parseTimeline, whenKey, compareKeys, orderEdges, wouldLoop, layoutTimeline };
+export { emptyTimeline, parseTimeline, whenKey, compareKeys, orderEdges, wouldLoop, layoutTimeline, mergeTimelines };

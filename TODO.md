@@ -41,6 +41,10 @@ _(none)_
 
 ## Verify
 
+- **Timeline is built in: one for General, one per game.** Checked in Chrome with Drive stubbed at 1280px (390px for overflow only): the left bar's Timeline button opens it, an added event is still there after a reload, "Add to Timeline" on an old `.timeline` file copies its track and events in.
+  1. Left bar → Timeline: add an event. Switch to a game (scope switcher): the Timeline tab now shows that game's own, empty timeline. Switch back: General's event is there.
+  2. Open an old `.timeline` file → Add to Timeline: its tracks appear in the built-in one, named "<file>: <track>". The file is left as it is.
+  3. Not checked: a game's timeline (the stub has no projects), two devices editing at once, real Drive, a real phone. Search and Chat do not read the built-in timeline yet.
 - **Databases over notes; TABLE queries use the database table.** Checked in Chrome with Drive stubbed at 1280px (390px for overflow only): Notes rows, a select edit written to the note, a Where filter, board view, a TABLE query sorted and edited.
   1. In a database: Rows → Notes, leave both boxes empty: every note is a row. Add a column named after a property and edit a cell; the note's frontmatter changes. Switch back to Own rows: the old rows are there.
   2. In a note, a `TABLE status` query block: click the header to sort, edit a cell.
