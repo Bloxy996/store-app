@@ -41,6 +41,9 @@ _(none)_
 
 ## Verify
 
+- **Project details, note types and timelines: two tabs no longer overwrite each other.** The merge was run in a script; in Chrome only that one tab still saves a timeline.
+  1. Open the store in two tabs. In one, add a timeline event in General; in the other (without reloading) change a note type in Codex. Reload both: both changes are there.
+  2. Not checked: two tabs or devices in a browser, both changing the same timeline (the later save wins), real Drive.
 - **Timeline is built in: one for General, one per game.** Checked in Chrome with Drive stubbed at 1280px (390px for overflow only): the left bar's Timeline button opens it, an added event is still there after a reload, "Add to Timeline" on an old `.timeline` file copies its track and events in.
   1. Left bar → Timeline: add an event. Switch to a game (scope switcher): the Timeline tab now shows that game's own, empty timeline. Switch back: General's event is there.
   2. Open an old `.timeline` file → Add to Timeline: its tracks appear in the built-in one, named "<file>: <track>". The file is left as it is.
