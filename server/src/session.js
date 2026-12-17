@@ -16,12 +16,12 @@ const sessionOptions = {
   cookieOptions: {
     httpOnly: true,
     // 'none' is required for the cookie to be sent on cross-site fetch()
-    // calls (e.g. bloxy996.github.io -> store-app-yu8w.onrender.com —
+    // calls (e.g. bloxy996.github.io -> the backend on vercel.app —
     // different sites, not just different origins). 'lax' only survives
     // top-level navigations (which is why the OAuth redirect itself
     // worked) — the very next fetch('/auth/status', {credentials:
     // 'include'}) is what silently dropped the cookie. 'none' requires
-    // secure:true, which is fine since Render is always HTTPS; kept as
+    // secure:true, which is fine since production is always HTTPS; kept as
     // 'lax'/false in dev since localhost:5173 <-> localhost:8787 is
     // same-site (differs only by port) and doesn't need it, and dev
     // usually isn't served over HTTPS.

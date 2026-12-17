@@ -1,8 +1,8 @@
 // Vercel serverless entrypoint. Vercel's Node runtime treats a default-
 // exported Express app as a request handler directly — no .listen() call,
 // no extra adapter package needed. See ../src/app.js for the actual
-// routes/middleware (shared with the Render/plain-Node entrypoint at
-// ../src/index.js so the two hosting paths can't drift apart).
+// routes/middleware (shared with the plain-Node entrypoint at
+// ../src/index.js, used for local dev, so the two can't drift apart).
 //
 // This function is stateless between invocations (no in-memory anything
 // survives a cold start) — already how this backend is written, since the
