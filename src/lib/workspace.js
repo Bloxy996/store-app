@@ -15,6 +15,8 @@
 //     timelines: { general: doc, [projectFolderId]: doc } }
 //   doc = a timeline document (features/timeline/timelineState.js): one
 //   built-in timeline for General and one per project.
+// The file is written whole, so useWorkspace re-reads it before each save
+// and folds in what another tab or device changed (mergeWorkspaces).
 //   kind = { id, name, plural, properties: [key], headings: [title] }
 // ---------------------------------------------------------------------------
 const PROJECTS_FOLDER_NAME = '.projects';
@@ -108,6 +110,30 @@ function parseWorkspace(text) {
   return { version: 1, projects, codex: { v: NOTE_TYPES_VERSION, kinds, byProject }, timelines };
 }
 
+// Two tabs or devices changed the file: `mine` is this tab's workspace,
+// `base` what this tab last read or wrote, `theirs` what is saved now.
+// Each part (a project's details, the note types, a project's own types,
+// a scope's timeline) is taken from `mine` if this tab changed it, else
+// from `theirs`. A part both changed keeps this tab's version.
+function mergeWorkspaces(base, mine, theirs) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pick = (b, m, t) => (same(b, m) ? t : m);
+  const pickMap = (b = {}, m = {}, t = {}) => {
+    const out = {};
+    new Set([...Object.keys(m), ...Object.keys(t)]).forEach((id) => {
+      const v = pick(b[id], m[id], t[id]);
+      if (v !== undefined) out[id] = v;
+    });
+    return out;
+  };
+  return {
+    version: 1,
+    projects: pickMap(base.projects, mine.projects, theirs.projects),
+    codex: { v: NOTE_TYPES_VERSION, kinds: pick(base.codex.kinds, mine.codex.kinds, theirs.codex.kinds), byProject: pickMap(base.codex.byProject, mine.codex.byProject, theirs.codex.byProject) },
+    timelines: pickMap(base.timelines, mine.timelines, theirs.timelines)
+  };
+}
+
 // The kinds in effect for a scope: a project's own list if it has one.
 function codexKindsFor(workspace, scopeId) {
   return workspace.codex.byProject[scopeId] || workspace.codex.kinds;
@@ -173,4 +199,4 @@ function codexEntryTemplate(kind, name) {
   return `---\n${TYPE_PROPERTY}: ${kind.id}\n${props ? `${props}\n` : ''}---\n# ${name}\n\n${headings}`;
 }
 
-export { PROJECTS_FOLDER_NAME, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };
+export { mergeWorkspaces, PROJECTS_FOLDER_NAME, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };
