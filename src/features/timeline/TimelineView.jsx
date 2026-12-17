@@ -180,7 +180,11 @@ function TimelineView({ content, onChange, loading, handlers, allFiles, getBody 
           </button>
         </div>
       </div>
-      {pickingNote && <CanvasFilePickerModal title="Add a note to the timeline" files={notes} onPick={addNoteEvent} onClose={() => setPickingNote(false)} />}
+      {pickingNote && (
+        <div onKeyDown={(e) => e.stopPropagation()}>
+          <CanvasFilePickerModal title="Add a note to the timeline" files={notes} onPick={addNoteEvent} onClose={() => setPickingNote(false)} />
+        </div>
+      )}
       <div className="tl-body">
         <div className="tl-stage" ref={stageRef} onClick={() => setSel(null)}>
           <div className="tl-grid" style={{ height: totalH }}>
