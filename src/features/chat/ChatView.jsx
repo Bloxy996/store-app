@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidElement } from 'react';
 
-import { IconCheck, IconFolder, IconListTree, IconLoader, IconMessage, IconSliders, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
+import { IconCheck, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconSliders, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
 import { normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
+import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
 
@@ -79,6 +80,77 @@ function AnswerText({ text, sources, onOpenSource, md }) {
 function streamProse(text) {
   const at = text.search(/(?:^|\n)[^\S\n]*(?:(?:```|~~~)\w*[^\S\n]*\n[^\S\n]*)?<(?:update|create|delete|spark)\b/);
   return { prose: normalizeCitations(at < 0 ? text : text.slice(0, at)), commands: at >= 0 };
+}
+
+// A line or sentence the model wrote over and over, shown once with its count.
+function Repeat({ seg }) {
+  return (
+    <div className="chat-repeat" title={`Written ${seg.count.toLocaleString()} times in a row`}>
+      {seg.text.trim()} <span className="chat-repeat-count">(×{seg.count.toLocaleString()})</span>
+    </div>
+  );
+}
+
+// Reasoning as plain text, repeats folded. Display only: the text itself is unchanged.
+function ReasoningText({ text, pending }) {
+  const segs = useMemo(() => foldRepeats(text, !pending), [text, pending]);
+  return <div className="chat-reasoning-text">{segs.map((seg, i) => (seg.count > 1 ? <Repeat key={i} seg={seg} /> : <div key={i}>{seg.text}</div>))}</div>;
+}
+
+// An answer, repeats folded; without any it is one Markdown block as before.
+function Answer({ text, pending, ...rest }) {
+  const segs = useMemo(() => foldRepeats(text, !pending), [text, pending]);
+  if (!hasRepeats(segs)) return <AnswerText text={text} {...rest} />;
+  return segs.map((seg, i) => (seg.count > 1 ? <Repeat key={i} seg={seg} /> : <AnswerText key={i} text={seg.text} {...rest} />));
+}
+
+// Copies `text`; says so on the button for a moment.
+function CopyButton({ text, label }) {
+  const [state, setState] = useState('');
+  useEffect(() => {
+    if (!state) return undefined;
+    const t = setTimeout(() => setState(''), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  return (
+    <button className="chat-copy" title={label} aria-label={label} onClick={async () => setState((await copyText(text)) ? 'Copied' : 'Could not copy')}>
+      {state === 'Copied' ? <IconCheck size={12} /> : <IconCopy size={12} />} {state || 'Copy'}
+    </button>
+  );
+}
+
+const LIMIT_NAMES = { requests: 'Requests', tokens: 'Tokens' };
+
+// One bar per limit the service reported with its last reply.
+function LimitBars({ service, entry }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!entry?.limits?.length) return null;
+  return (
+    <div className="chat-limits" aria-label={`${service} limits`}>
+      {entry.limits.map((l) => {
+        // Past its reset time the allowance is whole again.
+        const renewed = l.resetAt != null && now >= l.resetAt;
+        const left = renewed ? l.limit : l.remaining;
+        const used = l.limit - left;
+        return (
+          <div key={l.name} className="chat-limit" title={`${service}, as of its last reply`}>
+            <div className="chat-limit-text">
+              <span className="chat-limit-name">{LIMIT_NAMES[l.name] || l.name}</span>
+              <span>{used.toLocaleString()} / {l.limit.toLocaleString()} used · {left.toLocaleString()} left</span>
+              {l.resetAt != null && !renewed && <span className="chat-limit-reset">full again in {untilText(l.resetAt - now)}</span>}
+            </div>
+            <div className="chat-limit-bar" role="progressbar" aria-valuemin={0} aria-valuemax={l.limit} aria-valuenow={used}>
+              <span className={used / l.limit >= 0.9 ? 'high' : ''} style={{ width: `${Math.min(100, (used / l.limit) * 100)}%` }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 const secs = (ms) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
@@ -261,6 +333,16 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
   const [status, setStatus] = useState(''); // what a running question is doing
   const [settings, setSettings] = useState(loadChatSettings);
   const settingsRef = useRef(settings);
+  const [limits, setLimits] = useState(loadLimits); // { [provider id]: { limits, at } }
+  const noteLimits = (providerId, headers) => {
+    const parsed = parseLimits(headers);
+    if (!parsed.length) return;
+    setLimits((prev) => {
+      const next = { ...prev, [providerId]: { limits: parsed, at: Date.now() } };
+      saveLimits(next);
+      return next;
+    });
+  };
   const [sideTab, setSideTab] = useState(''); // '', 'scope' or 'model'
   const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
@@ -435,6 +517,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
         cfg,
         messages: prep.prompt,
         signal: abortRef.current.signal,
+        onLimits: (h) => noteLimits(settings.provider, h),
         onDelta: (v) => {
           seen = v;
           if (!firstAt) firstAt = performance.now();
@@ -539,6 +622,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
           <IconTrash size={13} /> New
         </button>
       </div>
+      <LimitBars service={provider.label} entry={limits[settings.provider]} />
       <div
         className="chat-list"
         ref={listRef}
@@ -557,7 +641,10 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
         {messages.map((m) => (
           <div key={m.id} className={`chat-msg ${m.role} ${m.error ? 'error' : ''} ${m.note ? 'note' : ''}`}>
             {m.role === 'user' ? (
-              <QuestionText text={m.text} />
+              <>
+                <QuestionText text={m.text} />
+                <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this prompt" /></div>
+              </>
             ) : (
               <>
                 {m.steps?.length > 0 && <Steps steps={m.steps} pending={m.pending} />}
@@ -569,10 +656,11 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
                     {m.reasoning && (
                       <details className="chat-reasoning" open={m.thinking || undefined}>
                         <summary>Reasoning</summary>
-                        <div className="chat-reasoning-text">{m.reasoning}</div>
+                        <ReasoningText text={m.reasoning} pending={m.pending} />
                       </details>
                     )}
-                    {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} md={markdown} />}
+                    {m.text && <Answer text={m.text} pending={m.pending} sources={m.sources} onOpenSource={openSource} md={markdown} />}
+                    {m.text && !m.pending && <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this answer (the answer only)" /></div>}
                     {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
                     {!m.pending && <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />}
                     {m.info && <ReplyInfo info={m.info} />}

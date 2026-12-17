@@ -610,3 +610,81 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Copy under a prompt or an answer */
+.chat-msg-actions {
+  display: flex;
+  margin-top: 2px;
+}
+.chat-msg.user .chat-msg-actions {
+  justify-content: flex-end;
+}
+.chat-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-faint, var(--text-muted));
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.chat-copy:hover {
+  color: var(--text-normal);
+  background: var(--bg-3);
+}
+
+/* A line the model repeated, shown once */
+.chat-repeat {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.chat-repeat-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* The service's limits, under the header */
+.chat-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 4px 12px 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.chat-limit {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.chat-limit-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-limit-name {
+  color: var(--text-normal);
+}
+.chat-limit-reset {
+  margin-left: auto;
+}
+.chat-limit-bar {
+  height: 4px;
+  margin-top: 2px;
+  background: var(--bg-3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.chat-limit-bar span {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+.chat-limit-bar span.high {
+  background: var(--danger);
+}
