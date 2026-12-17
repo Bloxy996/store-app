@@ -104,12 +104,13 @@ function scopeFilters(roots, ticks) {
 // @[[sparks:Category/Sub]] a spark category, @[[sparks:*]] every spark.
 // A bare name is always a note, so a note called "Sparks" stays a note.
 // A name may itself hold brackets ("Boss [WIP]"): the reference ends at the last ]] of a run.
+// @[[chat:Title]] a saved conversation.
 // An unfinished @[[ never swallows the reference after it.
 const MENTION_RE = /@\[\[((?:(?!@\[\[).)+?)\]\](?!\])/g;
 const mentionText = (target) => `@[[${target}]]`;
 
 // Everything that can be referenced: [{ kind, target, label, hint }]
-function mentionTargets(roots) {
+function mentionTargets(roots, chats = []) {
   const out = [];
   const walk = (node) => {
     if (node.kind === 'note') out.push({ kind: 'note', target: node.path, label: node.label, hint: node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : '' });
@@ -119,6 +120,7 @@ function mentionTargets(roots) {
   };
   roots.forEach(walk);
   if (roots[1]?.count) out.push({ kind: 'category', target: 'sparks:*', label: 'All sparks', hint: `${roots[1].count} sparks` });
+  chats.forEach((c) => out.push({ kind: 'chat', target: `chat:${c.title}`, label: c.title, hint: 'saved chat' }));
   return out;
 }
 
@@ -141,8 +143,9 @@ function mentionAtCaret(text, caret) {
   return m ? { query: m[1], start: caret - m[1].length - 1 } : null;
 }
 
-// What a question's references point at: { note(id), spark(spark), unknown: [target] }
-function resolveMentions(question, roots) {
+// What a question's references point at: { note(id), spark(spark), chats: [saved chat], unknown: [target] }
+function resolveMentions(question, roots, chats = []) {
+  const namedChats = new Map();
   const noteIds = new Set();
   const categories = [];
   let allSparks = false;
@@ -166,6 +169,11 @@ function resolveMentions(question, roots) {
     const target = m[1].trim();
     const low = target.toLowerCase();
     if (low === 'sparks:*') allSparks = true;
+    else if (low.startsWith('chat:')) {
+      const hit = chats.filter((c) => c.title.toLowerCase() === low.slice(5).trim());
+      if (hit.length) hit.forEach((c) => namedChats.set(c.id, c));
+      else unknown.push(target);
+    }
     else if (low.startsWith('sparks:')) {
       const path = low.slice(7).replace(/\/+$/, '');
       if (categoryPaths.has(path)) categories.push(path);
@@ -185,7 +193,8 @@ function resolveMentions(question, roots) {
     }
   }
   return {
-    any: allSparks || noteIds.size > 0 || categories.length > 0,
+    any: allSparks || noteIds.size > 0 || categories.length > 0 || namedChats.size > 0,
+    chats: [...namedChats.values()],
     note: (id) => noteIds.has(id),
     spark: (s) => {
       if (allSparks) return true;

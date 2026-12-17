@@ -29,6 +29,11 @@ _(none)_
 
 ## Verify
 
+- **Chat: saved chats.** Checked in a browser with Drive stubbed, desktop and 390px widths.
+  1. Ask a question: after the reply the header shows the chat's name and it appears under the speech-bubble button.
+  2. New, then reload the page: the chat is still listed; click it and the conversation comes back.
+  3. In a new chat type @ and pick the saved chat: the steps say it was read and it is listed first in the sources.
+  4. Rename and delete a chat from the list; check `.store` in Drive holds one `.chat.json` per chat.
 - **Chat: Copy buttons, folded repeats, limit bars.** Checked in a browser with Drive stubbed and a real Groq key through the real relay route, desktop and 390px widths.
   1. Ask a question on Groq: bars for Requests and Tokens appear under the Chat header with used / full, left and time to full.
   2. Copy under a prompt and under an answer: the clipboard holds only that text.

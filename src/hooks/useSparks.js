@@ -122,18 +122,22 @@ function useSparks(token, folder, sync) {
   // Ensures .store/ and .store/spark.txt exist, creating whichever is
   // missing, and returns their ids. Safe to call on every capture — it's a
   // no-op (just returns the cached ids) once both exist.
+  // The id of `.store/`, created the first time anything needs it.
+  const ensureStoreFolder = useCallback(async () => {
+    if (!idsRef.current.folderId) {
+      const created = await driveCreateFolder(token, folder.id, SPARK_FOLDER_NAME);
+      idsRef.current.folderId = created.id;
+    }
+    return idsRef.current.folderId;
+  }, [token, folder?.id]);
+
   const ensureSparkFile = useCallback(async () => {
     if (idsRef.current.sparkFileId) return idsRef.current;
-    let folderId = idsRef.current.folderId;
-    if (!folderId) {
-      const created = await driveCreateFolder(token, folder.id, SPARK_FOLDER_NAME);
-      folderId = created.id;
-      idsRef.current.folderId = folderId;
-    }
+    const folderId = await ensureStoreFolder();
     const created = await driveCreateFile(token, folderId, SPARK_FILE_NAME, '', 'txt', 'text/plain');
     idsRef.current.sparkFileId = created.id;
     return idsRef.current;
-  }, [token, folder?.id]);
+  }, [token, ensureStoreFolder]);
 
   const ensureAttachmentsFolder = useCallback(async (parentFolderId) => {
     if (idsRef.current.attachmentsFolderId) return idsRef.current.attachmentsFolderId;
@@ -349,7 +353,8 @@ function useSparks(token, folder, sync) {
     categoryTree,
     renameCategory,
     saveCategoryOrder,
-    sparksByFileId
+    sparksByFileId,
+    ensureStoreFolder
   };
 }
 
