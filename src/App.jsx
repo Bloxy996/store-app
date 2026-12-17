@@ -1796,6 +1796,7 @@ export default function App() {
       chats,
       markdown: chatMarkdown,
       getBody: vaultIndex.getBody,
+      getFileContent: (id) => driveGetFileContent(token, id),
       ensureIndexed: vaultIndex.ensureIndexed,
       indexReady: vaultIndex.ready,
       onApplyChanges: applyCompiledChanges,
@@ -1803,7 +1804,7 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
