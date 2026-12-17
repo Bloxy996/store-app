@@ -3,7 +3,8 @@
 //   { version: 1,
 //     tracks: [{ id, name, from }],        from = id of the event this
 //                                           track branches off, or ''
-//     events: [{ id, track, title, when, note, link, after: [eventId] }] }
+//     events: [{ id, track, title, when, note, link, file?, after: [eventId] }] }
+//     (`link` is a note name; `file` is that note's id when it was picked from the list)
 //
 // Nothing has to sit on one dated line:
 //   - tracks run in parallel, and a track can branch off an event;
@@ -37,6 +38,7 @@ function parseTimeline(content) {
       when: text(e.when),
       note: text(e.note),
       link: text(e.link),
+      ...(e.file ? { file: text(e.file) } : {}),
       after: Array.isArray(e.after) ? e.after.filter((a) => typeof a === 'string') : []
     }));
   const eventIds = new Set(events.map((e) => e.id));

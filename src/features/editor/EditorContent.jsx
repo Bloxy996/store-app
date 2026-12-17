@@ -191,7 +191,7 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
   if (file.kind === 'timeline') {
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
-        <TimelineView key={file.id} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} />
+        <TimelineView key={file.id} content={content} onChange={(value) => onChange(value)} loading={loadingNote} handlers={handlers} allFiles={allFiles} getBody={getBody} />
       </Suspense>
     );
   }
