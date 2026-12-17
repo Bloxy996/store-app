@@ -483,11 +483,13 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     const docs = [];
     const names = new Map();
     const walkDocs = (node) => {
-      if (node.id) names.set(node.id, node.label);
       if (node.doc && (inScope.note(node.id) || named.note(node.id))) docs.push(node);
       node.children.forEach(walkDocs);
     };
     walkDocs(roots[0]);
+    // Every file's name, pictures and PDFs included: a board's file cards point at any of them.
+    const walkNames = (nodes) => (nodes || []).forEach((n) => (n.type === 'folder' ? walkNames(n.children) : names.set(n.id, n.name.replace(/\.md$/i, ''))));
+    walkNames(tree);
     const noteCount = notes.length;
     if (docs.length) {
       const stale = docs.filter((d) => docTexts.get(d.id)?.modifiedTime !== d.modifiedTime);
