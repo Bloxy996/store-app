@@ -173,8 +173,9 @@ _(none)_
   6. Start a sort on All sparks and press the X on the progress bar: it stops and nothing changes. Start it again and close the Sparks tab: reopening shows it finished.
   7. Check kinds, Inbox state, linked notes and screenshots are unchanged on sorted sparks. A category that used the old sorter still shows as sorted.
   Note: machine-checked steps 1, 2 (without reload), a Place of 363 and step 5 against a stub backend with 441 sparks. First use needs network once for the meaning model.
+- **Sparks: edit a spark.** Pencil on a row → change text, category and linked notes → Save; reload: all three kept, tags and kind unchanged. Machine-checked at desktop and phone widths against a stub backend; real Drive unchecked.
 - **Sparks: spelling, duplicate report on capture, multi-phrase lookup.**
-  1. New spark → type a line with a misspelling → Spelling: a chip per misspelt word; clicking one fixes the text.
+  1. Spelling on the list toolbar: each misspelt word of the list (or the ticked sparks) with a fix; click one, skip one with x, then Fix all. The New spark form no longer has a Spelling button.
   2. Add several lines where one already exists (different capitals/punctuation) and one repeats within the batch: the form reports them as skipped or replaced and only the new ones are added. Same from the Android quick-add sheet.
   3. Lookup on the list toolbar → two phrases, Results per phrase 3 → Look up: three sparks under each phrase, with scores; the progress bar shows while it runs.
   4. Sort a list, reload, add and Place a spark, delete one, mark some as Idea, reload again: the sorted block keeps its order throughout.

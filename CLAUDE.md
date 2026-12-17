@@ -260,8 +260,10 @@ list: **Sort/Re-sort** orders the set from scratch, **Place N** inserts
 the unsorted ones among the sorted ones, **Similar** ranks the list
 against the typed phrase (view only, nothing saved), **Lookup** opens
 `SparkLookupPanel.jsx` (several phrases at once, N closest sparks each).
-The capture form has **Spelling** (`lib/spellcheck.js`, nspell +
-`dictionary-en`, also run in the worker). Capturing checks for
+**Spelling** checks the same set (`lib/spellcheck.js`, nspell +
+`dictionary-en`, also run in the worker) and lists fixes in
+`SparkSpellPanel.jsx`; nothing is saved until one is clicked. A row's
+pencil swaps it for `SparkEditRow.jsx` (text, category, linked files). Capturing checks for
 duplicates on the main thread (`sparkStore.js`'s `dedupeCapture`, keys
 from `lib/phraseText.js`): a line that is already a spark anywhere is
 reported and skipped, or replaces the stored text when it is the more
