@@ -1167,130 +1167,84 @@ export default function App() {
 
   dailyNoteRef.current = openDailyNote;
 
-  const handleCreateNoteIn = useCallback(
-    (parentId) => {
-      const name = window.prompt('New note name:');
-      if (!name || !name.trim()) return;
-      (async () => {
-        try {
-          const skeleton = `# ${name.trim()}\n\n`;
-          const created = await driveCreateFile(token, parentId, name.trim(), skeleton);
-          const fileRecord = {
-            id: created.id,
-            name: created.name,
-            modifiedTime: created.modifiedTime || new Date().toISOString(),
-            parents: [parentId],
-            kind: 'note'
-          };
-          sync.registerNewFile(fileRecord);
-          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
-          vaultIndex.updateBody(created.id, skeleton);
-          openFileInPane(activePaneId, created.id);
-        } catch (err) {
-          window.alert(`Couldn't create note: ${err.message}`);
-        }
-      })();
+  // Every "new file" command: ask for a name, create the file in Drive with
+  // its starting content, register it and open it in the active pane.
+  const createFileIn = useCallback(
+    async (parentId, { kind, label, skeleton, ext, mime }) => {
+      const name = window.prompt(`New ${label} name:`)?.trim();
+      if (!name) return;
+      try {
+        const content = skeleton(name);
+        const created = await driveCreateFile(token, parentId, name, content, ext, mime);
+        sync.registerNewFile({
+          id: created.id,
+          name: created.name,
+          modifiedTime: created.modifiedTime || new Date().toISOString(),
+          parents: [parentId],
+          kind
+        });
+        setBuffers((prev) => ({ ...prev, [created.id]: { content, dirty: false, saving: false, loading: false } }));
+        if (kind === 'note') vaultIndex.updateBody(created.id, content);
+        openFileInPane(activePaneId, created.id);
+      } catch (err) {
+        window.alert(`Couldn't create ${label}: ${err.message}`);
+      }
     },
     [token, sync, activePaneId, openFileInPane, vaultIndex]
   );
 
+  const handleCreateNoteIn = useCallback(
+    (parentId) => createFileIn(parentId, { kind: 'note', label: 'note', skeleton: (name) => `# ${name}\n\n` }),
+    [createFileIn]
+  );
+
   const handleCreateDatabaseIn = useCallback(
-    (parentId) => {
-      const name = window.prompt('New database name:');
-      if (!name || !name.trim()) return;
-      (async () => {
-        try {
-          const skeleton = serializeDatabaseState(makeDefaultDatabaseState(name.trim()));
-          const created = await driveCreateFile(token, parentId, name.trim(), skeleton, 'base', 'application/json');
-          const fileRecord = {
-            id: created.id,
-            name: created.name,
-            modifiedTime: created.modifiedTime || new Date().toISOString(),
-            parents: [parentId],
-            kind: 'database'
-          };
-          sync.registerNewFile(fileRecord);
-          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
-          openFileInPane(activePaneId, created.id);
-        } catch (err) {
-          window.alert(`Couldn't create database: ${err.message}`);
-        }
-      })();
-    },
-    [token, sync, activePaneId, openFileInPane]
+    (parentId) =>
+      createFileIn(parentId, {
+        kind: 'database',
+        label: 'database',
+        ext: 'base',
+        mime: 'application/json',
+        skeleton: (name) => serializeDatabaseState(makeDefaultDatabaseState(name))
+      }),
+    [createFileIn]
   );
 
   const handleCreateCanvasIn = useCallback(
-    (parentId) => {
-      const name = window.prompt('New canvas name:');
-      if (!name || !name.trim()) return;
-      (async () => {
-        try {
-          const skeleton = serializeCanvasState(makeDefaultCanvasState());
-          const created = await driveCreateFile(token, parentId, name.trim(), skeleton, 'canvas', 'application/json');
-          const fileRecord = {
-            id: created.id,
-            name: created.name,
-            modifiedTime: created.modifiedTime || new Date().toISOString(),
-            parents: [parentId],
-            kind: 'canvas'
-          };
-          sync.registerNewFile(fileRecord);
-          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
-          openFileInPane(activePaneId, created.id);
-        } catch (err) {
-          window.alert(`Couldn't create canvas: ${err.message}`);
-        }
-      })();
-    },
-    [token, sync, activePaneId, openFileInPane]
+    (parentId) =>
+      createFileIn(parentId, {
+        kind: 'canvas',
+        label: 'canvas',
+        ext: 'canvas',
+        mime: 'application/json',
+        skeleton: () => serializeCanvasState(makeDefaultCanvasState())
+      }),
+    [createFileIn]
   );
 
   // Flowcharts and timelines start as an empty JSON document.
   const handleCreateDiagramIn = useCallback(
-    (parentId, kind) => {
-      const label = kind;
-      const name = window.prompt(`New ${label} name:`);
-      if (!name || !name.trim()) return;
-      (async () => {
-        try {
-          const skeleton = JSON.stringify(DIAGRAM_SKELETONS[kind]);
-          const created = await driveCreateFile(token, parentId, name.trim(), skeleton, extensionForKind(kind), 'application/json');
-          sync.registerNewFile({ id: created.id, name: created.name, modifiedTime: created.modifiedTime || new Date().toISOString(), parents: [parentId], kind });
-          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
-          openFileInPane(activePaneId, created.id);
-        } catch (err) {
-          window.alert(`Couldn't create ${label}: ${err.message}`);
-        }
-      })();
-    },
-    [token, sync, activePaneId, openFileInPane]
+    (parentId, kind) =>
+      createFileIn(parentId, {
+        kind,
+        label: kind,
+        ext: extensionForKind(kind),
+        mime: 'application/json',
+        skeleton: () => JSON.stringify(DIAGRAM_SKELETONS[kind])
+      }),
+    [createFileIn]
   );
 
   const handleCreateVectorIn = useCallback(
-    (parentId) => {
-      const name = window.prompt('New vector art name:');
-      if (!name || !name.trim()) return;
-      (async () => {
-        try {
-          const skeleton = serializeVectorState(makeDefaultVectorState(name.trim()));
-          const created = await driveCreateFile(token, parentId, name.trim(), skeleton, 'vec', 'application/json');
-          const fileRecord = {
-            id: created.id,
-            name: created.name,
-            modifiedTime: created.modifiedTime || new Date().toISOString(),
-            parents: [parentId],
-            kind: 'vector'
-          };
-          sync.registerNewFile(fileRecord);
-          setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
-          openFileInPane(activePaneId, created.id);
-        } catch (err) {
-          window.alert(`Couldn't create vector art: ${err.message}`);
-        }
-      })();
-    },
-    [token, sync, activePaneId, openFileInPane]
+    (parentId) =>
+      createFileIn(parentId, {
+        kind: 'vector',
+        label: 'vector art',
+        ext: 'vec',
+        mime: 'application/json',
+        skeleton: (name) => serializeVectorState(makeDefaultVectorState(name))
+      }),
+    [createFileIn]
   );
 
   const handleCreateFolderIn = useCallback(
@@ -2043,12 +1997,11 @@ export default function App() {
             }}
           />
           {activeSideView !== 'tools' && (
-            <div className="side-tabs" role="tablist">
+            <div className="side-tabs">
               {SIDE_TABS.map(([view, Icon, label]) => (
                 <button
                   key={view}
-                  role="tab"
-                  aria-selected={activeSideView === view}
+                  aria-pressed={activeSideView === view}
                   className={`side-tab ${activeSideView === view ? 'active' : ''}`}
                   title={label}
                   aria-label={label}

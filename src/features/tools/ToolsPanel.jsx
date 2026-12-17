@@ -107,7 +107,7 @@ function LocalFolderSection() {
       <p className="muted compile-panel-hint">
         Bundle a folder on this device into the same XML mass-edit format as Compile to XML — for paths outside the vault.
       </p>
-      <button className="btn-secondary compile-run-btn" onClick={handlePick}>
+      <button className="ui-btn compile-run-btn" onClick={handlePick}>
         <IconFolder size={13} /> {dirName || 'Pick a folder…'}
       </button>
       {dirHandle && (
@@ -116,7 +116,7 @@ function LocalFolderSection() {
             <span className="compile-chip-label">File extensions to include</span>
             <input className="spark-input" value={extsText} onChange={(e) => setExtsText(e.target.value)} />
           </label>
-          <button className="btn-secondary compile-run-btn" onClick={handleCompile} disabled={compiling}>
+          <button className="ui-btn compile-run-btn" onClick={handleCompile} disabled={compiling}>
             {compiling ? <IconRefresh size={13} className="spin" /> : <IconBraces size={13} />}
             {compiling ? 'Compiling…' : 'Compile'}
           </button>
@@ -127,10 +127,10 @@ function LocalFolderSection() {
           <div className="compile-result-count">{compiled.count} file{compiled.count === 1 ? '' : 's'} compiled</div>
           <textarea className="compile-output" readOnly value={fullOutput} onFocus={(e) => e.target.select()} />
           <div className="compile-result-actions">
-            <button className="btn-secondary" onClick={handleCopy}>
+            <button className="ui-btn" onClick={handleCopy}>
               {copyStatus === 'copied' ? <IconCheck size={13} /> : null} {copyStatus === 'copied' ? 'Copied' : 'Copy to clipboard'}
             </button>
-            <button className="btn-secondary" onClick={() => downloadBlob(new Blob([fullOutput]), 'local-compile.xml')}>
+            <button className="ui-btn" onClick={() => downloadBlob(new Blob([fullOutput]), 'local-compile.xml')}>
               <IconDownload size={13} /> Download .xml
             </button>
           </div>
@@ -148,11 +148,11 @@ function LocalFolderSection() {
             onChange={(e) => setApplyXmlText(e.target.value)}
           />
           <div className="compile-result-actions">
-            <button className="btn-secondary" onClick={() => fileInputRef.current?.click()}>
+            <button className="ui-btn" onClick={() => fileInputRef.current?.click()}>
               Upload .xml
             </button>
             <input ref={fileInputRef} type="file" accept=".xml,text/xml" style={{ display: 'none' }} onChange={handleFilePick} />
-            <button className="btn-secondary" onClick={handleApply} disabled={!applyXmlText.trim() || applying}>
+            <button className="ui-btn" onClick={handleApply} disabled={!applyXmlText.trim() || applying}>
               {applying ? 'Applying…' : 'Apply to folder'}
             </button>
           </div>
@@ -202,7 +202,7 @@ function ImagesToPdfSection() {
         <IconImage size={14} /> Images → PDF
       </div>
       <p className="muted compile-panel-hint">Pick a set of .jpg/.jpeg/.png files and download them as one PDF, one image per page.</p>
-      <button className="btn-secondary compile-run-btn" onClick={() => inputRef.current?.click()} disabled={busy}>
+      <button className="ui-btn compile-run-btn" onClick={() => inputRef.current?.click()} disabled={busy}>
         {busy ? <IconRefresh size={13} className="spin" /> : <IconImage size={13} />}
         {busy ? 'Building…' : 'Pick images…'}
       </button>
@@ -251,7 +251,7 @@ function EmbeddedImagesSection({ token, folder, activeNoteName, activeNoteConten
       </p>
       {activeNoteName ? (
         <>
-          <button className="btn-secondary compile-run-btn" onClick={handleExtract} disabled={busy}>
+          <button className="ui-btn compile-run-btn" onClick={handleExtract} disabled={busy}>
             {busy ? <IconRefresh size={13} className="spin" /> : <IconImage size={13} />}
             {busy ? 'Working…' : `Extract from "${activeNoteName}"`}
           </button>
@@ -301,7 +301,7 @@ function ZipExportSection({ token, folder, records }) {
         <IconDownload size={14} /> Export as ZIP
       </div>
       <p className="muted compile-panel-hint">Download the whole store ({records.length} files) as one ZIP, folders included.</p>
-      <button className="btn-secondary compile-run-btn" onClick={handleExport} disabled={!!progress || !token || records.length === 0}>
+      <button className="ui-btn compile-run-btn" onClick={handleExport} disabled={!!progress || !token || records.length === 0}>
         {progress ? `Downloading ${progress.done} / ${progress.total}…` : 'Export ZIP'}
       </button>
       {!token && <p className="muted compile-panel-hint">Needs a connection to Drive.</p>}
