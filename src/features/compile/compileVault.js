@@ -53,8 +53,6 @@ function folderIdForPath(folders, rootFolderId, folderPath) {
 // suffix, so this doesn't need to strip it).
 function splitNotePath(path) {
   const idx = path.lastIndexOf('/');
-  // A bare name (no folder) goes in the store's root.
-  if (idx < 0) return { parentPath: VAULT_ROOT_LABEL, rawName: path };
   return { parentPath: path.slice(0, idx), rawName: path.slice(idx + 1) };
 }
 

@@ -19,7 +19,7 @@ import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
 import { mergeLocalTypes, schemaWithNoteTypes } from './lib/frontmatterSchema.js';
-import { applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
+import { VAULT_ROOT_LABEL, applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
 import { ProxyFolderBrowser } from './features/onboarding/ProxyFolderBrowser.jsx';
 import { PaneNode, collapseEmptyLeaves, findSplitNode, purgeFileFromTree } from './features/panes/PaneNode.jsx';
@@ -692,7 +692,9 @@ export default function App() {
       const pathToId = new Map(allFiles.map((f) => [f.path, f.id]));
       const results = [];
 
-      for (const create of creates) {
+      for (const given of creates) {
+        // A bare name (no folder) means the root, which every other path spells out.
+        const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
         if (pathToId.has(create.path)) {
           results.push({ path: create.path, ok: false, message: 'Create skipped — a note already exists at this path' });
           continue;
