@@ -2287,23 +2287,7 @@ export default function App() {
         </div>
       )}
       <OfflineConflictsPanel conflicts={offline.pendingConflicts} onResolve={offline.resolveConflict} />
-      {paletteMode && (
-        <Suspense fallback={null}>
-          <PaletteModal
-            mode={paletteMode}
-            files={sync.filesMeta}
-            commands={commands}
-            onClose={() => setPaletteMode(null)}
-            onPickFile={handlePaletteFilePick}
-            onRunCommand={handlePaletteCommand}
-          />
-        </Suspense>
-      )}
-      {helpOpen && (
-        <Suspense fallback={null}>
-          <HelpModal onClose={() => setHelpOpen(false)} />
-        </Suspense>
-      )}
+      {/* Before the palette, so ⌘K over Settings shows the palette on top. */}
       {settingsTab && (
         <Suspense fallback={null}>
           <SettingsModal
@@ -2321,6 +2305,23 @@ export default function App() {
               }
             }}
           />
+        </Suspense>
+      )}
+      {paletteMode && (
+        <Suspense fallback={null}>
+          <PaletteModal
+            mode={paletteMode}
+            files={sync.filesMeta}
+            commands={commands}
+            onClose={() => setPaletteMode(null)}
+            onPickFile={handlePaletteFilePick}
+            onRunCommand={handlePaletteCommand}
+          />
+        </Suspense>
+      )}
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpModal onClose={() => setHelpOpen(false)} />
         </Suspense>
       )}
       {showProxyFolderPicker && (
