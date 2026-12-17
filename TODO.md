@@ -14,6 +14,18 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
+- **Chat reads images, songs and audio.** Chat should be able to process
+  images: vector art (`.vec`), the pictures of image sparks, and ordinary
+  image files in the store. Also song editor files (`.song`), MIDI files
+  and audio files. Today Chat reads only text (notes, sparks, saved chats,
+  and the text of databases, boards, flowcharts and timelines).
+- **Chat edits anything the user can edit.** Chat should be able to make
+  edits to absolutely any file or spark that a user can also edit, not
+  only note text and new sparks: databases, boards, flowcharts, timelines,
+  vector art, songs, and existing sparks (text, category, links, tags,
+  pictures), each with the same preview and approval as today.
+- **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
+  imports, alongside its existing `.mid` export.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -29,6 +41,20 @@ _(none)_
 
 ## Verify
 
+- **Chat: other file kinds.** Checked in a browser with Drive stubbed, one small file of each kind.
+  1. With a database, board, flowchart and timeline in the store, ask something only one of them answers: the steps say how many were read and the source names the file and its kind.
+  2. Ask again: the step says 0 downloaded. Edit one of the files and ask again: 1 downloaded.
+  3. Check how long the first question takes on the real store, and on a phone.
+- **Chat: saved chats.** Checked in a browser with Drive stubbed, desktop and 390px widths.
+  1. Ask a question: after the reply the header shows the chat's name and it appears under the speech-bubble button.
+  2. New, then reload the page: the chat is still listed; click it and the conversation comes back.
+  3. In a new chat type @ and pick the saved chat: the steps say it was read and it is listed first in the sources.
+  4. Rename and delete a chat from the list; check `.store` in Drive holds one `.chat.json` per chat.
+- **Chat: Copy buttons, folded repeats, limit bars.** Checked in a browser with Drive stubbed and a real Groq key through the real relay route, desktop and 390px widths.
+  1. Ask a question on Groq: bars for Requests and Tokens appear under the Chat header with used / full, left and time to full.
+  2. Copy under a prompt and under an answer: the clipboard holds only that text.
+  3. When reasoning loops, the repeated line shows once in colour with a count; Copy still gives the full answer.
+  4. On the deployed site, confirm Groq answers still stream (the request now goes through the server).
 - **Store chatbot (Chat page, Groq).** Checked in a browser against a stub backend with a real Groq key, desktop width: a question answered with a citation, an edit plus a new spark previewed, applied and undone. Copy for Claude with a pasted reply (create a note, apply, undo) checked at phone width. Not checked: opening a cited note from Sources, delete commands through the UI, a long conversation, the daily limit message, a real phone, real Drive.
   1. Open Chat from the left bar, press Key and paste a Groq key.
   2. Ask something your notes answer; check the numbered sources open the right note.

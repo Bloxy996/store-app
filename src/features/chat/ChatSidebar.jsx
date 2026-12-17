@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconChevronDown, IconChevronRight, IconFile, IconFolder, IconRefresh, IconX, IconZap } from '../../components/icons.jsx';
+import { IconChevronDown, IconChevronRight, IconEdit, IconFile, IconFolder, IconRefresh, IconTrash, IconX, IconZap } from '../../components/icons.jsx';
 import { DEFAULT_RETRIEVAL, DEFAULT_RULES, PROVIDERS, REASONING_FORMATS, REASONING_LEVELS, SERVICE_TIERS, listModels, parseExtra, providerInfo, providerSettings } from './chatEngine.js';
 import { resolveScope, setTick } from './chatScope.js';
 
@@ -182,16 +182,65 @@ function ModelTab({ settings, onSettings }) {
   );
 }
 
-// The panel beside the conversation: what the chat may read, and the model.
-function ChatSidebar({ tab, onTab, onClose, roots, ticks, onTicks, settings, onSettings }) {
+// Saved conversations, newest first: open, rename, delete.
+function ChatsTab({ chats, currentId, onOpen, onRename, onDelete }) {
+  const [editing, setEditing] = useState(null); // { id, title } while a name is being changed
+  const [error, setError] = useState('');
+  const attempt = (work) => {
+    setError('');
+    Promise.resolve(work()).catch((err) => setError(err.message || 'That did not work.'));
+  };
+  const finish = () => {
+    const { id, title } = editing;
+    setEditing(null);
+    const clean = title.trim();
+    if (clean && clean !== chats.find((c) => c.id === id)?.title) attempt(() => onRename(id, clean));
+  };
+  return (
+    <div className="chat-side-body">
+      <p className="muted chat-hint">Every conversation is saved to your Drive after each reply. Type @ in a question to reference one.</p>
+      {error && <div className="chat-result error">{error}</div>}
+      {!chats.length && <p className="muted chat-hint">No saved chats yet.</p>}
+      {chats.map((c) => (
+        <div key={c.id} className={`chat-saved-row ${c.id === currentId ? 'active' : ''}`}>
+          {editing?.id === c.id ? (
+            <input
+              className="ui-input chat-saved-input"
+              autoFocus
+              value={editing.title}
+              aria-label="Chat name"
+              onChange={(e) => setEditing({ id: c.id, title: e.target.value })}
+              onBlur={finish}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') finish();
+                if (e.key === 'Escape') setEditing(null);
+              }}
+            />
+          ) : (
+            <button className="chat-saved-open" onClick={() => attempt(() => onOpen(c))} title="Open this chat">
+              <span className="chat-saved-title">{c.title}</span>
+              <span className="chat-saved-date">{c.modifiedTime ? new Date(c.modifiedTime).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
+            </button>
+          )}
+          <button className="ui-btn ghost chat-saved-act" onClick={() => setEditing({ id: c.id, title: c.title })} aria-label="Rename chat" title="Rename"><IconEdit size={13} /></button>
+          <button className="ui-btn ghost chat-saved-act" onClick={() => attempt(() => onDelete(c))} aria-label="Delete chat" title="Delete (goes to Drive's bin)"><IconTrash size={13} /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// The panel beside the conversation: saved chats, what the chat may read, and the model.
+function ChatSidebar({ tab, onTab, onClose, roots, ticks, onTicks, settings, onSettings, chats, currentChatId, onOpenChat, onRenameChat, onDeleteChat }) {
   return (
     <aside className="chat-side">
       <div className="chat-side-tabs">
+        <button className={`chat-side-tab ${tab === 'chats' ? 'active' : ''}`} onClick={() => onTab('chats')}>Chats</button>
         <button className={`chat-side-tab ${tab === 'scope' ? 'active' : ''}`} onClick={() => onTab('scope')}>Scope</button>
         <button className={`chat-side-tab ${tab === 'model' ? 'active' : ''}`} onClick={() => onTab('model')}>Model</button>
         <button className="ui-btn ghost chat-side-close" onClick={onClose} aria-label="Close panel"><IconX size={14} /></button>
       </div>
-      {tab === 'scope' ? <ScopeTab roots={roots} ticks={ticks} onTicks={onTicks} /> : <ModelTab settings={settings} onSettings={onSettings} />}
+      {tab === 'chats' ? <ChatsTab chats={chats} currentId={currentChatId} onOpen={onOpenChat} onRename={onRenameChat} onDelete={onDeleteChat} /> : tab === 'scope' ? <ScopeTab roots={roots} ticks={ticks} onTicks={onTicks} /> : <ModelTab settings={settings} onSettings={onSettings} />}
     </aside>
   );
 }
