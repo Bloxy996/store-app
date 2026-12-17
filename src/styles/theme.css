@@ -375,3 +375,30 @@ textarea.ui-input {
     font-size: 16px;
   }
 }
+
+/* Toolbars that scroll sideways hide their scrollbar, so fade the right
+   edge while more of the bar is out of view. The scroll timeline is
+   inactive when everything fits, which leaves the bar unmasked. */
+@property --bar-end {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@keyframes bar-more {
+  0%,
+  96% {
+    --bar-end: 0;
+  }
+  100% {
+    --bar-end: 1;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .diagram-toolbar,
+  .vector-toolbar,
+  .db-view-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), rgb(0 0 0 / var(--bar-end)));
+    animation: bar-more linear both;
+    animation-timeline: scroll(self inline);
+  }
+}

@@ -728,13 +728,13 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
           <IconMessage size={13} /> {chats.list.length || ''}
         </button>
         <button className={`ui-btn ghost ${sideTab === 'scope' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'scope' ? '' : 'scope'))} title="Choose which notes and sparks the chat may read">
-          <IconListTree size={13} /> {picked === total ? 'Whole store' : `${picked}/${total}`}
+          <IconListTree size={13} /> <span className="chat-hdr-label">{picked === total ? 'Whole store' : `${picked}/${total}`}</span>
         </button>
         <button className={`ui-btn ghost chat-model-btn ${sideTab === 'model' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'model' ? '' : 'model'))} title={`${provider.label}: model, key and request settings`}>
           <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
         <button className="ui-btn ghost" onClick={() => startChat({})} disabled={!messages.length} title="Start a new chat (this one stays in Chats)">
-          <IconPlus size={13} /> New
+          <IconPlus size={13} /> <span className="chat-hdr-label">New</span>
         </button>
       </div>
       <LimitBars service={provider.label} entry={limits[settings.provider]} />
