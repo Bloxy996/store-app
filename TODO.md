@@ -73,6 +73,9 @@ _(none)_
 - **Faster first reading of the store by the meaning model.** Timed in desktop Chrome on an export of the real store (see the PR). Not checked on a phone.
   1. On a device that has never used Chat or Sparks tools, open the app and wait about a minute without opening Chat. The first question then starts without a long "Scoring passages by meaning" count.
   2. While that background reading runs, the app stays responsive, and a Sparks Similar or a Chat question asked meanwhile still answers.
+- **The meaning model's reading is shared between devices through Drive.** Checked in desktop Chrome with Drive calls stubbed: a second device downloads and gets identical scores, small edits are read locally, a damaged file is skipped, old files are tidied. Not checked against real Drive or on a phone.
+  1. After the app has been open a minute or two on one device, `.store` in Drive holds `embeddings-arctic-s-….bin` files.
+  2. Open the app on a second device (or another browser) and ask Chat a question after a few seconds: no long "Scoring passages by meaning" count.
 - **Chat: editable instructions, all passages listed.** Checked in a browser against a stub backend and stub model service, desktop width.
   1. Chat → Model panel → Instructions to the model: change the text, ask a question, press Copy for Claude: the copied prompt starts with your text. Reset instructions brings back the default.
   2. Ask a question: the line under the answer reads "N passages read, M cited"; opened, it lists all N with the cited numbers in the accent colour.

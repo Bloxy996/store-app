@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { driveGetFileBlob, driveTrashItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
 import { buildPassages } from '../lib/passages.js';
 import { runSimilarityJob } from '../lib/similarity.js';
 
@@ -9,23 +10,146 @@ import { runSimilarityJob } from '../lib/similarity.js';
 // no progress bar, gives way to any job the user starts, and a failure
 // only means the text is read when it is first needed. Not started when
 // the browser asks to save data (the model is a 33 MB download).
-function useEmbeddingWarmup({ ready, notes, getBody, bodiesVersion, sparks }) {
+//
+// Devices share the result through Drive, so only the first one runs the
+// model over the whole store. Files named SHARED_PREFIX... in `.store`
+// each hold a batch of vectors (format: statementsEmbeddings.js). They are
+// written once and never changed, like the spark inbox files, so two
+// devices cannot overwrite each other:
+//   - A device missing SHARE_MIN or more vectors first downloads the files
+//     it has not taken yet and uses what matches its texts.
+//   - What its model still had to read it uploads as new files, if that is
+//     SHARE_MIN or more (a few edited passages are quicker to read again
+//     than to fetch).
+//   - A device that finds no files at all uploads everything it has, so
+//     one that read the store before sharing existed still shares it.
+//   - Past TIDY_ABOVE files more than a fresh copy needs, a device that holds everything writes the
+//     current store's vectors afresh and bins the old files, which also
+//     drops vectors of text that no longer exists.
+// The model's name is in the prefix; files for another model are ignored.
+// Nothing is shared through the Apps Script proxy (no binary upload) or
+// before `.store` exists.
+const SHARED_PREFIX = 'embeddings-arctic-s-';
+const SHARE_MIN = 25;
+const TIDY_ABOVE = 24;
+// Vectors per file (SHARED_PER_FILE in lib/statementsEmbeddings.js).
+const PER_FILE = 1500;
+
+const takenKey = (folderId) => `store-embeddings-taken:${folderId}`;
+function loadTaken(folderId) {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(takenKey(folderId)) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+function saveTaken(folderId, ids) {
+  try {
+    localStorage.setItem(takenKey(folderId), JSON.stringify([...ids]));
+  } catch {
+    // Storage full or blocked: the files are fetched again next time.
+  }
+}
+
+// The file listing can be older than this session's own uploads and
+// deletions, so both are remembered here.
+const uploadedHere = new Set();
+const binnedHere = new Set();
+
+async function upload(token, folderId, buffers) {
+  const ids = [];
+  for (const buffer of buffers) {
+    const name = `${SHARED_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.bin`;
+    const made = await driveUploadBinary(token, folderId, new File([buffer], name, { type: 'application/octet-stream' }));
+    ids.push(made.id);
+    uploadedHere.add(made.id);
+  }
+  return ids;
+}
+
+// `texts`: what to read now. `allTexts`: every text of the store.
+async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = texts }) {
+  const share = !!storeFolderId && !isProxy(token);
+  if (!share) return runSimilarityJob('warm', { texts });
+
+  sharedFiles = sharedFiles.filter((f) => !binnedHere.has(f.id));
+  const taken = loadTaken(storeFolderId);
+  const waiting = sharedFiles.filter((f) => !taken.has(f.id));
+  let shared = [];
+  if (waiting.length && (await runSimilarityJob('unread', { texts })) >= SHARE_MIN) {
+    const got = await Promise.all(
+      waiting.map((f) =>
+        driveGetFileBlob(token, f.id)
+          .then((blob) => blob.arrayBuffer())
+          .catch(() => null)
+      )
+    );
+    shared = got.filter(Boolean);
+    waiting.forEach((f, i) => got[i] && taken.add(f.id));
+  }
+  const { fresh, freshCount } = await runSimilarityJob('warm', { texts, shared }, undefined, shared);
+  // Keep only ids that still exist, plus the ones just taken.
+  const live = new Set(sharedFiles.map((f) => f.id));
+  [...taken].forEach((id) => live.has(id) || uploadedHere.has(id) || taken.delete(id));
+  let made = [];
+  if (!sharedFiles.length && !taken.size) made = await upload(token, storeFolderId, await runSimilarityJob('pack', { texts: allTexts }));
+  else if (freshCount >= SHARE_MIN) made = await upload(token, storeFolderId, fresh);
+  made.forEach((id) => taken.add(id));
+  saveTaken(storeFolderId, taken);
+
+  // Counted beyond the files a fresh copy itself needs, so a large store
+  // is not tidied again on every run.
+  if (sharedFiles.length > TIDY_ABOVE + Math.ceil(allTexts.length / PER_FILE) && sharedFiles.every((f) => taken.has(f.id))) {
+    const all = await runSimilarityJob('pack', { texts: allTexts });
+    (await upload(token, storeFolderId, all)).forEach((id) => taken.add(id));
+    saveTaken(storeFolderId, taken);
+    await Promise.all(
+      sharedFiles.map((f) =>
+        driveTrashItem(token, f.id)
+          .then(() => binnedHere.add(f.id))
+          .catch(() => {})
+      )
+    );
+  }
+  return null;
+}
+
+function useEmbeddingWarmup({ ready, token, storeFolderId, internalFiles, notes, getBody, bodiesVersion, sparks }) {
   const sent = useRef(new Set());
+  const running = useRef(false);
+  // Set when text changed during a run, so another follows it.
+  const stale = useRef(false);
+  const [again, setAgain] = useState(0);
+  // Read when a run starts; a new listing alone does not start one.
+  const filesRef = useRef(internalFiles);
+  filesRef.current = internalFiles;
   useEffect(() => {
     if (!ready || navigator.connection?.saveData) return undefined;
     const timer = setTimeout(() => {
+      if (running.current) {
+        stale.current = true;
+        return;
+      }
       const passages = buildPassages(
         notes.map((n) => ({ id: n.id, path: n.name, content: getBody(n.id) })),
         sparks
       );
-      const texts = passages.map((p) => p.embedText).filter((t) => !sent.current.has(t));
+      const allTexts = passages.map((p) => p.embedText);
+      const texts = allTexts.filter((t) => !sent.current.has(t));
       if (!texts.length) return;
-      runSimilarityJob('warm', { texts })
+      running.current = true;
+      const sharedFiles = (filesRef.current || []).filter((f) => f.name.startsWith(SHARED_PREFIX) && f.parents?.[0] === storeFolderId);
+      warmStore({ token, storeFolderId, sharedFiles, texts, allTexts })
         .then(() => texts.forEach((t) => sent.current.add(t)))
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          running.current = false;
+          if (stale.current) setAgain((n) => n + 1);
+          stale.current = false;
+        });
     }, 4000);
     return () => clearTimeout(timer);
-  }, [ready, notes, getBody, bodiesVersion, sparks]);
+  }, [ready, token, storeFolderId, notes, getBody, bodiesVersion, sparks, again]);
 }
 
-export { useEmbeddingWarmup };
+export { useEmbeddingWarmup, warmStore };

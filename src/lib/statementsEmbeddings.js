@@ -256,24 +256,29 @@ function readWithModel(texts, urgent, onDone) {
 // L2-normalized), in input order. Only phrases not already cached (this
 // session or stored on this device) hit the model; `onProgress(done,
 // total)` counts those. `background` reading gives way to other jobs.
-async function embed(phrases, onProgress = () => {}, { background = false } = {}) {
+async function embed(phrases, onProgress = () => {}, { background = false, shared = null, fresh = null } = {}) {
   phrases = Array.from(phrases);
   maybeTrimCache();
   embedding += 1;
   try {
-    return await embedNow(phrases, onProgress, background);
+    return await embedNow(phrases, onProgress, { background, shared, fresh });
   } finally {
     embedding -= 1;
   }
 }
 
-async function embedNow(phrases, onProgress, background) {
-  let missing = Array.from(new Set(phrases.filter((p) => !embeddingCache.has(p))));
-  if (missing.length) {
-    await readStored(missing);
+// `shared`: vectors another device saved (unpackShared), used before the
+// model. `fresh`: an array that receives the texts the model had to read.
+async function embedNow(phrases, onProgress, { background, shared, fresh }) {
+  let missing = await notSaved(phrases);
+  if (missing.length && shared?.size) {
+    const found = missing.filter((p) => shared.has(hashText(p)));
+    found.forEach((p) => embeddingCache.set(p, shared.get(hashText(p))));
+    await writeStored(found);
     missing = missing.filter((p) => !embeddingCache.has(p));
   }
   if (missing.length) {
+    fresh?.push(...missing);
     const total = missing.length;
     let done = 0;
     onProgress(0, total);
@@ -283,6 +288,79 @@ async function embedNow(phrases, onProgress, background) {
     });
   }
   return phrases.map((p) => embeddingCache.get(p));
+}
+
+// The distinct texts with no vector saved on this device.
+async function notSaved(phrases) {
+  let missing = Array.from(new Set(phrases.filter((p) => !embeddingCache.has(p))));
+  if (missing.length) {
+    await readStored(missing);
+    missing = missing.filter((p) => !embeddingCache.has(p));
+  }
+  return missing;
+}
+
+// --- Vectors shared between devices ---------------------------------------
+// A shared file (hooks/useEmbeddingWarmup.js keeps them in the store's
+// `.store` folder) holds vectors under a 64-bit hash of their text, so the
+// text itself is not repeated there:
+//   'SEMB', version, vector length, count   (4 x uint32)
+//   count x 2 uint32                        (the hashes)
+//   count x vector length float32           (the vectors, same order)
+const SHARED_MAGIC = 0x424d4553; // 'SEMB' read little-endian
+const SHARED_PER_FILE = 1500; // about 2.3 MB, under serverless body limits
+
+function fnv(text, seed) {
+  let h = seed;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function hashPair(text) {
+  return [fnv(text, 2166136261), fnv(`${text.length}:${text}`, 0x9747b28c)];
+}
+function hashText(text) {
+  return hashPair(text).join(':');
+}
+
+// Saved vectors of `texts` as ArrayBuffers of at most SHARED_PER_FILE each.
+// Texts with no vector on this device are left out.
+async function packShared(texts) {
+  texts = Array.from(new Set(texts));
+  await notSaved(texts);
+  const have = texts.filter((t) => embeddingCache.has(t));
+  const files = [];
+  for (let at = 0; at < have.length; at += SHARED_PER_FILE) {
+    const part = have.slice(at, at + SHARED_PER_FILE);
+    const width = embeddingCache.get(part[0]).length;
+    const buffer = new ArrayBuffer(16 + part.length * 8 + part.length * width * 4);
+    new Uint32Array(buffer, 0, 4).set([SHARED_MAGIC, 1, width, part.length]);
+    const hashes = new Uint32Array(buffer, 16, part.length * 2);
+    const vectors = new Float32Array(buffer, 16 + part.length * 8);
+    part.forEach((t, i) => {
+      hashes.set(hashPair(t), i * 2);
+      vectors.set(embeddingCache.get(t), i * width);
+    });
+    files.push(buffer);
+  }
+  return files;
+}
+
+// Map of hashText -> vector from shared files; a file that is not one, or
+// is cut short, is skipped.
+function unpackShared(buffers) {
+  const map = new Map();
+  (buffers || []).forEach((buffer) => {
+    if (buffer.byteLength < 16) return;
+    const [magic, version, width, count] = new Uint32Array(buffer, 0, 4);
+    if (magic !== SHARED_MAGIC || version !== 1 || !width || buffer.byteLength !== 16 + count * 8 + count * width * 4) return;
+    const hashes = new Uint32Array(buffer, 16, count * 2);
+    const vectors = new Float32Array(buffer, 16 + count * 8);
+    for (let i = 0; i < count; i++) map.set(`${hashes[i * 2]}:${hashes[i * 2 + 1]}`, vectors.slice(i * width, (i + 1) * width));
+  });
+  return map;
 }
 
 // Cosine similarity between two embeddings. embed() already L2-normalizes,
@@ -311,4 +389,4 @@ function phraseCloseness(a, b) {
   return Math.max(0, Math.min(1, (cosineSimilarity(a, b) - PHRASE_FLOOR) / (1 - PHRASE_FLOOR)));
 }
 
-export { helperFailed, embed, embedQuery, cosineSimilarity, phraseCloseness };
+export { MODEL_ID, helperFailed, embed, embedQuery, cosineSimilarity, phraseCloseness, notSaved, packShared, unpackShared };

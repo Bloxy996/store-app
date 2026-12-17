@@ -48,11 +48,12 @@ function stopAll(message) {
 }
 
 // Runs one job in the worker. `onProgress({ label, done, total })`.
-function runSimilarityJob(op, args, onProgress = () => {}) {
+// `transfer`: ArrayBuffers in `args` to hand over rather than copy.
+function runSimilarityJob(op, args, onProgress = () => {}, transfer = []) {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     pending.set(id, { resolve, reject, onProgress });
-    getWorker().postMessage({ id, op, ...args });
+    getWorker().postMessage({ id, op, ...args }, transfer);
   });
 }
 
