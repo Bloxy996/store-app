@@ -1,14 +1,16 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconChevronDown, IconEraser, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
+import { IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { isProxy } from '../../lib/driveApi.js';
 import { SPARK_KINDS, SPARK_KIND_LABELS, addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
+import { SparkEditRow } from './SparkEditRow.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 const SparkSelectionBar = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkSelectionBar })));
 const SparkLookupPanel = lazy(() => import('./SparkLookupPanel.jsx').then((m) => ({ default: m.SparkLookupPanel })));
+const SparkSpellPanel = lazy(() => import('./SparkSpellPanel.jsx').then((m) => ({ default: m.SparkSpellPanel })));
 const SparkImportPanel = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkImportPanel })));
 
 // Pseudo-category for the triage inbox (sparks not looked at yet).
@@ -66,7 +68,7 @@ function SparkScreenshotThumb({ token, fileId, onOpen }) {
 // One dense line per spark: text, then kind/category/links on the right
 // (under the text when the pane is narrow). Text is clamped to two lines;
 // clicking it shows the rest.
-const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag }) {
+const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, score, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag, onEdit }) {
   return (
     <div className={`spark-row ${selected ? 'selected' : ''}`}>
       {selectable && <span className="spark-row-grip" draggable title="Drag onto a category to move" onDragStart={(e) => onDragStart(e, s.id)} />}
@@ -93,6 +95,11 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, token, selectab
           })}
         </div>
       </div>
+      {onEdit && (
+        <button className="icon-btn spark-delete-btn" title="Edit text, category and links" disabled={busy} onClick={() => onEdit(s.id)}>
+          <IconEdit size={12} />
+        </button>
+      )}
       <button className="icon-btn spark-delete-btn" title="Delete spark" disabled={busy} onClick={() => onDelete(s.id)}>
         {busy ? <IconLoader size={12} /> : <IconTrash size={12} />}
       </button>
@@ -124,6 +131,13 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   sparksRef.current = sparks;
   const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
   const removeTag = useCallback((id, tag) => saveSparks(sparksRef.current.map((s) => (s.id === id ? removeSparkTag(s, tag) : s))), [saveSparks]);
+  const [editingId, setEditingId] = useState(null);
+  const saveEdit = async (id, changes) => {
+    await saveSparks(sparksRef.current.map((s) => (s.id === id ? { ...s, ...changes } : s)));
+    setEditingId(null);
+  };
+  // Result of the Spelling button: [{ id, issues }], or null when closed.
+  const [spelling, setSpelling] = useState(null);
   const [selected, setSelected] = useState(() => new Set());
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -136,6 +150,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   // search ran. Dropped as soon as the list or the phrase changes.
   const [similar, setSimilar] = useState(null);
   useEffect(() => setSimilar(null), [activeCategory, focusFileId, kindFilter, activeTag, query]);
+  useEffect(() => setSpelling(null), [activeCategory, focusFileId]);
 
   // The list before the text filter: what a Similar search runs against.
   const visibleAllRef = useRef([]);
@@ -268,6 +283,13 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     await saveSparks(next.sparks);
     setSelected(new Set());
   };
+  const checkSpelling = async () => {
+    const targets = sortTargets.filter((s) => s.text);
+    setSpelling(null);
+    const found = await similarity.checkSpelling(targets.map((s) => s.text));
+    // One result per text, in order (sparks never have blank text here).
+    if (found) setSpelling(found.map((r, i) => ({ id: targets[i].id, issues: r.issues })).filter((r) => r.issues.length));
+  };
   const topicImages = page && triage && activeCategory && activeCategory !== INBOX && activeCategory !== ALL ? triage.topicImageCount(activeCategory) : 0;
 
   return (
@@ -293,8 +315,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             busy={busy}
             autoFocus={autoOpenCapture}
             canAttachScreenshot={!isProxy(token)}
-            checkSpelling={page ? similarity?.checkSpelling : undefined}
-            checking={!!similarity?.job}
             suggestSimilar={similarity?.suggestSimilar}
             onSubmit={(payload) => addSparkCapture(payload)}
           />
@@ -478,6 +498,16 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 >
                   <IconEraser size={12} /> Dedupe
                 </button>
+                {similarity && (
+                  <button
+                    className={`spark-kind-filter ${spelling ? 'active' : ''}`}
+                    title={`Check the spelling of ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'}`}
+                    disabled={!!job || sortTargets.length < 1}
+                    onClick={() => (spelling ? setSpelling(null) : checkSpelling())}
+                  >
+                    <IconCheck size={12} /> Spelling
+                  </button>
+                )}
                 {topicImages > 0 && (
                   <button className="spark-kind-filter spark-topic-images" title="Open this topic's image board" onClick={() => triage.openTopicImages(activeCategory)}>
                     <IconImage size={12} /> {topicImages} image{topicImages === 1 ? '' : 's'}
@@ -495,10 +525,18 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 <SparkLookupPanel sparks={sparks} scopeIds={() => visible.map((s) => s.id)} similarity={similarity} showCategory={showCategory} />
               </Suspense>
             )}
+            {page && spelling && (
+              <Suspense fallback={null}>
+                <SparkSpellPanel sparks={sparks} results={spelling} busy={busy} saveSparks={saveSparks} onClose={() => setSpelling(null)} />
+              </Suspense>
+            )}
             {visible.length === 0 && <p className="muted small empty-hint">No sparks here.</p>}
             {visible.slice(0, shown).map((s, i) => (
               <React.Fragment key={s.id}>
               {i === firstSorted && <div className="spark-sorted-divider">Sorted by similarity</div>}
+              {editingId === s.id ? (
+                <SparkEditRow spark={s} sparks={sparks} filesMeta={filesMeta} getBody={getBody} busy={busy} onSave={(changes) => saveEdit(s.id, changes)} onCancel={() => setEditingId(null)} />
+              ) : (
               <SparkRow
                 spark={s}
                 index={i}
@@ -517,7 +555,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 onAddTags={addTags}
                 onRemoveTag={removeTag}
                 onPickTag={page && triage ? setTagFilter : undefined}
+                onEdit={saveSparks ? setEditingId : undefined}
               />
+              )}
               </React.Fragment>
             ))}
             {hasMore && (
