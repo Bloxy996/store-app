@@ -41,6 +41,9 @@ _(none)_
 
 ## Verify
 
+- **Apps Script sign-in: a failed file read is an error, not the file's content.** Run in a script against faked replies (content, `{ error }`, an HTML error page); not against a deployed script.
+  1. Signed in through an Apps Script URL, open notes and change a note type: both still work.
+  2. Not checked: a real deployed Apps Script, including whether its error replies arrive with a JSON content type in every browser.
 - **Project details, note types and timelines: two tabs no longer overwrite each other.** The merge was run in a script; in Chrome only that one tab still saves a timeline.
   1. Open the store in two tabs. In one, add a timeline event in General; in the other (without reloading) change a note type in Codex. Reload both: both changes are there.
   2. Not checked: two tabs or devices in a browser, both changing the same timeline (the later save wins), real Drive.

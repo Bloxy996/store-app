@@ -164,7 +164,21 @@ async function driveListVaultFiles(token, rootFolderId) {
 async function driveGetFileContent(token, fileId) {
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'getContent', id: fileId });
-    return res.text();
+    const text = await res.text();
+    // The script answers 200 either way: file content is text/plain, a
+    // failure is JSON `{ error }` (or Google's HTML error page).
+    const type = res.headers.get('content-type') || '';
+    if (type.includes('text/html')) throw new Error('Proxy request failed');
+    if (type.includes('json')) {
+      let error = null;
+      try {
+        error = JSON.parse(text)?.error;
+      } catch {
+        // not an error reply
+      }
+      if (error) throw new Error(String(error));
+    }
+    return text;
   }
   const res = await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/content`, { credentials: 'include' });
   if (!res.ok) throw driveError(res, 'Drive fetch failed');
