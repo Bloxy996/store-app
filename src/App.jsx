@@ -50,7 +50,6 @@ import { OfflineConflictsPanel } from './features/offline/OfflineConflictsPanel.
 // (Graph view moved off this list — it's a real pane now, code-split via
 // EditorContent.jsx's file.kind switch same as DatabaseView/CanvasView.)
 const HelpModal = lazy(() => import('./features/help/HelpModal.jsx').then((m) => ({ default: m.HelpModal })));
-const CompilePanel = lazy(() => import('./features/compile/CompilePanel.jsx').then((m) => ({ default: m.CompilePanel })));
 const ToolsPanel = lazy(() => import('./features/tools/ToolsPanel.jsx').then((m) => ({ default: m.ToolsPanel })));
 const PaletteModal = lazy(() => import('./features/palette/PaletteModal.jsx').then((m) => ({ default: m.PaletteModal })));
 const FrontmatterSchemaSettings = lazy(() =>
@@ -2081,17 +2080,6 @@ export default function App() {
                 onToggleBookmark={toggleBookmark}
               />
             )}
-            {activeSideView === 'compile' && (
-              <Suspense fallback={null}>
-                <CompilePanel
-                  tree={tree}
-                  getBody={vaultIndex.getBody}
-                  ensureIndexed={vaultIndex.ensureIndexed}
-                  indexReady={vaultIndex.ready}
-                  onApplyChanges={applyCompiledChanges}
-                />
-              </Suspense>
-            )}
             {activeSideView === 'tools' && (
               <Suspense fallback={null}>
                 <ToolsPanel
@@ -2101,6 +2089,13 @@ export default function App() {
                   activeNoteContent={activeContentForStatus}
                   uploadBinary={driveUploadBinary}
                   records={sync.linkIndex.records}
+                  compile={{
+                    tree,
+                    getBody: vaultIndex.getBody,
+                    ensureIndexed: vaultIndex.ensureIndexed,
+                    indexReady: vaultIndex.ready,
+                    onApplyChanges: applyCompiledChanges
+                  }}
                 />
               </Suspense>
             )}

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 
 import { IconBraces, IconCheck, IconDownload, IconFolder, IconImage, IconRefresh } from '../../components/icons.jsx';
+import { CompileSections } from '../compile/CompilePanel.jsx';
 import { APPLY_FORMAT_PROMPT, applyFileChanges, buildCompiledXml, parseApplyXml } from '../compile/compileVault.js';
 import { extractEmbeddedImages } from '../../lib/embeddedImages.js';
 import { buildPdfFromImages } from '../../lib/imagesToPdf.js';
@@ -263,10 +264,6 @@ function EmbeddedImagesSection({ token, folder, activeNoteName, activeNoteConten
   );
 }
 
-// Sidebar panel bundling the local-folder mass-edit flow, images→PDF, and
-// embedded-image extraction — the app's integrations of temp/processing's
-// standalone .py scripts (CLAUDE.md section 3 notes where each one's own
-// logic lives now).
 // --- 4. Whole-store ZIP export ----------------------------------------------
 // Downloads every file as it is saved in Drive (so wait for "Saved" first)
 // and zips it in the browser, keeping the folder structure.
@@ -318,11 +315,18 @@ function ZipExportSection({ token, folder, records }) {
   );
 }
 
-function ToolsPanel({ folder, token, activeNoteName, activeNoteContent, uploadBinary, records }) {
+// The Import / Export sidebar panel: everything that moves content in or
+// out of the store, grouped by where it goes.
+function ToolsPanel({ folder, token, activeNoteName, activeNoteContent, uploadBinary, records, compile }) {
   return (
     <div className="compile-panel">
+      <div className="ui-label">With an AI chat</div>
+      <CompileSections {...compile} />
+      <div className="ui-label">Whole store</div>
       <ZipExportSection token={token} folder={folder} records={records} />
+      <div className="ui-label">Folder on this device</div>
       <LocalFolderSection />
+      <div className="ui-label">Images</div>
       <ImagesToPdfSection />
       <EmbeddedImagesSection
         token={token}

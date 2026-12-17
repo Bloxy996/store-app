@@ -299,9 +299,12 @@ is migration only: it reads the old per-category toggle set from
 `localStorage` so `useSparks.js` can flag those categories' sparks as
 sorted on load.
 
-### 3.10 Tools panel (local-disk + media utilities)
+### 3.10 Import / Export panel
 
-`features/tools/ToolsPanel.jsx` — three utilities that operate outside the
+`features/tools/ToolsPanel.jsx` is the one sidebar panel for moving
+content in or out of the store. It shows the store's Compile and Apply
+(`compile/CompilePanel.jsx`'s `CompileSections`), ZIP export, and three
+utilities that operate outside the
 Drive vault: a local-folder counterpart to Compile/Apply
 (`lib/localFs.js`, File System Access API, reuses `compile/
 compileVault.js`'s XML format rather than having its own), images→PDF
@@ -459,7 +462,7 @@ src/
                      bookmarks/ BookmarksPanel; toc/ TocPanel
     sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
                      SparkTriage.jsx, SparkFileMentions.jsx, SparkLookupPanel.jsx, SparkFinder.jsx (3.9)
-    tools/          ToolsPanel.jsx — local-folder/PDF/image utilities (3.10)
+    tools/          ToolsPanel.jsx — the Import / Export panel (3.10)
     panes/          PaneNode.jsx (recursive split-pane), TabBar.jsx (pin, drag between panes;
                      layout saved per vault in localStorage `store_layout_<folderId>`),
                      ConflictBanner, PopoutWindow + PopoutNotePane (note in its own window)
