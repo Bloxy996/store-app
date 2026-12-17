@@ -1174,3 +1174,44 @@ button.spark-tag-name:hover {
     max-width: calc(100vw - 96px);
   }
 }
+
+/* Daily note: that day's sparks (reading view) */
+.day-sparks {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.day-sparks h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.day-spark {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: var(--row-py) 6px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-normal);
+}
+.day-spark:hover {
+  background: var(--bg-2);
+}
+.day-spark time,
+.day-spark small {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.day-spark span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

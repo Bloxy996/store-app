@@ -1895,6 +1895,12 @@ export default function App() {
         setSparkTagRequest(null);
         openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
+      // `request` is what SparksPanel's tagRequest takes: { query }, { tag } or { id }.
+      onShowSpark: (request) => {
+        setSparkFocusFileId(null);
+        setSparkTagRequest(request);
+        openFileInPane(activePaneId, SPARKS_FILE_ID);
+      },
       sparksPage,
       chatPage,
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID),
