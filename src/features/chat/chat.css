@@ -637,7 +637,14 @@
 /* Copy under a prompt or an answer */
 .chat-msg-actions {
   display: flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 2px;
+}
+.chat-msg-time {
+  font-size: 11px;
+  color: var(--text-faint, var(--text-muted));
+  white-space: nowrap;
 }
 .chat-msg.user .chat-msg-actions {
   justify-content: flex-end;
