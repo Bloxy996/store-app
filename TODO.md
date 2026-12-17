@@ -29,6 +29,11 @@ _(none)_
 
 ## Verify
 
+- **Chat: Copy buttons, folded repeats, limit bars.** Checked in a browser with Drive stubbed and a real Groq key through the real relay route, desktop and 390px widths.
+  1. Ask a question on Groq: bars for Requests and Tokens appear under the Chat header with used / full, left and time to full.
+  2. Copy under a prompt and under an answer: the clipboard holds only that text.
+  3. When reasoning loops, the repeated line shows once in colour with a count; Copy still gives the full answer.
+  4. On the deployed site, confirm Groq answers still stream (the request now goes through the server).
 - **Store chatbot (Chat page, Groq).** Checked in a browser against a stub backend with a real Groq key, desktop width: a question answered with a citation, an edit plus a new spark previewed, applied and undone. Copy for Claude with a pasted reply (create a note, apply, undo) checked at phone width. Not checked: opening a cited note from Sources, delete commands through the UI, a long conversation, the daily limit message, a real phone, real Drive.
   1. Open Chat from the left bar, press Key and paste a Groq key.
   2. Ask something your notes answer; check the numbered sources open the right note.
