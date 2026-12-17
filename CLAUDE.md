@@ -45,7 +45,8 @@ caching, or anything else that's a better fit there than in the browser.
   and the ONNX runtime's `.wasm` files under `public/models/` and
   `public/ort/` (git-ignored, downloads kept in
   `node_modules/.cache/store-models`) so the site serves them itself;
-  `vite.config.js's `__HOSTED_MODEL__` tells `lib/embedModel.js` what was published; it uses that copy first and huggingface.co / jsDelivr
+  `vite.config.js`'s `__HOSTED_MODEL__` tells `lib/embedModel.js` what
+  was published. It uses that copy first, and huggingface.co / jsDelivr
   when the build could not fetch it or it fails to load. `@xenova/transformers` is
   only in the worker's own chunk, not the main bundle. This backend has no
   compute-heavy route anymore, and no reason to reach for Python again
