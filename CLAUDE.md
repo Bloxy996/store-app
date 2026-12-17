@@ -312,6 +312,14 @@ in `localStorage`, `store-chat-limits`) and holds `foldRepeats`, which
 collapses back-to-back repeated lines for display only; the Copy
 buttons under a prompt and an answer copy the raw text.
 
+Conversations are saved: `lib/chatStore.js` defines the format (one
+`<title>.chat.json` per conversation, directly in `.store/`, so the list
+is just file names from `sync.internalFiles`), `hooks/useChats.js`
+(owned by `App.jsx`, passed as `chatPage.chats`) lists, saves, loads,
+renames and trashes them, and `ChatView.jsx` saves after each finished
+reply. `@[[chat:Title]]` references one: its transcript is downloaded
+for that question and added as pinned passages of kind `chat`.
+
 Services are the `PROVIDERS` list in `chatEngine.js` (Groq, OpenRouter,
 Gemini, a custom base URL); a new one is a row there, not a new code
 path. All settings sit in one `localStorage` entry, `store-chat-settings`
