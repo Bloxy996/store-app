@@ -1,7 +1,7 @@
 // Runs before `vite build`: puts the meaning model's files and the ONNX
 // runtime's .wasm files under public/ so the site serves them itself
-// (some networks block huggingface.co). lib/embedModel.js reads
-// public/models/manifest.json to see what is there and otherwise loads from
+// (some networks block huggingface.co). public/models/manifest.json records
+// what is there; vite.config.js hands it to lib/embedModel.js, which otherwise loads from
 // huggingface.co / jsDelivr as before, so this never fails a build.
 //
 // Downloads are kept in node_modules/.cache/store-models, which Vercel's

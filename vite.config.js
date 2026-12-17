@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
@@ -17,6 +18,13 @@ try {
 } catch {
   // no .git available at build time — fine, version still shows.
 }
+let hostedModel = {};
+try {
+  hostedModel = JSON.parse(readFileSync(new URL('./public/models/manifest.json', import.meta.url), 'utf8'));
+} catch {
+  // `vite` without the fetch step: the model loads from huggingface.co.
+}
+
 const appVersion = commit ? `${pkg.version}+${commit}` : pkg.version;
 
 // store — Google Drive-backed file store.
@@ -51,7 +59,10 @@ export default defineConfig({
     // Read via import.meta.env.__APP_VERSION__ would require the VITE_
     // prefix, so this is exposed as a plain global instead — see
     // hooks/useAppUpdate.js.
-    __APP_VERSION__: JSON.stringify(appVersion)
+    __APP_VERSION__: JSON.stringify(appVersion),
+    // What scripts/fetch-model.mjs put under public/ for this build
+    // ({ model, ort }); read by lib/embedModel.js.
+    __HOSTED_MODEL__: JSON.stringify(hostedModel)
   },
   plugins: [
     react(),

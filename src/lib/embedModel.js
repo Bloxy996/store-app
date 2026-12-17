@@ -11,21 +11,12 @@ const SITE = new URL(import.meta.env.BASE_URL, self.location.href).href;
 
 // The build publishes the model and the ONNX runtime with the site when it
 // can (scripts/fetch-model.mjs), since some networks block huggingface.co.
-// models/manifest.json says what is there; without it both come from
-// huggingface.co / jsDelivr, the library's defaults.
-let hostedPromise = null;
-function hosted() {
-  if (!hostedPromise) {
-    hostedPromise = fetch(`${SITE}models/manifest.json`, { cache: 'no-cache' })
-      .then((res) => (res.ok ? res.json() : {}))
-      .catch(() => ({}));
-  }
-  return hostedPromise;
-}
+// __HOSTED_MODEL__ (vite.config.js) says what it published; what is missing
+// comes from huggingface.co / jsDelivr, the library's defaults.
+const HOSTED = __HOSTED_MODEL__;
 
-async function load(model, fromSite) {
-  const { ort } = await hosted();
-  if (ort) env.backends.onnx.wasm.wasmPaths = `${SITE}ort/`;
+function load(model, fromSite) {
+  if (HOSTED.ort) env.backends.onnx.wasm.wasmPaths = `${SITE}ort/`;
   env.remoteHost = fromSite ? `${SITE}models/` : HUB.remoteHost;
   env.remotePathTemplate = fromSite ? '{model}/' : HUB.remotePathTemplate;
   return pipeline('feature-extraction', model);
@@ -33,7 +24,7 @@ async function load(model, fromSite) {
 
 // The site's copy first; huggingface.co when there is none or it fails to load.
 async function loadModel(model) {
-  if ((await hosted()).model !== model) return load(model, false);
+  if (HOSTED.model !== model) return load(model, false);
   try {
     return await load(model, true);
   } catch {
