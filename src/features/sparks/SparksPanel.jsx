@@ -149,7 +149,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     const tagged = sparksRef.current.filter((s) => hasSparkTag(s, tagRequest.tag));
     setTagFilter(tagRequest.tag);
     setActiveCategory(ALL);
-    setKindFilter('all');
     setQuery('');
     // Only leave the current view when it has no spark with the tag.
     const hasText = tagged.some((s) => !isImageSpark(s));
