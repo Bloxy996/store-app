@@ -237,3 +237,8 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
+.tl-unavailable {
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 13px;
+}

@@ -1752,12 +1752,14 @@ export default function App() {
   // The built-in Timeline of the current scope (TimelinePage). `ready` is
   // false while the saved one is unread, so an edit can't replace it.
   const timelinePage = useMemo(() => {
-    const save = (doc) => workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [scope.id]: doc } }));
+    const save = (doc) =>
+      workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [scope.id]: doc } })).catch((err) => window.alert(`Couldn't save the timeline: ${err.message}`));
     const page = {
       scopeId: scope.id,
       scopeName: scope.name,
       doc: workspaceStore.workspace.timelines[scope.id] || null,
       ready: !!token && !!folder && workspaceStore.loaded && !workspaceStore.readFailed,
+      readFailed: workspaceStore.readFailed,
       onSave: save
     };
     page.onAddFile = (doc, fileName) => {
