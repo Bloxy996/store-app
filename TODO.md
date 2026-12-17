@@ -41,6 +41,12 @@ _(none)_
 
 ## Verify
 
+- **Vector text follows its four corners.** Run in Chrome on the local app: a text box with two corners dragged draws inside its outline (before the fix it drew as a smear elsewhere), and Right / Bottom alignment moves the words.
+  1. In a `.vec` file, press T, drag a box, type a sentence. Press V and drag one corner: the words stay inside the four corners and lean with the shape.
+  2. Make the box wider or narrower: the words re-wrap to the new width and the letters keep their size.
+  3. Click the text, then use the two dropdowns in the toolbar's Text group (Left / Center / Right and Top / Middle / Bottom): the words move inside the box.
+  4. Not checked: SVG and PNG export of a warped text, Safari and Firefox.
+
 - **The meaning model is served by the site, with huggingface.co as the fallback.** Run in Chrome against a local build with huggingface.co and jsDelivr blocked (model loads from the site), with the site's model file removed (falls back to huggingface.co), and with the build's download failing (build still succeeds). Not run: the Vercel and GitHub Pages builds.
   1. On the network that blocks huggingface.co, open the deployed site, Search → Meaning, and search for something: results appear and the console has no huggingface.co errors.
   2. The first deploy's build log has `[fetch-model] {"model":"Snowflake/snowflake-arctic-embed-s","ort":true}`; later deploys reuse the saved download.
