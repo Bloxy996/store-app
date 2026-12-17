@@ -45,6 +45,11 @@ _(none)_
 
 ## Verify
 
+- **UI fixes (phone widths, song grid, Tools buttons).** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. On a phone, open the theme popup from the sidebar footer: all of it is on screen.
+  2. On a phone, open Chat: the title is readable next to four icon buttons.
+  3. On a phone, open a flowchart, song and drawing: the toolbar's right edge fades while more buttons are off to the right, and not once scrolled to the end.
+  4. On a wide window, open a song: the bar grid reaches the right edge of the pane.
 - **Chat: other file kinds.** Checked in a browser with Drive stubbed, one small file of each kind.
   1. With a database, board, flowchart and timeline in the store, ask something only one of them answers: the steps say how many were read and the source names the file and its kind.
   2. Ask again: the step says 0 downloaded. Edit one of the files and ask again: 1 downloaded.

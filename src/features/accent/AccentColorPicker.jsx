@@ -11,7 +11,8 @@ function AccentColorPicker({ accent, onChange, onClose, anchorRef, pickerRef, th
     const anchor = anchorRef?.current;
     if (!anchor) return;
     const rect = anchor.getBoundingClientRect();
-    setPos({ left: rect.left, bottom: window.innerHeight - rect.top + 8 });
+    // 200 = the picker's width (sidebar.css); keep it on screen.
+    setPos({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 200 - 8)), bottom: window.innerHeight - rect.top + 8 });
   }, [anchorRef]);
   useEffect(() => {
     const onKeyDown = (e) => {
