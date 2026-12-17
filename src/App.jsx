@@ -2063,12 +2063,11 @@ export default function App() {
             }}
           />
           {activeSideView !== 'tools' && (
-            <div className="side-tabs" role="tablist">
+            <div className="side-tabs">
               {SIDE_TABS.map(([view, Icon, label]) => (
                 <button
                   key={view}
-                  role="tab"
-                  aria-selected={activeSideView === view}
+                  aria-pressed={activeSideView === view}
                   className={`side-tab ${activeSideView === view ? 'active' : ''}`}
                   title={label}
                   aria-label={label}
