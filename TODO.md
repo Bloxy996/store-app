@@ -14,6 +14,18 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
+- **Chat reads images, songs and audio.** Chat should be able to process
+  images: vector art (`.vec`), the pictures of image sparks, and ordinary
+  image files in the store. Also song editor files (`.song`), MIDI files
+  and audio files. Today Chat reads only text (notes, sparks, saved chats,
+  and the text of databases, boards, flowcharts and timelines).
+- **Chat edits anything the user can edit.** Chat should be able to make
+  edits to absolutely any file or spark that a user can also edit, not
+  only note text and new sparks: databases, boards, flowcharts, timelines,
+  vector art, songs, and existing sparks (text, category, links, tags,
+  pictures), each with the same preview and approval as today.
+- **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
+  imports, alongside its existing `.mid` export.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
