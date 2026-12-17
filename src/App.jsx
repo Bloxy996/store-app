@@ -19,7 +19,7 @@ import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
 import { mergeLocalTypes, schemaWithNoteTypes } from './lib/frontmatterSchema.js';
-import { applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
+import { VAULT_ROOT_LABEL, applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
 import { ProxyFolderBrowser } from './features/onboarding/ProxyFolderBrowser.jsx';
 import { PaneNode, collapseEmptyLeaves, findSplitNode, purgeFileFromTree } from './features/panes/PaneNode.jsx';
@@ -124,6 +124,8 @@ export default function App() {
   // Set by the Tags panel: { tag } is a new object each click, so picking
   // the same tag twice still re-applies the filter.
   const [sparkTagRequest, setSparkTagRequest] = useState(null);
+  // Import / Export asked Chat to open its "paste a reply" box.
+  const [chatPasteRequest, setChatPasteRequest] = useState(false);
 
   // buffers: fileId -> { content, dirty, saving, loading, loadError,
   // modifiedTime }. modifiedTime is the Drive modifiedTime this buffer's
@@ -690,13 +692,15 @@ export default function App() {
       const pathToId = new Map(allFiles.map((f) => [f.path, f.id]));
       const results = [];
 
-      for (const create of creates) {
+      for (const given of creates) {
+        // A bare name (no folder) means the root, which every other path spells out.
+        const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
         if (pathToId.has(create.path)) {
           results.push({ path: create.path, ok: false, message: 'Create skipped — a note already exists at this path' });
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
-        const parentId = folderIdForPath(folders, folder.id, parentPath);
+        const parentId = folderIdForPath(folders, scope.rootId, parentPath);
         if (!parentId) {
           results.push({ path: create.path, ok: false, message: `Create failed — parent folder "${parentPath}" doesn't exist yet` });
           continue;
@@ -806,7 +810,7 @@ export default function App() {
 
       return { parseError: null, files: results, undo };
     },
-    [tree, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
+    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
@@ -1759,11 +1763,13 @@ export default function App() {
       ensureIndexed: vaultIndex.ensureIndexed,
       indexReady: vaultIndex.ready,
       onApplyChanges: applyCompiledChanges,
+      pasteRequest: chatPasteRequest,
+      onPasteRequestHandled: () => setChatPasteRequest(false),
       onUndoChanges: undoAppliedChanges,
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId, chatPasteRequest]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
@@ -2183,7 +2189,11 @@ export default function App() {
                     getBody: vaultIndex.getBody,
                     ensureIndexed: vaultIndex.ensureIndexed,
                     indexReady: vaultIndex.ready,
-                    onApplyChanges: applyCompiledChanges
+                    onPasteReply: () => {
+                      setChatPasteRequest(true);
+                      openFileInPane(activePaneId, CHAT_FILE_ID);
+                      setMobileDockOpen(false);
+                    }
                   }}
                 />
               </Suspense>

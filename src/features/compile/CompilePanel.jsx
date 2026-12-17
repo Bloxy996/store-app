@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 
-import { IconBraces, IconCheck, IconDownload, IconFile, IconFolder, IconRefresh, IconX } from '../../components/icons.jsx';
+import { IconBraces, IconCheck, IconDownload, IconFile, IconFolder, IconMessage, IconRefresh, IconX } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { APPLY_FORMAT_PROMPT, buildCompiledXml, flattenVaultTree, resolveIncludedFiles } from './compileVault.js';
 
@@ -76,16 +76,12 @@ function PathChipInput({ label, placeholder, values, onChange, options }) {
 // back to the store. See CLAUDE.md's changelog entry for the exact format
 // and the safety rule around dirty open buffers.
 // The store's Compile and Apply sections; shown inside the Import / Export panel.
-function CompileSections({ tree, getBody, ensureIndexed, indexReady, onApplyChanges }) {
+function CompileSections({ tree, getBody, ensureIndexed, indexReady, onPasteReply }) {
   const [includes, setIncludes] = useState([]);
   const [excludes, setExcludes] = useState([]);
   const [compiled, setCompiled] = useState(null); // { xml, count }
   const [compiling, setCompiling] = useState(false);
   const [copyStatus, setCopyStatus] = useState('idle'); // idle | copied
-  const [applyXmlText, setApplyXmlText] = useState('');
-  const [applying, setApplying] = useState(false);
-  const [applyResults, setApplyResults] = useState(null);
-  const fileInputRef = useRef(null);
 
   const pathOptions = useMemo(() => {
     const { folders, files } = flattenVaultTree(tree);
@@ -125,20 +121,6 @@ function CompileSections({ tree, getBody, ensureIndexed, indexReady, onApplyChan
     URL.revokeObjectURL(url);
   };
 
-  const handleFilePick = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    file.text().then(setApplyXmlText);
-    e.target.value = '';
-  };
-
-  const handleApply = async () => {
-    setApplying(true);
-    const results = await onApplyChanges(applyXmlText);
-    setApplyResults(results);
-    setApplying(false);
-  };
-
   return (
     <>
       <div className="compile-panel-section">
@@ -173,34 +155,11 @@ function CompileSections({ tree, getBody, ensureIndexed, indexReady, onApplyChan
       <div className="compile-panel-section">
         <div className="compile-panel-title">Apply changes</div>
         <p className="muted compile-panel-hint">
-          Paste or upload an LLM's &lt;update&gt;, &lt;create&gt;, or &lt;delete&gt; XML reply to apply it to the store.
+          The reply goes into Chat: paste or upload it there, look over each change it would make, then Apply. Chat can also undo it.
         </p>
-        <textarea
-          className="compile-apply-input"
-          placeholder="Paste XML here…"
-          value={applyXmlText}
-          onChange={(e) => setApplyXmlText(e.target.value)}
-        />
-        <div className="compile-result-actions">
-          <button className="ui-btn" onClick={() => fileInputRef.current?.click()}>
-            Upload .xml
-          </button>
-          <input ref={fileInputRef} type="file" accept=".xml,text/xml" style={{ display: 'none' }} onChange={handleFilePick} />
-          <button className="ui-btn" onClick={handleApply} disabled={!applyXmlText.trim() || applying}>
-            {applying ? 'Applying…' : 'Apply'}
-          </button>
-        </div>
-        {applyResults && (
-          <div className="compile-apply-results">
-            {applyResults.parseError && <div className="compile-apply-row error">{applyResults.parseError}</div>}
-            {applyResults.files?.map((f) => (
-              <div key={f.path} className={`compile-apply-row ${f.ok ? '' : 'error'}`}>
-                <span className="compile-apply-path">{f.path}</span>
-                <span className="compile-apply-status">{f.message}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <button className="ui-btn" onClick={onPasteReply}>
+          <IconMessage size={13} /> Paste the reply in Chat
+        </button>
       </div>
     </>
   );
