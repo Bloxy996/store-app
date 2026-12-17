@@ -50,6 +50,7 @@ _(none)_
   1. The activity bar has one wrench icon, Import / Export, and no braces icon.
   2. In it, Compile to XML compiles the store and Apply changes applies a pasted reply, as before.
   3. Export as ZIP, Local folder, Images to PDF and Extract embedded images still work.
+- **Help: Features grouped.** Checked in a browser with Drive stubbed: the Features tab shows eight headings (Notes, Finding your way, Sparks, Chat, File types, Projects, Import and export, Store and app) and all 46 entries. Not checked: phone width.
 - **UI fixes (phone widths, song grid, Tools buttons).** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. On a phone, open the theme popup from the sidebar footer: all of it is on screen.
   2. On a phone, open Chat: the title is readable next to four icon buttons.
