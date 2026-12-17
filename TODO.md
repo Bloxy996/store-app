@@ -41,6 +41,10 @@ _(none)_
 
 ## Verify
 
+- **GitHub Pages deploy is back.** Not run: the workflow only runs on `main`.
+  1. Repo Settings → Pages → Source is "GitHub Actions". After a push to `main`, the "Deploy to GitHub Pages" run has a green `deploy` job.
+  2. Open https://bloxy996.github.io/store-app/: the app loads (no `%BASE_URL%` errors) and installs as a PWA.
+  3. Not checked: signing in from the Pages URL (it uses the backend at another address, or the Apps Script option).
 - **Apps Script sign-in: a failed file read is an error, not the file's content.** Run in a script against faked replies (content, `{ error }`, an HTML error page); not against a deployed script.
   1. Signed in through an Apps Script URL, open notes and change a note type: both still work.
   2. Not checked: a real deployed Apps Script, including whether its error replies arrive with a JSON content type in every browser.

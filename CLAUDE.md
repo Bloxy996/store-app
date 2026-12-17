@@ -72,7 +72,9 @@ caching, or anything else that's a better fit there than in the browser.
   capture panel; the widget and Quick Settings tile open the same panel.
   The panel queues sparks on the phone and posts them to the server
   (3.9, "Phone link"). The older Chrome sheet (`?embed=spark`) stays for
-  Find, edit and image sparks. `deploy.yml` builds a debug APK best-effort
+  Find, edit and image sparks. `deploy.yml` (builds `dist` on every push to `main` and publishes it to
+  GitHub Pages, alongside the Vercel deploy; Pages' source must be
+  "GitHub Actions") builds a debug APK best-effort
   (never blocks the site deploy) and publishes it as `store-sparks.apk`;
   `SparksPanel.jsx` links to it when present.
 
