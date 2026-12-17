@@ -178,11 +178,16 @@ function buildInlinePreviewPlugin() {
   const tableColumnWidths = (doc, headerNo) => {
     let widths = tableWidths.get(headerNo);
     if (widths) return widths;
+    // widths.lead: where the first cell starts in the row that starts it
+    // furthest right (a row may or may not open with a pipe).
     widths = [];
+    widths.lead = 0;
     for (let n = headerNo; n <= doc.lines; n++) {
       const t = doc.line(n).text;
       if (!t.includes('|') || t.trim() === '') break;
-      tableCellRanges(t).forEach((c, i) => {
+      const cells = tableCellRanges(t);
+      if (cells.length) widths.lead = Math.max(widths.lead, cells[0].from);
+      cells.forEach((c, i) => {
         widths[i] = Math.max(widths[i] || 0, c.to - c.from);
       });
     }
@@ -296,7 +301,11 @@ function buildInlinePreviewPlugin() {
       // The table line uses the fixed-width font and does not wrap.
       out.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'cm-table-line' }) });
       const widths = tableColumnWidths(doc, tableHeaderNo);
-      tableCellRanges(text).forEach((c, i) => {
+      const cells = tableCellRanges(text);
+      if (cells.length && widths.lead > cells[0].from) {
+        out.push({ from: line.from, to: line.from, deco: Decoration.widget({ widget: new TablePadWidget(widths.lead - cells[0].from), side: -1 }) });
+      }
+      cells.forEach((c, i) => {
         const pad = (widths[i] || 0) - (c.to - c.from);
         if (pad > 0 && c.pipe !== -1) {
           out.push({ from: line.from + c.pipe, to: line.from + c.pipe, deco: Decoration.widget({ widget: new TablePadWidget(pad), side: -1 }) });
