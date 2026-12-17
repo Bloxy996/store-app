@@ -18,6 +18,18 @@ A task lives in exactly one section; verified tasks are deleted.
   and Spelling only work on text sparks; image sparks are left out. Needs
   the user's design for how tools should treat images (not just their
   captions) before any work starts.
+- **Chat reads images, songs and audio.** Chat should be able to process
+  images: vector art (`.vec`), the pictures of image sparks, and ordinary
+  image files in the store. Also song editor files (`.song`), MIDI files
+  and audio files. Today Chat reads only text (notes, sparks, saved chats,
+  and the text of databases, boards, flowcharts and timelines).
+- **Chat edits anything the user can edit.** Chat should be able to make
+  edits to absolutely any file or spark that a user can also edit, not
+  only note text and new sparks: databases, boards, flowcharts, timelines,
+  vector art, songs, and existing sparks (text, category, links, tags,
+  pictures), each with the same preview and approval as today.
+- **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
+  imports, alongside its existing `.mid` export.
 - **Trim the critical-path bundle (lowest priority).** The main bundle is
   large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
   while `vite.config.js` has code splitting disabled (Rolldown bug).
@@ -33,6 +45,20 @@ _(none)_
 
 ## Verify
 
+- **Chat: other file kinds.** Checked in a browser with Drive stubbed, one small file of each kind.
+  1. With a database, board, flowchart and timeline in the store, ask something only one of them answers: the steps say how many were read and the source names the file and its kind.
+  2. Ask again: the step says 0 downloaded. Edit one of the files and ask again: 1 downloaded.
+  3. Check how long the first question takes on the real store, and on a phone.
+- **Chat: saved chats.** Checked in a browser with Drive stubbed, desktop and 390px widths.
+  1. Ask a question: after the reply the header shows the chat's name and it appears under the speech-bubble button.
+  2. New, then reload the page: the chat is still listed; click it and the conversation comes back.
+  3. In a new chat type @ and pick the saved chat: the steps say it was read and it is listed first in the sources.
+  4. Rename and delete a chat from the list; check `.store` in Drive holds one `.chat.json` per chat.
+- **Chat: Copy buttons, folded repeats, limit bars.** Checked in a browser with Drive stubbed and a real Groq key through the real relay route, desktop and 390px widths.
+  1. Ask a question on Groq: bars for Requests and Tokens appear under the Chat header with used / full, left and time to full.
+  2. Copy under a prompt and under an answer: the clipboard holds only that text.
+  3. When reasoning loops, the repeated line shows once in colour with a count; Copy still gives the full answer.
+  4. On the deployed site, confirm Groq answers still stream (the request now goes through the server).
 - **Store chatbot (Chat page, Groq).** Checked in a browser against a stub backend with a real Groq key, desktop width: a question answered with a citation, an edit plus a new spark previewed, applied and undone. Copy for Claude with a pasted reply (create a note, apply, undo) checked at phone width. Not checked: opening a cited note from Sources, delete commands through the UI, a long conversation, the daily limit message, a real phone, real Drive.
   1. Open Chat from the left bar, press Key and paste a Groq key.
   2. Ask something your notes answer; check the numbered sources open the right note.
@@ -48,6 +74,15 @@ _(none)_
   2. Set reasoning to be returned: it streams under Reasoning before the answer.
   3. Open the line under the answer: tokens, times and the model are filled in.
   4. Press Stop mid-answer: the partial text stays and is marked stopped.
+- **Faster first reading of the store by the meaning model.** Timed in desktop Chrome on an export of the real store (see the PR). Not checked on a phone.
+  1. On a device that has never used Chat or Sparks tools, open the app and wait about a minute without opening Chat. The first question then starts without a long "Scoring passages by meaning" count.
+  2. While that background reading runs, the app stays responsive, and a Sparks Similar or a Chat question asked meanwhile still answers.
+- **The meaning model's reading is shared between devices through Drive.** Checked in desktop Chrome with Drive calls stubbed: a second device downloads and gets identical scores, small edits are read locally, a damaged file is skipped, old files are tidied. Not checked against real Drive or on a phone.
+  1. After the app has been open a minute or two on one device, `.store` in Drive holds `embeddings-arctic-s-….bin` files.
+  2. Open the app on a second device (or another browser) and ask Chat a question after a few seconds: no long "Scoring passages by meaning" count.
+- **Chat: editable instructions, all passages listed.** Checked in a browser against a stub backend and stub model service, desktop width.
+  1. Chat → Model panel → Instructions to the model: change the text, ask a question, press Copy for Claude: the copied prompt starts with your text. Reset instructions brings back the default.
+  2. Ask a question: the line under the answer reads "N passages read, M cited"; opened, it lists all N with the cited numbers in the accent colour.
 - **One meaning model for Chat and Sparks (arctic-embed-s).** Checked with scripts on an export of the real store (246 notes, 4,814 sparks, 58 reworded questions): see the PR for the numbers. Not checked on a phone.
   1. Ask Chat a question in your own words about something in a note: the note is in Sources. The first question scores every passage once (a progress count), later ones are immediate.
   2. Sparks → Sort, Place, Similar and Lookup on a category: neighbours and matches still read as related.

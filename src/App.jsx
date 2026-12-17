@@ -31,7 +31,9 @@ import { ExplorerPanel } from './features/sidebar/ExplorerPanel.jsx';
 import { SparkQuickCapture, EMBED_SPARK } from './features/sparks/SparkQuickCapture.jsx';
 import { LINK_PHONE, SparkLinkPhone } from './features/sparks/SparkLinkPhone.jsx';
 import { useSparks } from './hooks/useSparks.js';
+import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
+import { useEmbeddingWarmup } from './hooks/useEmbeddingWarmup.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
 import { TocPanel } from './features/toc/TocPanel.jsx';
 import { useBackendAuth, useProxyAuth } from './hooks/useAuth.js';
@@ -121,7 +123,10 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
+  const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
   const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy);
+  const noteMetas = useMemo(() => sync.filesMeta.filter((f) => f.kind === 'note'), [sync.filesMeta]);
+  useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && noteMetas.length + sparks.sparks.length > 0, notes: noteMetas, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks, token, storeFolderId: sync.internalFolder?.id, internalFiles: sync.internalFiles });
   // General space vs. game projects (lib/workspace.js). The chosen scope is
   // remembered per vault; everything scope-aware reads `scope`.
   const workspaceStore = useWorkspace(token, folder, sync);
@@ -1744,8 +1749,10 @@ export default function App() {
       scopeId: scope.rootId,
       sparks: sparks.sparks,
       sparkCategories: sparks.categoryTree,
+      chats,
       markdown: chatMarkdown,
       getBody: vaultIndex.getBody,
+      getFileContent: (id) => driveGetFileContent(token, id),
       ensureIndexed: vaultIndex.ensureIndexed,
       indexReady: vaultIndex.ready,
       onApplyChanges: applyCompiledChanges,
@@ -1753,7 +1760,7 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise

@@ -25,6 +25,10 @@
   font-weight: 600;
   color: var(--text-normal);
   margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat-hint {
   margin: 0;
@@ -166,6 +170,14 @@
   min-width: 16px;
   text-align: right;
   color: var(--text-faint);
+}
+/* A passage the answer cites: its number in the accent, as in the answer. */
+.chat-source.cited .chat-source-n {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat-source:not(.cited) .chat-source-label {
+  color: var(--text-muted);
 }
 .chat-source-body {
   display: flex;
@@ -609,4 +621,143 @@
   font-size: 11px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.chat-rules {
+  font-family: inherit;
+  resize: vertical;
+}
+
+/* Copy under a prompt or an answer */
+.chat-msg-actions {
+  display: flex;
+  margin-top: 2px;
+}
+.chat-msg.user .chat-msg-actions {
+  justify-content: flex-end;
+}
+.chat-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-faint, var(--text-muted));
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.chat-copy:hover {
+  color: var(--text-normal);
+  background: var(--bg-3);
+}
+
+/* A line the model repeated, shown once */
+.chat-repeat {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.chat-repeat-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* The service's limits, under the header */
+.chat-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 4px 12px 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.chat-limit {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.chat-limit-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-limit-name {
+  color: var(--text-normal);
+}
+.chat-limit-reset {
+  margin-left: auto;
+}
+.chat-limit-bar {
+  height: 4px;
+  margin-top: 2px;
+  background: var(--bg-3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.chat-limit-bar span {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+.chat-limit-bar span.high {
+  background: var(--danger);
+}
+
+/* Saved chats */
+.chat-saved-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--ctl-h);
+  border-radius: var(--radius-sm);
+}
+.chat-saved-row:hover,
+.chat-saved-row.active {
+  background: var(--bg-2);
+}
+.chat-saved-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  background: none;
+  border: 0;
+  color: var(--text-normal);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-saved-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-saved-row.active .chat-saved-title {
+  font-weight: 600;
+}
+.chat-saved-date {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.chat-saved-act {
+  flex: none;
+  padding: 0;
+  width: var(--icon-btn);
+  height: var(--icon-btn);
+  justify-content: center;
+}
+.chat-saved-input {
+  flex: 1;
+  min-width: 0;
+}
+.chat-save-error {
+  margin: 6px 12px 0;
 }
