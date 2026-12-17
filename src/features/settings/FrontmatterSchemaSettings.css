@@ -50,7 +50,13 @@
   margin-top: 14px;
 }
 
-/* Settings page: sections down the left, the open one beside them. */
+/* Settings page: sections down the left, the open one beside them; in a
+   narrow pane (a phone, a split) they become a row across the top. */
+.settings-host {
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
 .settings-page {
   display: flex;
   height: 100%;
@@ -103,7 +109,7 @@
 .settings-body > * {
   max-width: 720px;
 }
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   .settings-page {
     flex-direction: column;
   }
