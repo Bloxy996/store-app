@@ -320,6 +320,12 @@ renames and trashes them, and `ChatView.jsx` saves after each finished
 reply. `@[[chat:Title]]` references one: its transcript is downloaded
 for that question and added as pinned passages of kind `chat`.
 
+Chat also reads `.base`, `.canvas`, `.flow` and `.timeline` files:
+`lib/fileText.js` turns each into plain text, `chatScope.js` lists them
+as note nodes carrying `doc: <kind>`, and `ChatView.jsx`'s `prepare`
+downloads the ones in scope (kept in memory by `modifiedTime`) and adds
+them as note passages labelled read-only. Apply never matches them.
+
 Services are the `PROVIDERS` list in `chatEngine.js` (Groq, OpenRouter,
 Gemini, a custom base URL); a new one is a row there, not a new code
 path. All settings sit in one `localStorage` entry, `store-chat-settings`

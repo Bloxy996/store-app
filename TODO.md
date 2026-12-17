@@ -29,6 +29,10 @@ _(none)_
 
 ## Verify
 
+- **Chat: other file kinds.** Checked in a browser with Drive stubbed, one small file of each kind.
+  1. With a database, board, flowchart and timeline in the store, ask something only one of them answers: the steps say how many were read and the source names the file and its kind.
+  2. Ask again: the step says 0 downloaded. Edit one of the files and ask again: 1 downloaded.
+  3. Check how long the first question takes on the real store, and on a phone.
 - **Chat: saved chats.** Checked in a browser with Drive stubbed, desktop and 390px widths.
   1. Ask a question: after the reply the header shows the chat's name and it appears under the speech-bubble button.
   2. New, then reload the page: the chat is still listed; click it and the conversation comes back.
