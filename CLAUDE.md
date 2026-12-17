@@ -489,7 +489,14 @@ src/
     projects/       workspacePaneFiles.js, projectIcons.jsx, HomeView, ProjectForm, ScopeSwitcher,
                      workspace.css (3.11)
     codex/          CodexView: typed notes as a DbTableView or cards (3.11)
-    timeline/       timelineState.js (.timeline schema + layout), TimelineView
+    timeline/       timelineState.js (timeline document + layout), TimelineView,
+                     TimelinePage: the built-in Timeline, a page in a tab
+                     (pseudo-file `__timeline__`, kind `timelinepage`), one
+                     document per scope in `.store/workspace.json`'s
+                     `timelines` (`handlers.timelinePage`). `.timeline` files
+                     still open but can't be created; "Add to Timeline"
+                     copies one into the built-in timeline. Search and Chat
+                     read `.timeline` files only, not the built-in one.
     song/           songState.js (.song schema: patterns of notes, clips placing a
                      pattern on a lane with repeat/volume/reverb/transpose; note
                      scheduling; .mid export), songAudio.js (Web Audio synths +

@@ -11,7 +11,10 @@
 // `.store/workspace.json` (CLAUDE.md 3.8):
 //   { version: 1,
 //     projects: { [projectFolderId]: { icon, description } },
-//     codex: { kinds: [kind], byProject: { [projectFolderId]: [kind] } } }
+//     codex: { kinds: [kind], byProject: { [projectFolderId]: [kind] } },
+//     timelines: { general: doc, [projectFolderId]: doc } }
+//   doc = a timeline document (features/timeline/timelineState.js): one
+//   built-in timeline for General and one per project.
 //   kind = { id, name, plural, properties: [key], headings: [title] }
 // ---------------------------------------------------------------------------
 const PROJECTS_FOLDER_NAME = '.projects';
@@ -98,7 +101,11 @@ function parseWorkspace(text) {
     kinds = withFrontmatterTypes(kinds);
     Object.keys(byProject).forEach((id) => (byProject[id] = withFrontmatterTypes(byProject[id])));
   }
-  return { version: 1, projects, codex: { v: NOTE_TYPES_VERSION, kinds, byProject } };
+  const timelines = {};
+  Object.entries(raw.timelines || {}).forEach(([id, doc]) => {
+    if (doc && typeof doc === 'object') timelines[id] = doc;
+  });
+  return { version: 1, projects, codex: { v: NOTE_TYPES_VERSION, kinds, byProject }, timelines };
 }
 
 // The kinds in effect for a scope: a project's own list if it has one.

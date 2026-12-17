@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconExternalLink, IconFile, IconPlus, IconRedo, IconTrash, IconUndo, IconX } from '../../components/icons.jsx';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
@@ -44,7 +44,9 @@ function noteWhen(body) {
   return hit ? String(hit.value).trim() : '';
 }
 
-function TimelineView({ content, onChange, loading, handlers, allFiles, getBody }) {
+// `scopeName` is set on the built-in Timeline (TimelinePage below). An older
+// `.timeline` file gets `onAddToBuiltIn(doc)` instead, to move its events there.
+function TimelineView({ content, onChange, loading, handlers, allFiles, getBody, scopeName, onAddToBuiltIn }) {
   const [pickingNote, setPickingNote] = useState(false);
   const notes = useMemo(() => (allFiles || []).filter((f) => f.kind === 'note'), [allFiles]);
   const { doc, commit, undo, redo, canUndo, canRedo } = useDiagramDoc(content, onChange, parseTimeline, loading);
@@ -186,6 +188,12 @@ function TimelineView({ content, onChange, loading, handlers, allFiles, getBody 
             <IconRedo size={15} />
           </button>
         </div>
+        {scopeName && <span className="diagram-toolbar-end tl-scope">{scopeName}</span>}
+        {onAddToBuiltIn && (
+          <button className="diagram-text-btn diagram-toolbar-end" onClick={() => onAddToBuiltIn(doc)} disabled={loading || !doc.events.length} title="Copy this file's tracks and events into the built-in Timeline">
+            Add to Timeline
+          </button>
+        )}
       </div>
       {pickingNote && (
         <div onKeyDown={(e) => e.stopPropagation()}>
@@ -371,4 +379,12 @@ function TimelineView({ content, onChange, loading, handlers, allFiles, getBody 
   );
 }
 
-export { TimelineView };
+// The built-in Timeline: one per scope (General, each project), kept in
+// `.store/workspace.json`. `page` is App.jsx's `handlers.timelinePage`.
+function TimelinePage({ page, handlers, allFiles, getBody }) {
+  const content = useMemo(() => (page.doc ? JSON.stringify(page.doc, null, 1) : ''), [page.doc]);
+  const onChange = useCallback((text) => page.onSave(JSON.parse(text)), [page.onSave]);
+  return <TimelineView key={page.scopeId} content={content} onChange={onChange} loading={!page.ready} handlers={handlers} allFiles={allFiles} getBody={getBody} scopeName={page.scopeName} />;
+}
+
+export { TimelineView, TimelinePage };

@@ -14,7 +14,9 @@ import { makeDefaultDatabaseState, serializeDatabaseState } from './features/dat
 import { makeDefaultVectorState, serializeVectorState } from './features/vector/vectorState.js';
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
-import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { newId } from './features/diagram/useDiagram.js';
+import { mergeTimelines, parseTimeline } from './features/timeline/timelineState.js';
+import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -79,7 +81,7 @@ const SCOPE_STORAGE_PREFIX = 'store_scope_';
 const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
   song: { version: 1, bpm: 110, lanes: 4, patterns: [], clips: [], recordings: [] }
@@ -355,6 +357,7 @@ export default function App() {
     map.set(SPARKS_FILE_ID, SPARKS_FILE);
     map.set(CHAT_FILE_ID, CHAT_FILE);
     map.set(SETTINGS_FILE_ID, SETTINGS_FILE);
+    map.set(TIMELINE_FILE_ID, TIMELINE_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -1746,6 +1749,24 @@ export default function App() {
     }),
     [scopedLinkIndex, token, openFileInPane, activePaneId]
   );
+  // The built-in Timeline of the current scope (TimelinePage). `ready` is
+  // false while the saved one is unread, so an edit can't replace it.
+  const timelinePage = useMemo(() => {
+    const save = (doc) => workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [scope.id]: doc } }));
+    const page = {
+      scopeId: scope.id,
+      scopeName: scope.name,
+      doc: workspaceStore.workspace.timelines[scope.id] || null,
+      ready: !!token && !!folder && workspaceStore.loaded && !workspaceStore.readFailed,
+      onSave: save
+    };
+    page.onAddFile = (doc, fileName) => {
+      // A `.timeline` file's tracks and events, copied in under new ids.
+      save(mergeTimelines(parseTimeline(page.doc ? JSON.stringify(page.doc) : ''), doc, fileName, newId));
+      openFileInPane(activePaneId, TIMELINE_FILE_ID);
+    };
+    return page;
+  }, [workspaceStore, scope.id, scope.name, token, folder, openFileInPane, activePaneId]);
   // Opens the Settings page, on `tab` when one is given.
   const openSettings = useCallback(
     (tab) => {
@@ -1881,6 +1902,7 @@ export default function App() {
       sparksPage,
       chatPage,
       settingsPage,
+      timelinePage,
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID),
       onResolveConflict: resolveConflict
     }),
@@ -1911,6 +1933,7 @@ export default function App() {
       sparksPage,
       chatPage,
       settingsPage,
+      timelinePage,
       workspaceApi,
       scopedLinkIndex,
       assetLibraryDir,
@@ -1934,7 +1957,7 @@ export default function App() {
       { id: 'daily-note', label: "Open today's daily note", icon: <IconFilePlus size={15} />, hint: 'Alt D', run: openDailyNote },
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
-      { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
+      { id: 'open-timeline', label: 'Open Timeline', icon: <IconTimeline size={15} />, run: () => openFileInPane(activePaneId, TIMELINE_FILE_ID) },
       { id: 'new-song', label: 'Create new song (MIDI editor)', icon: <IconAudio size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'song') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
       { id: 'open-chat', label: 'Open Chat (ask your store)', icon: <IconMessage size={15} />, run: () => openFileInPane(activePaneId, CHAT_FILE_ID) },
@@ -2079,6 +2102,10 @@ export default function App() {
           }}
           onOpenSparks={() => {
             openFileInPane(activePaneId, SPARKS_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenTimeline={() => {
+            openFileInPane(activePaneId, TIMELINE_FILE_ID);
             setMobileDockOpen(false);
           }}
           onOpenChat={() => {
