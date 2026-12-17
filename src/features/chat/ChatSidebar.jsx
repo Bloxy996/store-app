@@ -71,12 +71,15 @@ function Field({ label, hint, children }) {
   );
 }
 
+const TYPE_ID = '\u0000type';
+
 function ModelTab({ settings, onSettings }) {
   const id = settings.provider;
   const info = providerInfo(id);
   const cfg = providerSettings(settings);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
+  const [typing, setTyping] = useState(false);
   const set = (fields) => onSettings({ ...settings, providers: { ...settings.providers, [id]: { ...settings.providers?.[id], ...fields } } });
   const setRetrieval = (fields) => onSettings({ ...settings, retrieval: { ...settings.retrieval, ...fields } });
   const models = [...new Set([...(cfg.modelList || []), ...info.models])];
@@ -104,7 +107,7 @@ function ModelTab({ settings, onSettings }) {
   return (
     <div className="chat-side-body">
       <Field label="Service">
-        <select className="ui-select" value={id} onChange={(e) => { setListError(''); onSettings({ ...settings, provider: e.target.value }); }}>
+        <select className="ui-select" value={id} onChange={(e) => { setListError(''); setTyping(false); onSettings({ ...settings, provider: e.target.value }); }}>
           {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </Field>
@@ -112,14 +115,24 @@ function ModelTab({ settings, onSettings }) {
         {text('key', { type: 'password', autoComplete: 'off', placeholder: info.keyHint, onChange: (e) => set({ key: e.target.value.trim() }) })}
       </Field>
       <Field label="Base URL">{text('baseUrl', { placeholder: 'https://…/v1', spellCheck: false })}</Field>
-      <Field label="Model" hint={listError || 'Pick from the list or type any model id. Load fetches the models this key can use.'}>
+      <Field label="Model" hint={listError || 'Load fetches every model this key can use. Choose "Type an id" for one that is not listed.'}>
         <span className="chat-field-row">
-          {text('model', { list: 'chat-model-list', placeholder: 'model id', spellCheck: false })}
+          <select
+            className="ui-select"
+            value={typing || !models.includes(cfg.model) ? TYPE_ID : cfg.model}
+            onChange={(e) => {
+              setTyping(e.target.value === TYPE_ID);
+              if (e.target.value !== TYPE_ID) set({ model: e.target.value });
+            }}
+          >
+            {models.map((m) => <option key={m} value={m}>{m}</option>)}
+            <option value={TYPE_ID}>Type an id…</option>
+          </select>
           <button type="button" className="ui-btn" onClick={loadModels} disabled={loading} title="Load this service's model list">
             <IconRefresh size={12} /> {loading ? 'Loading…' : 'Load'}
           </button>
         </span>
-        <datalist id="chat-model-list">{models.map((m) => <option key={m} value={m} />)}</datalist>
+        {(typing || !models.includes(cfg.model)) && text('model', { placeholder: 'model id', spellCheck: false, 'aria-label': 'Model id' })}
       </Field>
       <Field label="Reasoning level" hint="How much the model thinks before answering. Not every model accepts every level; the service says so if not.">
         {pick('reasoningEffort', REASONING_LEVELS)}
