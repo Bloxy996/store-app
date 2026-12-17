@@ -119,11 +119,9 @@ export default defineConfig({
         // Only the app shell (build output) is precached. Never precache
         // API responses or note bodies.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        // Default is 2 MiB; the single main JS bundle is close to that
-        // (code splitting is off, see build.rolldownOptions below). The
-        // similarity worker chunk (lib/similarityWorker.js, with
-        // @xenova/transformers) is precached too, so Sparks sorting keeps
-        // working offline once the app shell is cached.
+        // Default is 2 MiB. Every chunk is precached, including the
+        // lazy views and the workers (@xenova/transformers), so the whole
+        // app keeps working offline once the shell is cached.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: `${base}index.html`,
         // Backend routes must reach the server on same-origin (Vercel) deploys:
@@ -189,20 +187,6 @@ export default defineConfig({
   build: {
     target: 'esnext',
     sourcemap: false,
-    outDir: 'dist',
-    rolldownOptions: {
-      output: {
-        // Workaround for a Rolldown/Vite 8 bug where code-split chunks can
-        // reference a cross-chunk binding (e.g. from a React.lazy()-loaded
-        // module) before that chunk has finished initializing, throwing
-        // "Cannot access '<var>' before initialization" on first render —
-        // this app's login screen crashes blank because of it. Turning off
-        // chunk splitting removes the chunk boundary that triggers the bad
-        // init order. Revisit once upstream fixes
-        // https://github.com/rolldown/rolldown/issues/9515 and the related
-        // rolldown-lazy/bundled-dev init-order issues.
-        codeSplitting: false
-      }
-    }
+    outDir: 'dist'
   }
 });

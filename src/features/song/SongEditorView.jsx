@@ -85,7 +85,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const clip = doc.clips.find((c) => c.id === clipId) || null;
   const patternsById = useMemo(() => new Map(doc.patterns.map((p) => [p.id, p])), [doc.patterns]);
   const totalBars = songBars(doc);
-  const shownBars = Math.max(16, totalBars + 8);
+  // At least a window's width of bars, so the grid never stops short of the pane.
+  const shownBars = Math.max(16, totalBars + 8, Math.ceil(window.innerWidth / BAR_W));
   const rows = useMemo(() => (pattern ? rowsFor(pattern.instrument) : []), [pattern?.instrument]);
   const canSaveAudio = !!handlers?.token && !isProxy(handlers.token) && !!file.parents?.[0];
 

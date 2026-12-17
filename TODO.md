@@ -30,10 +30,6 @@ A task lives in exactly one section; verified tasks are deleted.
   pictures), each with the same preview and approval as today.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
-- **Trim the critical-path bundle (lowest priority).** The main bundle is
-  large (~1.5 MB+ min; jspdf, `@xenova/transformers`) and can't be split
-  while `vite.config.js` has code splitting disabled (Rolldown bug).
-  Revisit splitting once fixed upstream.
 
 ## Pending
 
@@ -101,6 +97,11 @@ _(none)_
   1. Store → Change folder opens the folder picker.
   2. With Chat open in two panes, change the model in Settings: both headers show the new model.
 - **Help: Features grouped.** Checked in a browser with Drive stubbed: the Features tab shows eight headings (Notes, Finding your way, Sparks, Chat, File types, Projects, Import and export, Store and app) and all 46 entries. Not checked: phone width.
+- **UI fixes (phone widths, song grid, Tools buttons).** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. On a phone, open the theme popup from the sidebar footer: all of it is on screen.
+  2. On a phone, open Chat: the title is readable next to four icon buttons.
+  3. On a phone, open a flowchart, song and drawing: the toolbar's right edge fades while more buttons are off to the right, and not once scrolled to the end.
+  4. On a wide window, open a song: the bar grid reaches the right edge of the pane.
 - **Chat: other file kinds.** Checked in a browser with Drive stubbed, one small file of each kind.
   1. With a database, board, flowchart and timeline in the store, ask something only one of them answers: the steps say how many were read and the source names the file and its kind.
   2. Ask again: the step says 0 downloaded. Edit one of the files and ask again: 1 downloaded.
@@ -303,3 +304,17 @@ _(none)_
   5. A spark that had a screenshot before this change shows under Images with its one picture.
   6. If "Bring in N imported pictures" shows in Images, click it: one image spark per picture from the old "Spark images" folders, in the Inbox.
   7. Tick cards: move, tag, merge (pictures are combined) and delete work as for text sparks.
+- **Smaller first download (code splitting on).** The app's code now
+  loads in pieces: the first download is about 233 KB compressed instead
+  of 655 KB, and each editor (vector, song, database, graph, Chat, Sparks,
+  Tools) and the math renderer are fetched when first opened.
+  1. Open the deployed site signed out: the sign-in screen shows (this is
+     the screen that used to go blank with splitting on).
+  2. Sign in, then open one of each: a note, a database, a board, a
+     flowchart, a timeline, a song, a drawing, Sparks, Chat, Graph, Help.
+     Each opens with no blank page.
+  3. Open a note with `$x^2$` in reading view: the math renders.
+  4. With the app installed, go offline and open an editor you have not
+     opened before: it still opens.
+  Checked in Chrome on a production build with Drive stubbed; not on the
+  deployed site, a phone, or offline.
