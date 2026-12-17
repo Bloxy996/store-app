@@ -37,7 +37,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
   const [docVersion, setDocVersion] = useState(0);
   const [docsLoading, setDocsLoading] = useState(false);
   // A Meaning search asked for while files were still being read; it starts when they are in.
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set());
   // Result groups vary in height, so they are paged rather than windowed:
@@ -124,17 +124,16 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
   const filesLoading = indexing.building || docsLoading;
   useEffect(() => {
     if (!waiting || filesLoading) return;
-    setWaiting(false);
-    if (mode === 'meaning') runMeaning();
+    setWaiting('');
+    runMeaning(waiting);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, filesLoading, docTexts]);
 
-  const runMeaning = async () => {
-    const q = query.trim();
+  const runMeaning = async (q = query.trim()) => {
     if (!q) return;
     if (filesLoading) {
       setMeaning({ query: q, results: null, progress: 'Reading files…' });
-      setWaiting(true);
+      setWaiting(q);
       return;
     }
     const notes = filesMeta.flatMap((f) => {
