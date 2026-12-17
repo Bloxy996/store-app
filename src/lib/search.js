@@ -60,8 +60,10 @@ function parseSearchQuery(raw) {
 
 // Runs a parsed query against the in-memory vault index, returning results
 // grouped by file: [{ file, matches: [{ line, lineNumber, ranges }] }],
-// sorted by file name to match the reference search UI.
-function runVaultSearch(query, filesMeta, linkIndex, getBody, tagsByFileId) {
+// sorted by file name to match the reference search UI. `docTexts` holds the
+// plain text (lib/fileText.js) of databases, boards and timelines by file id;
+// those are searched like a note's body.
+function runVaultSearch(query, filesMeta, linkIndex, getBody, tagsByFileId, docTexts = new Map()) {
   const clauses = parseSearchQuery(query);
   const hasStructural = clauses.path.length || clauses.file.length || clauses.tag.length || clauses.property.length;
   const hasContent = clauses.term.length || clauses.phrase.length || clauses.line.length || clauses.section.length;
@@ -69,7 +71,7 @@ function runVaultSearch(query, filesMeta, linkIndex, getBody, tagsByFileId) {
 
   const results = [];
   filesMeta.forEach((f) => {
-    if (f.kind !== 'note') return;
+    if (f.kind !== 'note' && !docTexts.has(f.id)) return;
     const rec = linkIndex.records.find((r) => r.id === f.id);
     const path = (rec ? rec.relativePath : f.name).toLowerCase();
     const name = f.name.toLowerCase();
@@ -77,7 +79,7 @@ function runVaultSearch(query, filesMeta, linkIndex, getBody, tagsByFileId) {
     if (clauses.path.some((v) => !path.includes(v))) return;
     if (clauses.file.some((v) => !name.includes(v))) return;
 
-    const body = getBody(f.id);
+    const body = f.kind === 'note' ? getBody(f.id) : docTexts.get(f.id);
     const { properties, body: bodyNoFrontmatter } = parseFrontmatter(body);
     const propMap = new Map(properties.map((p) => [p.key.toLowerCase(), p.value.toLowerCase()]));
     if (
@@ -149,6 +151,27 @@ function runVaultSearch(query, filesMeta, linkIndex, getBody, tagsByFileId) {
 }
 
 
+// The same query against sparks: every plain word and "phrase" must be in
+// the spark's text, category or tags, and tag: clauses match its tags. A
+// query with path:, file:, line:, section: or [property] has no sparks.
+function searchSparks(query, sparks) {
+  const c = parseSearchQuery(query);
+  if (c.path.length || c.file.length || c.property.length || c.line.length || c.section.length) return { sparks: [], terms: [], tags: [] };
+  const wanted = [...c.term, ...c.phrase];
+  if (!wanted.length && !c.tag.length) return { sparks: [], terms: [], tags: [] };
+  return {
+    terms: wanted,
+    tags: c.tag,
+    sparks: sparks.filter((s) => {
+      const tags = (s.tags || []).map((t) => t.toLowerCase());
+      if (c.tag.some((v) => !tags.some((t) => t === v || t.startsWith(v + '/')))) return false;
+      const hay = `${s.text || ''}\n${s.category || ''}\n${tags.join('\n')}`.toLowerCase();
+      return wanted.every((t) => hay.includes(t));
+    })
+  };
+}
+
+
 // Extracts a short, highlighted context snippet around the first
 // occurrence of `needle` in `haystack` — used by both the search results
 // panel and the inline "Linked/Unlinked mentions" sections at the bottom
@@ -208,4 +231,4 @@ function splitFrontmatterText(body) {
   return { frontmatterText: m[1], rest: body.slice(m[0].length) };
 }
 
-export { parseSearchQuery, runVaultSearch, snippetAround, searchNotesForLink };
+export { parseSearchQuery, runVaultSearch, searchSparks, snippetAround, searchNotesForLink };
