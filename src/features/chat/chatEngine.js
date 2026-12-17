@@ -64,9 +64,6 @@ const BLANK_PROVIDER = { key: '', model: '', baseUrl: '', temperature: '', topP:
 // The defaults keep a question near 5,000 tokens (Groq's free plan allows 8,000 a minute).
 const DEFAULT_RETRIEVAL = { maxPassages: 14, contextChars: 9000, historyTurns: 4 };
 const PASSAGE_CHARS = 700;
-// Note passages embedded per question; the rest are dropped by word match
-// first, so a first question on a big store doesn't embed all of it.
-const MAX_NOTE_CANDIDATES = 800;
 
 const readSetting = (k) => {
   try {
@@ -168,42 +165,17 @@ function buildPassages(notes, sparks) {
   return passages;
 }
 
-const STOP = new Set('the a an and or of to in on for with is are was were be it this that my me i you do does what which how why when where can about from at as by have has not any all some note notes spark sparks add make create edit'.split(' '));
-const words = (s) => (s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter((w) => !STOP.has(w));
-
-// Share of the question's words found in the passage, with a word in the
-// note's own name counting double (so "in Boss ideas, add…" finds it).
-function wordScore(qWords, p) {
-  if (!qWords.length) return 0;
-  const text = p.text.toLowerCase();
-  const label = p.kind === 'note' ? p.label.toLowerCase() : '';
-  let hit = 0;
-  qWords.forEach((w) => {
-    if (label.includes(w)) hit += 2;
-    else if (text.includes(w)) hit += 1;
-  });
-  return Math.min(1, hit / (qWords.length * 2) + (hit ? 0.25 : 0));
-}
-
 // The passages closest to `question`, best first, within the prompt budget.
 // `pinned(p)` marks passages the user referenced by name: they go in first.
-// `onStage(name, data)` reports each step as it finishes: 'split', 'cut', 'scored', 'picked'.
+// `onStage(name, data)` reports each step as it finishes: 'split', 'scored', 'picked'.
 async function retrieve(question, passages, onProgress, { pinned = () => false, maxPassages = DEFAULT_RETRIEVAL.maxPassages, contextChars = DEFAULT_RETRIEVAL.contextChars, onStage = () => {} } = {}) {
   const fromNotes = passages.filter((p) => p.kind === 'note').length;
   onStage('split', { passages: passages.length, fromNotes, sparks: passages.length - fromNotes });
   if (!passages.length) return [];
-  const qWords = words(question);
-  let pool = passages.map((p) => ({ p, w: wordScore(qWords, p), pin: pinned(p) }));
-  const notePool = pool.filter((x) => x.p.kind === 'note' && !x.pin);
-  if (notePool.length > MAX_NOTE_CANDIDATES) {
-    const keep = new Set([...notePool].sort((a, b) => b.w - a.w).slice(0, MAX_NOTE_CANDIDATES));
-    pool = pool.filter((x) => x.p.kind !== 'note' || x.pin || keep.has(x));
-    onStage('cut', { kept: MAX_NOTE_CANDIDATES, of: notePool.length });
-  }
-  const scores = await runSimilarityJob('rank', { query: question, texts: pool.map((x) => x.p.embedText) }, onProgress);
-  onStage('scored', { count: pool.length });
-  const ranked = pool
-    .map((x, i) => ({ p: x.p, pin: x.pin, score: scores[i] * 0.65 + x.w * 0.35 }))
+  const scores = await runSimilarityJob('rank', { query: question, texts: passages.map((p) => p.embedText) }, onProgress);
+  onStage('scored', { count: passages.length });
+  const ranked = passages
+    .map((p, i) => ({ p, pin: pinned(p), score: scores[i] }))
     .sort((a, b) => b.pin - a.pin || b.score - a.score);
   const picked = [];
   let used = 0;
