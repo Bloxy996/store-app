@@ -76,6 +76,58 @@
   border-left: 3px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg-2));
 }
+/* Tables, tabs and columns while editing (inlinePreviewPlugin.js): laid out
+   roughly as the reading view places them, with every bit of markdown
+   syntax still there and dimmed. */
+.cm-editor-host .cm-table-line {
+  font-family: var(--font-mono);
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.cm-table-pad {
+  display: inline-block;
+  height: 1px;
+  vertical-align: baseline;
+}
+.cm-block-line {
+  --cm-block-pad: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  background: var(--bg-2);
+}
+.cm-block-open,
+.cm-block-close {
+  background: transparent;
+}
+.cm-block-tabs.cm-block-head {
+  margin-top: 2px;
+  font-weight: 600;
+  color: var(--text-normal);
+  background: var(--bg-3, var(--bg-2));
+  border-bottom: 1px solid var(--border);
+  border-top-right-radius: var(--radius-sm, 4px);
+}
+.cm-block-columns.cm-block-head::after {
+  content: 'column ' attr(data-col);
+  margin-left: 1ch;
+  color: var(--text-faint);
+  font-size: 0.85em;
+}
+.cm-block-columns.cm-block-head,
+.cm-block-columns.cm-block-body {
+  box-sizing: border-box;
+  border-right: 1px solid var(--border);
+}
+.cm-block-columns.cm-block-head {
+  border-top: 1px solid var(--border);
+}
+.cm-block-cols-2.cm-block-head,
+.cm-block-cols-2.cm-block-body { max-width: max(50%, 16em); }
+.cm-block-cols-3.cm-block-head,
+.cm-block-cols-3.cm-block-body { max-width: max(33.3%, 16em); }
+.cm-block-cols-4.cm-block-head,
+.cm-block-cols-4.cm-block-body { max-width: max(25%, 16em); }
 .cm-callout-warn { border-left-color: #e0b95f; background: rgba(224, 185, 95, 0.1); }
 .cm-callout-danger { border-left-color: var(--danger); background: rgba(220, 90, 90, 0.1); }
 .cm-callout-tip { border-left-color: #6fbf73; background: rgba(111, 191, 115, 0.1); }

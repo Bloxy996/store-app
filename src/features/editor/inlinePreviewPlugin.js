@@ -1,5 +1,5 @@
 import { RangeSetBuilder } from '@codemirror/state';
-import { Decoration, ViewPlugin } from '@codemirror/view';
+import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 
 import { isTableSeparatorRow } from '../../lib/markdownRender.jsx';
 
@@ -29,7 +29,89 @@ function listPrefixLen(text) {
   return null;
 }
 
+// Blank space after a table cell so the next pipe lines up with the same
+// pipe in every other row. Only drawn: the note's text is not changed.
+class TablePadWidget extends WidgetType {
+  constructor(ch) {
+    super();
+    this.ch = ch;
+  }
+  eq(other) {
+    return other.ch === this.ch;
+  }
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = 'cm-table-pad';
+    span.style.width = `${this.ch}ch`;
+    return span;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
+// A table row's cells as [from, to) character ranges between its pipes,
+// each with the offset of the pipe that closes it (-1 when the last cell
+// has none). Text before a leading pipe is not a cell.
+function tableCellRanges(text) {
+  const pipes = [];
+  for (let i = text.indexOf('|'); i !== -1; i = text.indexOf('|', i + 1)) pipes.push(i);
+  const cells = [];
+  let start = 0;
+  if (pipes.length && text.slice(0, pipes[0]).trim() === '') start = pipes.shift() + 1;
+  for (const p of pipes) {
+    cells.push({ from: start, to: p, pipe: p });
+    start = p + 1;
+  }
+  if (text.slice(start).trim() !== '') cells.push({ from: start, to: text.length, pipe: -1 });
+  return cells;
+}
+
+// Which lines sit inside a `:::tabs` or `:::columns-N` block, and as what.
+// Mirrors renderMarkdownBlocks: no nesting, a block runs to the first
+// `:::` line, an unclosed block is not a block. Returns a Map of line
+// number -> { type, role: 'open'|'head'|'body'|'close', index, total }.
+function scanDelimitedBlocks(doc) {
+  const info = new Map();
+  let n = 1;
+  let inFence = false;
+  while (n <= doc.lines) {
+    const trimmed = doc.line(n).text.trim();
+    if (/^```/.test(trimmed)) inFence = !inFence;
+    const cols = !inFence && /^:::columns-([234])$/.exec(trimmed);
+    const tabs = !inFence && trimmed === ':::tabs';
+    if (!cols && !tabs) {
+      n++;
+      continue;
+    }
+    let end = n + 1;
+    while (end <= doc.lines && doc.line(end).text.trim() !== ':::') end++;
+    if (end > doc.lines) {
+      n++;
+      continue;
+    }
+    const type = tabs ? 'tabs' : 'columns';
+    const total = cols ? Number(cols[1]) : 0;
+    info.set(n, { type, role: 'open', total });
+    let index = 0;
+    for (let k = n + 1; k < end; k++) {
+      const t = doc.line(k).text;
+      const isHead = tabs ? /^:::tab\s+/.test(t) : t.trim() === ':::column';
+      if (isHead) index++;
+      info.set(k, { type, role: isHead ? 'head' : 'body', index: index || 1, total });
+    }
+    info.set(end, { type, role: 'close', total });
+    n = end + 1;
+  }
+  return info;
+}
+
 function buildInlinePreviewPlugin() {
+  // Per-rebuild caches, reset in build(): column widths per table (keyed by
+  // header line number) and the tabs/columns block map.
+  let tableWidths = new Map();
+  let blockInfo = new Map();
+
   const MARK_RULES = [
     { re: /\*\*([^*\n]+)\*\*/g, markLen: 2, cls: 'cm-bold' },
     { re: /__([^_\n]+)__/g, markLen: 2, cls: 'cm-bold' },
@@ -91,6 +173,28 @@ function buildInlinePreviewPlugin() {
     return isTableSeparatorRow(doc.line(n + 1)?.text || '') ? n : null;
   };
 
+  // Widest raw cell (in characters, spaces included) per column of the
+  // table whose header is line `headerNo`.
+  const tableColumnWidths = (doc, headerNo) => {
+    let widths = tableWidths.get(headerNo);
+    if (widths) return widths;
+    // widths.lead: where the first cell starts in the row that starts it
+    // furthest right (a row may or may not open with a pipe).
+    widths = [];
+    widths.lead = 0;
+    for (let n = headerNo; n <= doc.lines; n++) {
+      const t = doc.line(n).text;
+      if (!t.includes('|') || t.trim() === '') break;
+      const cells = tableCellRanges(t);
+      if (cells.length) widths.lead = Math.max(widths.lead, cells[0].from);
+      cells.forEach((c, i) => {
+        widths[i] = Math.max(widths[i] || 0, c.to - c.from);
+      });
+    }
+    tableWidths.set(headerNo, widths);
+    return widths;
+  };
+
   function decorateLine(out, line, doc, frontmatterEnd) {
     const text = line.text;
     const trimmed = text.trim();
@@ -121,7 +225,7 @@ function buildInlinePreviewPlugin() {
     const hangLen = prefixLen != null ? prefixLen : leadingWs.length;
     if (hangLen) {
       const ch = text.slice(0, hangLen).replace(/\t/g, '  ').length;
-      out.push({ from: line.from, to: line.from, deco: Decoration.line({ attributes: { style: `padding-left: ${ch}ch; text-indent: -${ch}ch;` } }) });
+      out.push({ from: line.from, to: line.from, deco: Decoration.line({ attributes: { style: `padding-left: calc(${ch}ch + var(--cm-block-pad, 0px)); text-indent: -${ch}ch;` } }) });
     }
 
     // Heading: size the whole line, dim the leading hashes.
@@ -168,6 +272,21 @@ function buildInlinePreviewPlugin() {
       out.push({ from: line.from, to: line.to, deco: Decoration.mark({ class: 'cm-mark-dim' }) });
     }
 
+    // Tabs and columns: the lines of a block are drawn as one box. A tab's
+    // `:::tab Name` line reads as its header; a column is as wide as its
+    // share of the note and its `:::column` line says which one it is.
+    // Columns stay one under the other.
+    const block = blockInfo.get(line.number);
+    if (block) {
+      let cls = `cm-block-line cm-block-${block.type} cm-block-${block.role}`;
+      const attributes = {};
+      if (block.type === 'columns') {
+        cls += ` cm-block-cols-${block.total}`;
+        if (block.role === 'head') attributes['data-col'] = `${block.index} of ${block.total}`;
+      }
+      out.push({ from: line.from, to: line.from, deco: Decoration.line({ class: cls, attributes }) });
+    }
+
     // Thematic break (---, ***, ___) — dim the whole rule line, same
     // treatment as a heading's leading '#' markers.
     const hr = /^ {0,3}([-*_])(?: *\1){2,} *$/.exec(text);
@@ -176,7 +295,22 @@ function buildInlinePreviewPlugin() {
     }
 
     // Table pipes and separator row — dim like everything else above.
-    if (text.includes('|') && findTableHeaderLine(doc, line) != null) {
+    const tableHeaderNo = text.includes('|') ? findTableHeaderLine(doc, line) : null;
+    if (tableHeaderNo != null) {
+      // Pad each cell to its column's widest cell so the pipes line up.
+      // The table line uses the fixed-width font and does not wrap.
+      out.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'cm-table-line' }) });
+      const widths = tableColumnWidths(doc, tableHeaderNo);
+      const cells = tableCellRanges(text);
+      if (cells.length && widths.lead > cells[0].from) {
+        out.push({ from: line.from, to: line.from, deco: Decoration.widget({ widget: new TablePadWidget(widths.lead - cells[0].from), side: -1 }) });
+      }
+      cells.forEach((c, i) => {
+        const pad = (widths[i] || 0) - (c.to - c.from);
+        if (pad > 0 && c.pipe !== -1) {
+          out.push({ from: line.from + c.pipe, to: line.from + c.pipe, deco: Decoration.widget({ widget: new TablePadWidget(pad), side: -1 }) });
+        }
+      });
       let idx = text.indexOf('|');
       while (idx !== -1) {
         out.push({ from: line.from + idx, to: line.from + idx + 1, deco: Decoration.mark({ class: 'cm-mark-dim' }) });
@@ -286,6 +420,12 @@ function buildInlinePreviewPlugin() {
       }
       build(view) {
         const doc = view.state.doc;
+        tableWidths = new Map();
+        if (this.blockDoc !== doc) {
+          this.blockDoc = doc;
+          this.blockMap = scanDelimitedBlocks(doc);
+        }
+        blockInfo = this.blockMap;
         // Computed once per rebuild (not per line) so a frontmatter-less
         // note never pays for a doc-length scan per visible line.
         let frontmatterEnd = 0;
@@ -311,7 +451,7 @@ function buildInlinePreviewPlugin() {
         for (const line of lines) {
           decorateLine(entries, line, doc, frontmatterEnd);
         }
-        entries.sort((a, b) => a.from - b.from || a.to - b.to);
+        entries.sort((a, b) => a.from - b.from || a.deco.startSide - b.deco.startSide || a.to - b.to);
         const builder = new RangeSetBuilder();
         for (const e of entries) builder.add(e.from, e.to, e.deco);
         return builder.finish();
