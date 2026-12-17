@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { InlineMentions } from '../../components/InlineMentions.jsx';
 import { PropertiesPanel } from '../../components/PropertiesPanel.jsx';
 import { AssetPane } from '../assets/AssetPane.jsx';
-import { SparkFileMentions } from '../sparks/SparkFileMentions.jsx';
+import { DaySparks, SparkFileMentions } from '../sparks/SparkFileMentions.jsx';
 import { CodeMirrorNoteEditor } from './CodeMirrorNoteEditor.jsx';
 import { NoteTitleField } from './NoteTitleField.jsx';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
@@ -287,6 +287,7 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
               cmNavRef.current = api;
             }}
           />
+          <DaySparks docked fileName={file.name} sparks={handlers.sparksPage?.sparks} onOpenSpark={handlers.onShowSpark} />
         </div>
       ) : (
         <div className="editor-preview" ref={previewRef}>
@@ -294,6 +295,7 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
           <PropertiesPanel properties={properties} handlers={handlers} linkIndex={linkIndex} />
           {renderMarkdownBlocks(body, readingHandlers, linkIndex, '', foldState)}
           <SparkFileMentions fileId={file.id} sparksByFileId={handlers.sparksByFileId} onOpenSparksForFile={handlers.onOpenSparksForFile} />
+          <DaySparks fileName={file.name} sparks={handlers.sparksPage?.sparks} onOpenSpark={handlers.onShowSpark} />
           {handlers.showInlineMentions && <InlineMentions
             file={linkIndex.records.find((r) => r.id === file.id) || file}
             linkIndex={linkIndex}
