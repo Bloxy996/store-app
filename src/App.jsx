@@ -199,6 +199,10 @@ export default function App() {
   const [sideDockWidth, setSideDockWidth] = useState(280);
   const [searchQuery, setSearchQuery] = useState('');
   const [bookmarks, setBookmarks] = useState(new Set());
+  const bookmarkedFiles = useMemo(
+    () => sync.filesMeta.filter((f) => bookmarks.has(f.id)).sort((a, b) => a.name.localeCompare(b.name)),
+    [sync.filesMeta, bookmarks]
+  );
   const [paletteMode, setPaletteMode] = useState(null); // null | 'commands' | 'switcher'
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState(''); // '' = closed, else the open Settings section
@@ -1874,6 +1878,7 @@ export default function App() {
       frontmatterSchema: editorSchema,
       getGraphCenterFileId: () => lastNoteFileIdRef.current,
       showInlineMentions: showMentions,
+      bookmarkedFiles,
       pagesIndex,
       setNoteProperty,
       workspace: workspaceApi,
@@ -1897,6 +1902,7 @@ export default function App() {
     }),
     [
       showMentions,
+      bookmarkedFiles,
       token,
       resolveConflict,
       openFileInPane,

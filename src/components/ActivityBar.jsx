@@ -6,7 +6,7 @@ import { IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus
 // ---------------------------------------------------------------------------
 // Activity bar — the thin left-most icon ribbon, mirroring Obsidian's icon
 // strip. Opens the side dock (whose own tabs switch between files, search,
-// outline, tags and bookmarks), Import / Export, and the full-page views.
+// tags and bookmarks), Import / Export, and the full-page views.
 // ---------------------------------------------------------------------------
 const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenSparks, onOpenChat, onOpenCommandPalette, onSync, syncing, onChangeFolder, onSignOut, folderName }) {
   const item = (view, Icon, label, extra) => (
@@ -29,7 +29,7 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         <button
           className={`activity-btn ${activeView !== 'tools' ? 'active' : ''}`}
           onClick={() => onSetView(activeView === 'tools' ? 'explorer' : activeView)}
-          title="Files, search, outline, tags, bookmarks"
+          title="Files, search, tags, bookmarks"
           aria-label="Files"
         >
           <IconFilePlus size={19} />

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { IconEdit, IconPlus, IconTrash, IconZap } from '../../components/icons.jsx';
+import { IconEdit, IconPlus, IconStar, IconTrash, IconZap } from '../../components/icons.jsx';
 import { GENERAL_SCOPE } from '../../lib/workspace.js';
 import { ProjectForm } from './ProjectForm.jsx';
 import { ProjectIcon } from './projectIcons.jsx';
@@ -41,6 +41,19 @@ function HomeView({ handlers }) {
           </span>
         </button>
         </div>
+
+        {handlers.bookmarkedFiles?.length > 0 && (
+          <>
+            <h2 className="ws-section">Bookmarks</h2>
+            <div className="ws-bookmarks">
+              {handlers.bookmarkedFiles.map((f) => (
+                <button key={f.id} className="ui-btn ws-bookmark" onClick={() => handlers.onOpenById(f.id)} title={f.name}>
+                  <IconStar size={13} /> <span>{f.name.replace(/\.md$/i, '')}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         <div className="ws-section-row">
           <h2 className="ws-section">Game projects</h2>

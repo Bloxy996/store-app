@@ -45,6 +45,9 @@ _(none)_
 
 ## Verify
 
+- **Bookmarks on Home.** Checked in Chrome with Drive stubbed at 1280px only.
+  1. Star a note (star button in the pane header), then open Home: a Bookmarks row lists it between General and Game projects.
+  2. Click it: the note opens. With no bookmarks the row is absent.
 - **Outline, links and graph each in one place.** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. The sidebar has four tabs (Files, Search, Tags, Bookmarks); the outline is in Details, also from the palette ("Show outline").
   2. Click the backlink count in the status bar: Details opens on Links.
