@@ -9,6 +9,8 @@
 // Keys: 'notes', 'f:<folder id>', 'n:<note id>', 'sparks', 's:<category
 // path>', and 's:' for sparks with no category.
 // ---------------------------------------------------------------------------
+import { READABLE_KINDS } from '../../lib/fileText.js';
+
 const NOTES_KEY = 'notes';
 const SPARKS_KEY = 'sparks';
 const NO_CATEGORY = 'No category';
@@ -26,7 +28,9 @@ function buildScopeTree(tree, sparks, categoryRows = []) {
         const count = children.reduce((sum, c) => sum + c.count, 0);
         return count ? [{ key: `f:${n.id}`, kind: 'folder', label: n.name, path, count, children }] : [];
       }
-      return n.kind === 'note' ? [{ key: `n:${n.id}`, kind: 'note', id: n.id, label: noteName(n.name), path: noteName(path), count: 1, children: [] }] : [];
+      // Databases, boards, flowcharts and timelines sit beside the notes: same keys, `doc` says which kind.
+      if (n.kind !== 'note' && !READABLE_KINDS[n.kind]) return [];
+      return [{ key: `n:${n.id}`, kind: 'note', doc: READABLE_KINDS[n.kind] ? n.kind : '', id: n.id, modifiedTime: n.modifiedTime, label: noteName(n.name), path: noteName(path), count: 1, children: [] }];
     });
   const noteNodes = walk(tree, '');
 

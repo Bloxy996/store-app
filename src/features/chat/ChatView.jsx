@@ -8,6 +8,7 @@ import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
+import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
 
@@ -329,7 +330,10 @@ function copyText(text) {
   ]);
 }
 
-function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
+// Databases, boards, flowcharts and timelines already downloaded, by file id.
+const docTexts = new Map(); // id -> { modifiedTime, content }
+
+function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -475,6 +479,51 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     const inScope = scopeFilters(roots, ticks);
     const named = resolveMentions(question, roots, chats.list);
     const notes = files.filter((f) => inScope.note(f.id) || named.note(f.id)).map((f) => ({ id: f.id, path: f.path, content: getBody(f.id) || '' }));
+    // Databases, boards, flowcharts and timelines are downloaded when first
+    // needed (and again after they change) and read as plain text.
+    const docs = [];
+    const names = new Map();
+    const walkDocs = (node) => {
+      if (node.doc && (inScope.note(node.id) || named.note(node.id))) docs.push(node);
+      node.children.forEach(walkDocs);
+    };
+    walkDocs(roots[0]);
+    // Every file's name, pictures and PDFs included: a board's file cards point at any of them.
+    const walkNames = (nodes) => (nodes || []).forEach((n) => (n.type === 'folder' ? walkNames(n.children) : names.set(n.id, n.name.replace(/\.md$/i, ''))));
+    walkNames(tree);
+    const noteCount = notes.length;
+    if (docs.length) {
+      const stale = docs.filter((d) => docTexts.get(d.id)?.modifiedTime !== d.modifiedTime);
+      let failed = 0;
+      let unread = 0;
+      if (stale.length) {
+        step('docs', `Downloading ${stale.length.toLocaleString()} database, board, flowchart and timeline file${stale.length === 1 ? '' : 's'}…`);
+        const queue = stale.slice();
+        await Promise.all(
+          Array.from({ length: Math.min(6, queue.length) }, async () => {
+            for (let d = queue.shift(); d; d = queue.shift()) {
+              try {
+                docTexts.set(d.id, { modifiedTime: d.modifiedTime, content: await getFileContent(d.id) });
+              } catch {
+                failed++;
+              }
+            }
+          })
+        );
+      }
+      docs.forEach((d) => {
+        // Turned into text on each question, so a file card on a board shows the file's current name.
+        const saved = docTexts.get(d.id);
+        let text = '';
+        try {
+          text = saved ? fileText(d.doc, saved.content, (id) => names.get(id) || '') : '';
+        } catch {
+          unread++;
+        }
+        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}, read-only)`, content: text });
+      });
+      step('docs', `Read ${docs.length.toLocaleString()} database, board, flowchart and timeline file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
+    }
     const pool = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const pinnedSparks = new Set(named.any ? sparks.filter(named.spark).map((s) => s.id) : []);
     // A referenced saved chat is read as its questions and answers.
@@ -484,7 +533,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
       await Promise.all(named.chats.map(async (c) => chatTexts.set(c.id, { path: `saved chat "${c.title}"`, content: chatTranscript(c.id === chat.id ? messages : await chats.load(c.id)) })));
       step('chats', `Read ${named.chats.length} saved chat${named.chats.length === 1 ? '' : 's'}: ${named.chats.map((c) => c.title).join(', ')}`, 'done');
     }
-    step('scope', `Searching ${notes.length.toLocaleString()} of ${files.length.toLocaleString()} notes and ${pool.length.toLocaleString()} of ${sparks.length.toLocaleString()} sparks (scope panel${named.any ? ' plus your @ references' : ''})`, 'done');
+    step('scope', `Searching ${noteCount.toLocaleString()} of ${files.length.toLocaleString()} notes${docs.length ? `, ${docs.length.toLocaleString()} other file${docs.length === 1 ? '' : 's'}` : ''} and ${pool.length.toLocaleString()} of ${sparks.length.toLocaleString()} sparks (scope panel${named.any ? ' plus your @ references' : ''})`, 'done');
     const { maxPassages, contextChars, historyTurns } = retrievalSettings(settings);
     const picked = await retrieve(
       question,
