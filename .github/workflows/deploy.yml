@@ -101,6 +101,9 @@ jobs:
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "Android app (latest)" \
               --notes "Latest Sparks Android build, updated on every deploy." --latest=false
+          # The recorded commit is dropped before the upload and written after
+          # it, so a half-finished publish leaves none and the next push builds.
+          gh release edit android-latest --notes "Latest Sparks Android build."
           gh release upload android-latest "$RUNNER_TEMP/store-sparks.apk" --clobber
           gh release edit android-latest --notes "Latest Sparks Android build. Built from $GITHUB_SHA"
 
