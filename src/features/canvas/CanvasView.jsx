@@ -239,7 +239,8 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
   const commitTextEdit = useCallback(
     (id, text) => {
       setEditingId(null);
-      commit((s) => ({ ...s, nodes: s.nodes.map((n) => (n.id === id ? { ...n, text } : n)) }));
+      // Leaving a card without changing its text is not an edit, so it keeps Redo.
+      commit((s) => (s.nodes.some((n) => n.id === id && n.text !== text) ? { ...s, nodes: s.nodes.map((n) => (n.id === id ? { ...n, text } : n)) } : s));
     },
     [commit]
   );
