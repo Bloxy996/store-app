@@ -335,6 +335,33 @@
   color: var(--text-normal);
   border-color: var(--text-faint);
 }
+.codex-layout {
+  display: flex;
+  gap: 4px;
+}
+.codex-table {
+  overflow-x: auto;
+  margin: 0 -4px;
+}
+.codex-table .db-cell-link {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  color: var(--accent);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.codex-table .db-cell-link:hover {
+  text-decoration: underline;
+}
+.codex-error {
+  margin: 0 0 8px;
+  color: var(--danger, #c0392b);
+  font-size: 12.5px;
+}
 .codex-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

@@ -17,17 +17,6 @@ const SCHEMA_STORAGE_KEY = 'vault_frontmatter_schema';
 // setup; every field below is editable/removable afterward.
 const DEFAULT_SCHEMA = {
   properties: [
-    {
-      key: 'type',
-      valueOptions: ['info', 'entity', 'event', 'game', 'concept', 'reference'],
-      childrenByValue: {
-        entity: [{ key: 'aliases', insert: '[ALIAS]' }],
-        event: [{ key: 'after', insert: '\n  - "[[]]"' }],
-        game: [{ key: 'aliases', insert: '[ALIAS]' }],
-        concept: [{ key: 'category', insert: '' }, { key: 'scale', insert: '' }],
-        reference: [{ key: 'kind', insert: '' }, { key: 'genre', insert: '[]' }]
-      }
-    },
     { key: 'aliases', valueOptions: [] },
     {
       key: 'category',
@@ -66,6 +55,60 @@ function saveFrontmatterSchema(schema) {
     // for this session via state, just won't persist. Same tradeoff
     // useAccentColor already accepts for the same storage mechanism.
   }
+}
+
+// The schema autocomplete uses: `schema` (this device's property list) with
+// the store's note types (lib/workspace.js kinds) folded in. `type` offers
+// every note type and picking one adds its properties; a type's suggested
+// values become that property's value options. Anything the device's own
+// `type` row still lists is kept after the store's types.
+function schemaWithNoteTypes(schema, kinds) {
+  const properties = (schema?.properties || []).map((p) => ({ ...p }));
+  const def = (key) => {
+    let p = properties.find((x) => x.key === key);
+    if (!p) properties.push((p = { key, valueOptions: [] }));
+    return p;
+  };
+  const type = def('type');
+  const childrenByValue = {};
+  (kinds || []).forEach((k) => {
+    childrenByValue[k.id] = k.properties.map((key) => ({ key, insert: k.inserts?.[key] || '' }));
+    k.properties.forEach((key) => {
+      const p = def(key);
+      p.valueOptions = Array.from(new Set([...(p.valueOptions || []), ...(k.values?.[key] || [])]));
+    });
+  });
+  type.valueOptions = Array.from(new Set([...(kinds || []).map((k) => k.id), ...(type.valueOptions || [])]));
+  type.childrenByValue = { ...(type.childrenByValue || {}), ...childrenByValue };
+  return { ...schema, properties };
+}
+
+// Folds a `type` row saved on this device by the older settings into the
+// store's note types: unknown types are added, known ones gain any
+// properties they lack. Returns the new kinds, or null when nothing changes.
+function mergeLocalTypes(schema, kinds) {
+  const row = (schema?.properties || []).find((p) => p.key === 'type');
+  if (!row) return null;
+  let changed = false;
+  const next = kinds.map((k) => ({ ...k }));
+  (row.valueOptions || []).forEach((value) => {
+    const id = String(value).trim().toLowerCase();
+    if (!id) return;
+    const children = row.childrenByValue?.[value] || [];
+    let kind = next.find((k) => k.id === id);
+    if (!kind) {
+      kind = { id, name: id.charAt(0).toUpperCase() + id.slice(1), plural: '', properties: [], headings: [] };
+      next.push(kind);
+      changed = true;
+    }
+    children.forEach((c) => {
+      if (!c.key || kind.properties.some((p) => p.toLowerCase() === c.key.toLowerCase())) return;
+      kind.properties = [...kind.properties, c.key];
+      if (c.insert) kind.inserts = { ...(kind.inserts || {}), [c.key]: c.insert };
+      changed = true;
+    });
+  });
+  return changed ? next : null;
 }
 
 function findPropertyDef(schema, key) {
@@ -123,6 +166,8 @@ export {
   DEFAULT_SCHEMA,
   loadFrontmatterSchema,
   saveFrontmatterSchema,
+  schemaWithNoteTypes,
+  mergeLocalTypes,
   findPropertyDef,
   frontmatterRangeAt,
   usedKeys,

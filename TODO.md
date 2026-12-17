@@ -50,6 +50,13 @@ _(none)_
   1. The activity bar has one wrench icon, Import / Export, and no braces icon.
   2. In it, Compile to XML compiles the store and Apply changes applies a pasted reply, as before.
   3. Export as ZIP, Local folder, Images to PDF and Extract embedded images still work.
+- **Codex table and note types.** Checked in a browser with Drive stubbed, desktop and 390px widths: Codex shows a tab per type and a table; Add entry writes `type: character` with the type's properties; editing a cell writes that property into the note; the name opens the note; Cards shows cards.
+  1. A note with the older `codex: character` property is listed under Characters, and editing a cell leaves `codex:` in place.
+  2. In a note's properties type `type: ` and pick a type: its properties are added below.
+  3. Note types → give a property `= a | b`: those values are offered when typing that property in a note.
+  4. On a device that had custom `type` values in the old frontmatter settings: they appear as note types after loading, and Settings → Note properties no longer has a `type` row.
+  5. Edit a cell of a note that is open with unsaved changes: a message says to save first, and nothing is written.
+  6. A project with its own list gained Info, Entity, Event, Game, Concept and Reference once.
 - **Tags panel: spark tags.** Checked in a browser with Drive stubbed, desktop and 390px widths: spark-only tags are listed with a lightning count, and clicking it opens Sparks on All with that tag selected.
   1. A tag used by both a note and a spark shows both counts on one row; the name searches notes, the lightning count opens Sparks.
   2. With Sparks already open on a category, click a spark tag: the list switches to All with the tag filter set.
