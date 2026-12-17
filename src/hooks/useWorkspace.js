@@ -20,6 +20,8 @@ function useWorkspace(token, folder, sync) {
   // The file as this tab last read or wrote it: its text and what that parses to.
   const known = useRef({ text: null, workspace });
   const saveChain = useRef(Promise.resolve());
+  const vaultId = useRef(folder?.id);
+  vaultId.current = folder?.id;
 
   useEffect(() => {
     ids.current = { folderId: null, fileId: null };
@@ -74,6 +76,7 @@ function useWorkspace(token, folder, sync) {
       saveChain.current = saveChain.current
         .catch(() => {})
         .then(async () => {
+          const vault = folder.id; // a save that outlives a store switch must not touch the new store's `known`
           if (ids.current.fileId) {
             // A failed read stops the save: writing blind could drop another tab's change.
             const saved = await driveGetFileContent(token, ids.current.fileId);
@@ -88,7 +91,7 @@ function useWorkspace(token, folder, sync) {
             const sent = latest.current;
             const text = JSON.stringify(sent, null, 1);
             await driveUpdateFileContent(token, ids.current.fileId, text);
-            known.current = { text, workspace: sent };
+            if (vaultId.current === vault) known.current = { text, workspace: sent };
             return;
           }
           const sent = latest.current;
@@ -99,7 +102,7 @@ function useWorkspace(token, folder, sync) {
             createdFolder = true;
           }
           ids.current.fileId = (await driveCreateFile(token, ids.current.folderId, WORKSPACE_FILE_NAME, text, 'json', 'application/json')).id;
-          known.current = { text, workspace: sent };
+          if (vaultId.current === vault) known.current = { text, workspace: sent };
           // Let the sync (and useSparks) learn about the new `.store` folder.
           if (createdFolder) sync.syncNow();
         });
