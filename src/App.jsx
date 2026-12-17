@@ -14,7 +14,7 @@ import { makeDefaultDatabaseState, serializeDatabaseState } from './features/dat
 import { makeDefaultVectorState, serializeVectorState } from './features/vector/vectorState.js';
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
-import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -48,10 +48,8 @@ import { OfflineConflictsPanel } from './features/offline/OfflineConflictsPanel.
 // bundle size" for the rest of the code-splitting rules this follows.
 // (Graph view moved off this list — it's a real pane now, code-split via
 // EditorContent.jsx's file.kind switch same as DatabaseView/CanvasView.)
-const HelpModal = lazy(() => import('./features/help/HelpModal.jsx').then((m) => ({ default: m.HelpModal })));
 const ToolsPanel = lazy(() => import('./features/tools/ToolsPanel.jsx').then((m) => ({ default: m.ToolsPanel })));
 const PaletteModal = lazy(() => import('./features/palette/PaletteModal.jsx').then((m) => ({ default: m.PaletteModal })));
-const SettingsModal = lazy(() => import('./features/settings/SettingsModal.jsx').then((m) => ({ default: m.SettingsModal })));
 import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
 import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSettings.js';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
@@ -81,7 +79,7 @@ const SCOPE_STORAGE_PREFIX = 'store_scope_';
 const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID]);
 const DIAGRAM_SKELETONS = {
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
   song: { version: 1, bpm: 110, lanes: 4, patterns: [], clips: [], recordings: [] }
@@ -206,8 +204,7 @@ export default function App() {
     [sync.filesMeta, bookmarks]
   );
   const [paletteMode, setPaletteMode] = useState(null); // null | 'commands' | 'switcher'
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState(''); // '' = closed, else the open Settings section
+  const [settingsTab, setSettingsTab] = useState('appearance'); // the Settings page's open section
   const [frontmatterSchema, setFrontmatterSchema] = useFrontmatterSchema();
   // Last real note that was active, tracked purely so opening the Graph
   // pane (which itself has no "note") can still center a local graph on
@@ -357,6 +354,7 @@ export default function App() {
     map.set(CODEX_FILE_ID, CODEX_FILE);
     map.set(SPARKS_FILE_ID, SPARKS_FILE);
     map.set(CHAT_FILE_ID, CHAT_FILE);
+    map.set(SETTINGS_FILE_ID, SETTINGS_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -1748,9 +1746,28 @@ export default function App() {
     }),
     [scopedLinkIndex, token, openFileInPane, activePaneId]
   );
+  // Opens the Settings page, on `tab` when one is given.
+  const openSettings = useCallback(
+    (tab) => {
+      if (tab) setSettingsTab(tab);
+      openFileInPane(activePaneId, SETTINGS_FILE_ID);
+    },
+    [openFileInPane, activePaneId]
+  );
+  const settingsPage = useMemo(
+    () => ({
+      tab: settingsTab,
+      onTab: setSettingsTab,
+      appearance: { accent: accentColor, onChange: setAccentColor, themeMode, onThemeMode: setThemeMode, showMentions, onShowMentions: toggleMentions },
+      schema: frontmatterSchema,
+      onSchema: setFrontmatterSchema,
+      store: { folderName: folder?.name, onChangeFolder: handlePickFolder }
+    }),
+    [settingsTab, accentColor, themeMode, showMentions, toggleMentions, frontmatterSchema, folder?.name, handlePickFolder]
+  );
   const chatPage = useMemo(
     () => ({
-      onOpenSettings: setSettingsTab,
+      onOpenSettings: openSettings,
       tree,
       storeId: folder?.id || '',
       scopeId: scope.rootId,
@@ -1769,7 +1786,7 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId, chatPasteRequest]
+    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId, chatPasteRequest, openSettings]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
@@ -1863,6 +1880,7 @@ export default function App() {
       },
       sparksPage,
       chatPage,
+      settingsPage,
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID),
       onResolveConflict: resolveConflict
     }),
@@ -1892,6 +1910,7 @@ export default function App() {
       sparks.sparksByFileId,
       sparksPage,
       chatPage,
+      settingsPage,
       workspaceApi,
       scopedLinkIndex,
       assetLibraryDir,
@@ -1979,11 +1998,12 @@ export default function App() {
           setPaletteMode('switcher');
         }
       },
-      { id: 'settings', label: 'Open settings', icon: <IconSettings size={15} />, run: () => setSettingsTab('appearance') },
+      { id: 'settings', label: 'Open settings', icon: <IconSettings size={15} />, run: () => openSettings() },
+      { id: 'help', label: 'Open help', icon: <IconHelp size={15} />, run: () => openSettings('shortcuts') },
       { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
       { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
     ];
-  }, [scope.rootId, folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote]);
+  }, [scope.rootId, folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote, openSettings]);
 
   const handlePaletteCommand = useCallback((cmd) => {
     setPaletteMode(null);
@@ -2067,9 +2087,7 @@ export default function App() {
           }}
           onSync={() => sync.syncNow()}
           syncing={sync.syncing}
-          onChangeFolder={handlePickFolder}
           onSignOut={signOut}
-          folderName={folder.name}
         />
         <div className="side-dock" style={{ width: sideDockWidth }}>
           <ScopeSwitcher
@@ -2205,10 +2223,15 @@ export default function App() {
               {folder.name}
             </span>
             <div className="vault-footer-actions">
-              <button className="icon-btn" title="Help" onClick={() => setHelpOpen(true)}>
-                <IconHelp size={15} />
-              </button>
-              <button className="icon-btn" title="Settings" onClick={() => setSettingsTab('appearance')}>
+              <button
+                className="icon-btn"
+                title="Settings and help"
+                aria-label="Settings and help"
+                onClick={() => {
+                  openSettings();
+                  setMobileDockOpen(false);
+                }}
+              >
                 <IconSettings size={15} />
               </button>
             </div>
@@ -2346,26 +2369,6 @@ export default function App() {
         </div>
       )}
       <OfflineConflictsPanel conflicts={offline.pendingConflicts} onResolve={offline.resolveConflict} />
-      {/* Before the palette, so ⌘K over Settings shows the palette on top. */}
-      {settingsTab && (
-        <Suspense fallback={null}>
-          <SettingsModal
-            tab={settingsTab}
-            onTab={setSettingsTab}
-            onClose={() => setSettingsTab('')}
-            appearance={{ accent: accentColor, onChange: setAccentColor, themeMode, onThemeMode: setThemeMode, showMentions, onShowMentions: toggleMentions }}
-            schema={frontmatterSchema}
-            onSchema={setFrontmatterSchema}
-            store={{
-              folderName: folder?.name,
-              onChangeFolder: () => {
-                setSettingsTab('');
-                handlePickFolder();
-              }
-            }}
-          />
-        </Suspense>
-      )}
       {paletteMode && (
         <Suspense fallback={null}>
           <PaletteModal
@@ -2376,11 +2379,6 @@ export default function App() {
             onPickFile={handlePaletteFilePick}
             onRunCommand={handlePaletteCommand}
           />
-        </Suspense>
-      )}
-      {helpOpen && (
-        <Suspense fallback={null}>
-          <HelpModal onClose={() => setHelpOpen(false)} />
         </Suspense>
       )}
       {showProxyFolderPicker && (

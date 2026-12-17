@@ -1,6 +1,5 @@
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 
-import { IconX } from '../../components/icons.jsx';
 import { Callout } from '../../lib/markdownRender.jsx';
 
 
@@ -120,72 +119,52 @@ const HELP_FEATURES = [
   { group: 'Store and app', title: 'Staying in sync', desc: 'The store re-syncs with Drive about every minute and whenever you return to the tab; the refresh button (activity bar, or the toolbar of a popped-out window) does it on demand. If a file was changed somewhere else while you were editing it, non-overlapping changes merge automatically; if they overlap, a banner offers Keep mine, Use theirs, or (notes) Keep both, which leaves <<<<<<< / ======= / >>>>>>> markers around the overlapping parts. Nothing is overwritten until you choose.' },
   { group: 'Store and app', title: 'Available offline', desc: 'Use a file or folder’s … menu to make it available offline. A folder is a live rule: files added beneath it are cached automatically and files moved out stop being covered. Offline edits stay on this device until you reconnect and sync; changed or deleted Drive files always ask you how to resolve the conflict.' },
   { group: 'Store and app', title: 'Undo delete', desc: 'Deleting a file shows a "Deleted … Undo" bar for 10 seconds; Undo restores it from the Drive trash. Folders still ask for confirmation first (and can also be undone). After the bar is gone, the item is still in your Google Drive trash.' },
-  { group: 'Store and app', title: 'Settings', desc: 'The gear at the bottom of the sidebar (or ⌘/Ctrl K → "Open settings") opens Settings, with four sections: Appearance, Note properties (frontmatter autocomplete), Chat model, and Store (change the store folder, how to link a phone).' },
+  { group: 'Store and app', title: 'Settings and Help', desc: 'The gear at the bottom of the sidebar (or ⌘/Ctrl K → "Open settings" or "Open help") opens the Settings page in a tab, like Sparks or the Graph view. Its sections: Appearance (theme, accent color), Note properties (frontmatter autocomplete), Chat model, Store (change the store folder, link a phone), and the three Help pages (Shortcuts, Markdown syntax, Features).' },
   { group: 'Store and app', title: 'Theme', desc: 'Settings → Appearance switches between System (follows your device), Light and Dark, above the accent color.' },
   { group: 'Store and app', title: 'Version & updates', desc: 'The current version shows in the bottom-right status bar. When a new build has finished downloading in the background, that spot switches to an "Update available" link — click it to reload and switch to the new version whenever you\'re ready (never happens automatically mid-session).' }
 ];
 
 
-function HelpModal({ onClose }) {
-  const [tab, setTab] = useState('shortcuts');
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal help-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="help-modal-header">
-          <h3>Help</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close help">
-            <IconX size={16} />
-          </button>
-        </div>
-        <div className="help-modal-tabs">
-          <button className={`help-tab ${tab === 'shortcuts' ? 'active' : ''}`} onClick={() => setTab('shortcuts')}>
-            Shortcuts
-          </button>
-          <button className={`help-tab ${tab === 'markdown' ? 'active' : ''}`} onClick={() => setTab('markdown')}>
-            Markdown syntax
-          </button>
-          <button className={`help-tab ${tab === 'features' ? 'active' : ''}`} onClick={() => setTab('features')}>
-            Features
-          </button>
-        </div>
-        <div className="help-modal-body">
-          {tab === 'shortcuts' && (
-            <div className="help-rows">
-              {HELP_SHORTCUTS.map((s) => (
-                <div className="help-row" key={s.keys}>
-                  <code className="help-row-key">{s.keys}</code>
-                  <span className="help-row-desc">{s.desc}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {tab === 'markdown' && (
-            <div className="help-rows">
-              {HELP_MARKDOWN.map((s) => (
-                <div className="help-row" key={s.syntax}>
-                  <code className="help-row-key help-row-syntax">{s.syntax}</code>
-                  <span className="help-row-desc">{s.desc}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {tab === 'features' && (
-            <div className="help-rows">
-              {HELP_FEATURES.map((f, i) => (
-                <Fragment key={f.title}>
-                  {f.group !== HELP_FEATURES[i - 1]?.group && <div className="ui-label help-group">{f.group}</div>}
-                  <div className="help-row help-row-feature">
-                    <span className="help-row-title">{f.title}</span>
-                    <span className="help-row-desc">{f.desc}</span>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-          )}
-        </div>
+// The body of one Help page; `tab` is 'shortcuts', 'markdown' or 'features'.
+// Settings (features/settings/SettingsView.jsx) lists them as its Help sections.
+function HelpPages({ tab }) {
+  if (tab === 'shortcuts') {
+    return (
+      <div className="help-rows">
+        {HELP_SHORTCUTS.map((s) => (
+          <div className="help-row" key={s.keys}>
+            <code className="help-row-key">{s.keys}</code>
+            <span className="help-row-desc">{s.desc}</span>
+          </div>
+        ))}
       </div>
+    );
+  }
+  if (tab === 'markdown') {
+    return (
+      <div className="help-rows">
+        {HELP_MARKDOWN.map((s) => (
+          <div className="help-row" key={s.syntax}>
+            <code className="help-row-key help-row-syntax">{s.syntax}</code>
+            <span className="help-row-desc">{s.desc}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="help-rows">
+      {HELP_FEATURES.map((f, i) => (
+        <Fragment key={f.title}>
+          {f.group !== HELP_FEATURES[i - 1]?.group && <div className="ui-label help-group">{f.group}</div>}
+          <div className="help-row help-row-feature">
+            <span className="help-row-title">{f.title}</span>
+            <span className="help-row-desc">{f.desc}</span>
+          </div>
+        </Fragment>
+      ))}
     </div>
   );
 }
 
-export { HELP_SHORTCUTS, HELP_MARKDOWN, HELP_FEATURES, HelpModal };
+export { HELP_SHORTCUTS, HELP_MARKDOWN, HELP_FEATURES, HelpPages };
