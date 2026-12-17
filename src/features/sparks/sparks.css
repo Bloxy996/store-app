@@ -1210,6 +1210,14 @@ button.spark-tag-name:hover {
   font-size: 11px;
   color: var(--text-faint);
 }
+.day-spark small {
+  flex-shrink: 1;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .day-spark span {
   flex: 1;
   min-width: 0;
