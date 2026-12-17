@@ -329,8 +329,8 @@ function copyText(text) {
   ]);
 }
 
-// Text of databases, boards, flowcharts and timelines already read, by file id.
-const docTexts = new Map(); // id -> { modifiedTime, text }
+// Databases, boards, flowcharts and timelines already downloaded, by file id.
+const docTexts = new Map(); // id -> { modifiedTime, content }
 
 function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
   const [messages, setMessages] = useState(() =>
@@ -499,7 +499,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
           Array.from({ length: Math.min(6, queue.length) }, async () => {
             for (let d = queue.shift(); d; d = queue.shift()) {
               try {
-                docTexts.set(d.id, { modifiedTime: d.modifiedTime, text: fileText(d.doc, await getFileContent(d.id), (id) => names.get(id) || '') });
+                docTexts.set(d.id, { modifiedTime: d.modifiedTime, content: await getFileContent(d.id) });
               } catch {
                 failed++;
               }
@@ -508,7 +508,9 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         );
       }
       docs.forEach((d) => {
-        const text = docTexts.get(d.id)?.text;
+        // Turned into text on each question, so a file card on a board shows the file's current name.
+        const saved = docTexts.get(d.id);
+        const text = saved ? fileText(d.doc, saved.content, (id) => names.get(id) || '') : '';
         if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}, read-only)`, content: text });
       });
       step('docs', `Read ${docs.length.toLocaleString()} database, board, flowchart and timeline file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}`, failed ? 'warn' : 'done');
