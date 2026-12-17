@@ -251,7 +251,12 @@ function copyText(text) {
 }
 
 function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
-  const [messages, setMessages] = useState(() => (savedFor === storeId ? savedMessages : []));
+  const [messages, setMessages] = useState(() =>
+    savedFor !== storeId
+      ? []
+      : // A reply that was still running when Chat was closed was cancelled with it.
+        savedMessages.map((m) => (m.pending ? { ...m, pending: false, thinking: false, error: !m.text, text: m.text || 'This reply was cancelled when Chat was closed.' } : m))
+  );
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
   const [settings, setSettings] = useState(loadChatSettings);
@@ -443,8 +448,8 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
       if (reply.firstMs != null) step('wait', `First words after ${secs(reply.firstMs)}`, 'done');
       if (reply.reasoning) step('think', `Reasoned (${reply.reasoning.length.toLocaleString()} characters)`, 'done');
       step('write', `Reply finished after ${secs(reply.totalMs)} (${FINISH[reply.finish] || reply.finish || 'no stop reason given'})`, reply.finish === 'length' ? 'warn' : 'done');
-      // A reply that ran out of length may end mid-command: show it, propose nothing.
-      const fields = replyFields(reply.text, picked, reply.finish !== 'length');
+      // A reply that ran out of length, or whose stream ended without saying it was done, may stop mid-command: show it, propose nothing.
+      const fields = replyFields(reply.text, picked, !!reply.finish && reply.finish !== 'length');
       if (fields.changes) step('changes', 'Read the changes it proposes; nothing is saved until you press Apply', 'done');
       patch(id, { ...fields, pending: false, thinking: false, reasoning: reply.reasoning, info: { ...info, ...rest } });
     } catch (err) {
