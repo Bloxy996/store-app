@@ -33,6 +33,7 @@ import { LINK_PHONE, SparkLinkPhone } from './features/sparks/SparkLinkPhone.jsx
 import { useSparks } from './hooks/useSparks.js';
 import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
+import { useEmbeddingWarmup } from './hooks/useEmbeddingWarmup.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
 import { TocPanel } from './features/toc/TocPanel.jsx';
 import { useBackendAuth, useProxyAuth } from './hooks/useAuth.js';
@@ -124,6 +125,8 @@ export default function App() {
   const sparks = useSparks(token, folder, sync);
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
   const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy);
+  const noteMetas = useMemo(() => sync.filesMeta.filter((f) => f.kind === 'note'), [sync.filesMeta]);
+  useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && noteMetas.length + sparks.sparks.length > 0, notes: noteMetas, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks });
   // General space vs. game projects (lib/workspace.js). The chosen scope is
   // remembered per vault; everything scope-aware reads `scope`.
   const workspaceStore = useWorkspace(token, folder, sync);

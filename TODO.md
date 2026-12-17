@@ -70,6 +70,9 @@ _(none)_
   2. Set reasoning to be returned: it streams under Reasoning before the answer.
   3. Open the line under the answer: tokens, times and the model are filled in.
   4. Press Stop mid-answer: the partial text stays and is marked stopped.
+- **Faster first reading of the store by the meaning model.** Timed in desktop Chrome on an export of the real store (see the PR). Not checked on a phone.
+  1. On a device that has never used Chat or Sparks tools, open the app and wait about a minute without opening Chat. The first question then starts without a long "Scoring passages by meaning" count.
+  2. While that background reading runs, the app stays responsive, and a Sparks Similar or a Chat question asked meanwhile still answers.
 - **Chat: editable instructions, all passages listed.** Checked in a browser against a stub backend and stub model service, desktop width.
   1. Chat → Model panel → Instructions to the model: change the text, ask a question, press Copy for Claude: the copied prompt starts with your text. Reset instructions brings back the default.
   2. Ask a question: the line under the answer reads "N passages read, M cited"; opened, it lists all N with the cited numbers in the accent colour.
