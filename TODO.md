@@ -28,6 +28,17 @@ A task lives in exactly one section; verified tasks are deleted.
   only note text and new sparks: databases, boards, flowcharts, timelines,
   vector art, songs, and existing sparks (text, category, links, tags,
   pictures), each with the same preview and approval as today.
+- **Chat works in steps, like an agent.** Instead of one prompt and one
+  answer, Chat should be able to run commands while it works, to get more
+  information and to do more: for example search the store again (words
+  or meaning), open a whole note or file, list a folder, a tag or a
+  note's links, look up sparks, then decide what to do next from what
+  came back, several rounds per question. Its changes keep today's
+  preview and approval. Today Chat picks its passages once, before the
+  model is asked, and the model cannot ask for anything more. Needs the
+  user's decisions before design starts: which commands, whether any may
+  run without approval, and a cap on rounds (Groq's free plan allows
+  about 8,000 tokens a minute).
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
 
