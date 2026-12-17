@@ -124,6 +124,8 @@ export default function App() {
   // Set by the Tags panel: { tag } is a new object each click, so picking
   // the same tag twice still re-applies the filter.
   const [sparkTagRequest, setSparkTagRequest] = useState(null);
+  // Import / Export asked Chat to open its "paste a reply" box.
+  const [chatPasteRequest, setChatPasteRequest] = useState(false);
 
   // buffers: fileId -> { content, dirty, saving, loading, loadError,
   // modifiedTime }. modifiedTime is the Drive modifiedTime this buffer's
@@ -1805,11 +1807,13 @@ export default function App() {
       ensureIndexed: vaultIndex.ensureIndexed,
       indexReady: vaultIndex.ready,
       onApplyChanges: applyCompiledChanges,
+      pasteRequest: chatPasteRequest,
+      onPasteRequestHandled: () => setChatPasteRequest(false),
       onUndoChanges: undoAppliedChanges,
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId]
+    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId, chatPasteRequest]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
@@ -2230,7 +2234,11 @@ export default function App() {
                     getBody: vaultIndex.getBody,
                     ensureIndexed: vaultIndex.ensureIndexed,
                     indexReady: vaultIndex.ready,
-                    onApplyChanges: applyCompiledChanges
+                    onPasteReply: () => {
+                      setChatPasteRequest(true);
+                      openFileInPane(activePaneId, CHAT_FILE_ID);
+                      setMobileDockOpen(false);
+                    }
                   }}
                 />
               </Suspense>

@@ -305,8 +305,9 @@ sorted on load.
 ### 3.10 Import / Export panel
 
 `features/tools/ToolsPanel.jsx` is the one sidebar panel for moving
-content in or out of the store. It shows the store's Compile and Apply
-(`compile/CompilePanel.jsx`'s `CompileSections`), ZIP export, and three
+content in or out of the store. It shows the store's Compile
+(`compile/CompilePanel.jsx`'s `CompileSections`; the reply is applied in
+Chat, whose "Paste a reply" box the panel opens), ZIP export, and three
 utilities that operate outside the
 Drive vault: a local-folder counterpart to Compile/Apply
 (`lib/localFs.js`, File System Access API, reuses `compile/

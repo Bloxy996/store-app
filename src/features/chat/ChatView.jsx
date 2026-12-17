@@ -340,7 +340,7 @@ function copyText(text) {
 // Databases, boards, flowcharts and timelines already downloaded, by file id.
 const docTexts = new Map(); // id -> { modifiedTime, content }
 
-function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings }) {
+function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -373,6 +373,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const inputRef = useRef(null);
   const [pasteFor, setPasteFor] = useState(null); // sources of the prompt copied for another assistant
   const [pasteText, setPasteText] = useState('');
+  const pasteFileRef = useRef(null);
   const [manualPrompt, setManualPrompt] = useState(''); // the prompt, when the clipboard refused it
   const abortRef = useRef(null);
   const listRef = useRef(null);
@@ -466,6 +467,19 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     };
   };
   const addReply = (replyText, sources) => push({ role: 'assistant', ...replyFields(replyText, sources) });
+
+  // A reply written elsewhere (to "Copy for Claude" or a Compile export) with no prompt of ours before it.
+  const openPaste = () => {
+    setManualPrompt('');
+    setPasteText('');
+    setPasteFor([]);
+  };
+  useEffect(() => {
+    if (!pasteRequest) return;
+    openPaste();
+    onPasteRequestHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pasteRequest]);
 
   // Finds the passages for `question` and builds the prompt around them.
   // `step(key, label, state)` reports each thing done, as it is done.
@@ -800,11 +814,22 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
           {manualPrompt && (
             <textarea className="ui-input chat-paste-input" readOnly value={manualPrompt} onFocus={(e) => e.target.select()} aria-label="Prompt to copy" />
           )}
-          <textarea className="ui-input chat-paste-input" placeholder="Paste the assistant's reply here…" value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+          <textarea className="ui-input chat-paste-input" placeholder="Paste the assistant's reply here…" value={pasteText} onChange={(e) => setPasteText(e.target.value)} autoFocus />
           <div className="chat-paste-actions">
             <button className="ui-btn primary" disabled={!pasteText.trim()} onClick={() => { addReply(pasteText, pasteFor); setPasteFor(null); setPasteText(''); }}>
               Use reply
             </button>
+            <button className="ui-btn" onClick={() => pasteFileRef.current?.click()} title="Read the reply from a saved .xml or text file">Upload file</button>
+            <input
+              ref={pasteFileRef}
+              type="file"
+              accept=".xml,.txt,.md,text/xml,text/plain"
+              hidden
+              onChange={(e) => {
+                e.target.files?.[0]?.text().then(setPasteText);
+                e.target.value = '';
+              }}
+            />
             <button className="ui-btn ghost" onClick={() => setPasteFor(null)}>Cancel</button>
           </div>
         </div>
@@ -873,6 +898,9 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
           )}
           <button className="ui-btn" onClick={() => run(true)} disabled={!input.trim() || !!status} title="Copy the question, its sources and the command list, to paste into Claude">
             Copy for Claude
+          </button>
+          <button className="ui-btn ghost" onClick={openPaste} disabled={!!status || !!pasteFor} title="Paste a reply written by another assistant (for example to a Compile export); its changes are listed for you to approve">
+            Paste a reply
           </button>
         </div>
       </div>

@@ -45,6 +45,9 @@ _(none)_
 
 ## Verify
 
+- **Compile's Apply moved into Chat ("Paste a reply").** Checked in Chrome with Drive stubbed at 1280px and 390px: a pasted `<create>` is listed, applied and offers Undo.
+  1. Import / Export → Paste the reply in Chat: Chat opens with the paste box; paste a reply with `<update>` blocks, Use reply, check the listed changes, Apply, then Undo.
+  2. Not checked: Upload file, `<update>`/`<delete>`/`<spark>` blocks through this path, real Drive.
 - **Daily note lists that day's sparks.** Checked in Chrome with Drive stubbed at 1280px and 390px, edit mode only.
   1. Alt D: under the note, a strip lists the sparks captured today with their time and category; clicking one opens Sparks showing it.
   2. Not checked: reading view, a day with more than 30 sparks, real Drive.
