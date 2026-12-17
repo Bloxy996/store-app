@@ -17,12 +17,13 @@ function SparkFileMentions({ fileId, sparksByFileId, onOpenSparksForFile }) {
   );
 }
 
-// Under a note named YYYY-MM-DD (a daily note): the sparks captured that
-// day, in local time. Read from the sparks, nothing is written to the note.
+// Under a note named YYYY-MM-DD (a daily note), in both edit and reading
+// view: the sparks captured that day, in local time. Read from the sparks, nothing is written to the note.
 const DAY_NAME = /^(\d{4})-(\d{2})-(\d{2})\.md$/i;
 const DAY_SPARKS_SHOWN = 30;
 
-function DaySparks({ fileName, sparks, onOpenSpark }) {
+// `docked`: a strip under the editor (edit mode) instead of in the page flow.
+function DaySparks({ fileName, sparks, onOpenSpark, docked }) {
   const day = DAY_NAME.exec(fileName || '');
   const list = useMemo(() => {
     if (!day || !sparks?.length) return [];
@@ -33,7 +34,7 @@ function DaySparks({ fileName, sparks, onOpenSpark }) {
   }, [fileName, sparks]);
   if (!list.length) return null;
   return (
-    <section className="day-sparks">
+    <section className={`day-sparks ${docked ? 'docked' : ''}`}>
       <h4>
         <IconZap size={13} />
         {list.length === 1 ? '1 spark from this day' : `${list.length} sparks from this day`}

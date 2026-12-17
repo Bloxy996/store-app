@@ -1215,3 +1215,15 @@ button.spark-tag-name:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.day-sparks.docked {
+  flex-shrink: 0;
+  max-height: 32%;
+  margin: 0;
+  padding: 8px 40px 10px;
+  overflow-y: auto;
+}
+@media (max-width: 720px) {
+  .day-sparks.docked {
+    padding: 8px 18px 10px;
+  }
+}

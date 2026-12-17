@@ -45,6 +45,9 @@ _(none)_
 
 ## Verify
 
+- **Daily note lists that day's sparks.** Checked in Chrome with Drive stubbed at 1280px and 390px, edit mode only.
+  1. Alt D: under the note, a strip lists the sparks captured today with their time and category; clicking one opens Sparks showing it.
+  2. Not checked: reading view, a day with more than 30 sparks, real Drive.
 - **Timeline: any note as an event.** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. Open a timeline, press + Note, pick a note: an event named after it appears on the selected track with a file mark; double-click opens the note.
   2. Not checked: a note with a `date:`/`when:`/`year:` property filling in When, real Drive.

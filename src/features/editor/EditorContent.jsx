@@ -287,6 +287,7 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
               cmNavRef.current = api;
             }}
           />
+          <DaySparks docked fileName={file.name} sparks={handlers.sparksPage?.sparks} onOpenSpark={handlers.onShowSpark} />
         </div>
       ) : (
         <div className="editor-preview" ref={previewRef}>
