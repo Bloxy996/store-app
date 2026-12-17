@@ -196,6 +196,9 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
   const lineCount = chosen.reduce((n, s) => n + linesOf(s).length, 0);
   const imageCount = withImages && canUpload ? chosen.reduce((n, s) => n + s.images.length, 0) : 0;
 
+  const sparksRef = useRef(sparks);
+  sparksRef.current = sparks;
+
   const runImport = async () => {
     setError('');
     try {
@@ -232,7 +235,8 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
       }
       if (added.length) {
         setStatus(`Saving ${added.length} sparks…`);
-        await saveSparks([...sparks, ...added]);
+        // The list as it is now: sparks saved while pictures uploaded are kept.
+        await saveSparks([...sparksRef.current, ...added]);
       }
       setStatus('');
       if (failed) setError(`Imported ${added.length} sparks. ${failed} of ${imageCount} images could not be uploaded.`);
