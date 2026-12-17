@@ -28,6 +28,11 @@ A task lives in exactly one section; verified tasks are deleted.
   only note text and new sparks: databases, boards, flowcharts, timelines,
   vector art, songs, and existing sparks (text, category, links, tags,
   pictures), each with the same preview and approval as today.
+- **Columns side by side while editing.** In a note's editing view, the
+  columns of a `:::columns-N` block should sit side by side, as they do in
+  reading view, with the text in them still editable as markdown and
+  their own syntax still shown greyed. Today they are boxed one under
+  the other.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
 
@@ -40,6 +45,12 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Tables, tabs and columns are laid out while editing.** Run in Chrome on the local app with one note holding a table, a tabs block and a 3-column block: pipes of every table row measured at the same positions, tabs and columns boxed, note text unchanged.
+  1. In a note's editing view, type a table with cells of different lengths: the pipes line up in every row, the pipes and the `---` row stay grey, and the text in the file has no added spaces (check in reading view or on Drive).
+  2. Type a `:::tabs` block with two `:::tab Name` lines: each tab's lines are boxed under its name line.
+  3. Type a `:::columns-3` block with three `:::column` lines: each column is boxed, about a third of the width, labelled "column 1 of 3" and so on, one under the other.
+  4. Not checked: a phone-width screen (a wide table does not wrap, it scrolls sideways), Safari and Firefox, a non-fixed-width editor font.
 
 - **The meaning model is served by the site, with huggingface.co as the fallback.** Run in Chrome against a local build with huggingface.co and jsDelivr blocked (model loads from the site), with the site's model file removed (falls back to huggingface.co), and with the build's download failing (build still succeeds). Not run: the Vercel and GitHub Pages builds.
   1. On the network that blocks huggingface.co, open the deployed site, Search → Meaning, and search for something: results appear and the console has no huggingface.co errors.
