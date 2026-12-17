@@ -166,11 +166,11 @@ function ModelTab({ settings, onSettings }) {
           <input className="ui-input" inputMode="numeric" placeholder={String(DEFAULT_RETRIEVAL.historyTurns)} value={settings.retrieval?.historyTurns ?? ''} onChange={(e) => setRetrieval({ historyTurns: e.target.value })} />
         </Field>
       </div>
-      <Field label="Instructions to the model" hint="How the model is told to answer and when to propose changes. The command format and your folder list are added after this by the app, so Apply keeps working whatever is written here.">
-        <textarea className="ui-input chat-extra chat-rules" rows={10} value={settings.rules || DEFAULT_RULES} onChange={(e) => onSettings({ ...settings, rules: e.target.value === DEFAULT_RULES ? '' : e.target.value })} />
+      <Field label="Instructions to the model" hint="How the model is told to answer and when to propose changes. The command format and your folder list are added after this by the app, so Apply keeps working whatever is written here. Left empty, the default is used.">
+        <textarea className="ui-input chat-extra chat-rules" rows={10} value={settings.rules ?? DEFAULT_RULES} onChange={(e) => onSettings({ ...settings, rules: e.target.value === DEFAULT_RULES ? null : e.target.value })} />
       </Field>
-      {settings.rules ? (
-        <button className="ui-btn ghost" onClick={() => onSettings({ ...settings, rules: '' })}>
+      {settings.rules != null ? (
+        <button className="ui-btn ghost" onClick={() => onSettings({ ...settings, rules: null })}>
           Reset instructions to the default
         </button>
       ) : null}

@@ -98,7 +98,7 @@ const retrievalSettings = (settings) => ({
 });
 
 // { provider, providers: { [id]: {...} }, retrieval, rules }. `rules` is the
-// user's own text in place of RULES ('' = the default). Kept in this browser
+// user's own text in place of DEFAULT_RULES (null, or blank, = the default). Kept in this browser
 // only; keys go nowhere but to their own provider.
 function loadChatSettings() {
   let saved = null;
@@ -108,13 +108,13 @@ function loadChatSettings() {
     saved = null;
   }
   if (saved && typeof saved === 'object' && saved.providers) {
-    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {}, rules: typeof saved.rules === 'string' ? saved.rules : '' };
+    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {}, rules: typeof saved.rules === 'string' ? saved.rules : null };
   }
   // Before there were settings there was one Groq key and model.
   const groq = {};
   if (readSetting(OLD_KEY_STORAGE)) groq.key = readSetting(OLD_KEY_STORAGE);
   if (readSetting(OLD_MODEL_STORAGE)) groq.model = readSetting(OLD_MODEL_STORAGE);
-  return { provider: 'groq', providers: { groq }, retrieval: {}, rules: '' };
+  return { provider: 'groq', providers: { groq }, retrieval: {}, rules: null };
 }
 function saveChatSettings(settings) {
   writeSetting(SETTINGS_STORAGE, JSON.stringify(settings));
@@ -210,12 +210,12 @@ Changing the store:
 // ({ role, text }), `folders` the folder paths a note can be created in.
 // `rules` replaces DEFAULT_RULES when the user has written their own; the
 // command format and folder list are always added after it.
-function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = '' }) {
+function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = null }) {
   const sources = passages.length
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
     : '(nothing in the part of the store the user selected matches)';
   const folderList = ['vault', ...folders].slice(0, 80).join('\n');
-  const system = `${rules.trim() || DEFAULT_RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
+  const system = `${rules?.trim() || DEFAULT_RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
   const past = (historyTurns > 0 ? history.slice(-historyTurns) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
   return [
     { role: 'system', content: system },
