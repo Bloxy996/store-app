@@ -2293,6 +2293,8 @@ export default function App() {
                 lastNoteFileIdRef.current = id;
                 saveGraphSettings({ ...loadGraphSettings(), localMode: true });
                 openGraphInPane();
+                // On a phone Details is a drawer over the pane; get it out of the graph's way.
+                if (window.matchMedia('(max-width: 820px)').matches) toggleDetails();
               }}
               tab={detailsTab}
               onTab={setDetailsTab}
