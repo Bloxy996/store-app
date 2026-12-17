@@ -45,6 +45,11 @@ _(none)_
 
 ## Verify
 
+- **Sidebar tabs (left bar trimmed).** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. The activity bar shows Home, Files, Import / Export, Sparks, Chat, Codex, Asset library, Graph.
+  2. The sidebar has five icon tabs at its top: Files, Search, Outline, Tags, Bookmarks; each opens its panel.
+  3. Clicking a tag in Tags switches to Search with that tag.
+  4. On a phone, the Files button opens the sidebar on the tab last used.
 - **Import / Export panel (Compile + Tools merged).** Checked in Chrome with Drive stubbed at 1280px.
   1. The activity bar has one wrench icon, Import / Export, and no braces icon.
   2. In it, Compile to XML compiles the store and Apply changes applies a pasted reply, as before.

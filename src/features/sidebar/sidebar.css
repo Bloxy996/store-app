@@ -11,6 +11,33 @@
   max-width: 480px;
   overflow: hidden;
 }
+/* Tabs for the dock's own panels: files, search, outline, tags, bookmarks. */
+.side-tabs {
+  flex-shrink: 0;
+  display: flex;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.side-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ctl-h);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.side-tab:hover {
+  background: var(--bg-2);
+  color: var(--text-normal);
+}
+.side-tab.active {
+  background: var(--bg-3);
+  color: var(--text-normal);
+}
 .side-dock-panels {
   flex: 1;
   display: flex;

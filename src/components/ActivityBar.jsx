@@ -1,11 +1,12 @@
 import React from 'react';
 
-import { IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus, IconFolder, IconGraph, IconListTree, IconLoader, IconLogOut, IconRefresh, IconSearch, IconStar, IconTag, IconWrench, IconZap } from './icons.jsx';
+import { IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus, IconFolder, IconGraph, IconLoader, IconLogOut, IconRefresh, IconWrench, IconZap } from './icons.jsx';
 
 
 // ---------------------------------------------------------------------------
 // Activity bar — the thin left-most icon ribbon, mirroring Obsidian's icon
-// strip. Switches which panel the side dock shows.
+// strip. Opens the side dock (whose own tabs switch between files, search,
+// outline, tags and bookmarks), Import / Export, and the full-page views.
 // ---------------------------------------------------------------------------
 const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenSparks, onOpenChat, onOpenCommandPalette, onSync, syncing, onChangeFolder, onSignOut, folderName }) {
   const item = (view, Icon, label, extra) => (
@@ -25,11 +26,14 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         <button className="activity-btn" onClick={onOpenHome} title="Home and projects" aria-label="Home and projects">
           <IconHome size={19} />
         </button>
-        {item('explorer', IconFilePlus, 'Files')}
-        {item('search', IconSearch, 'Search')}
-        {item('toc', IconListTree, 'Outline')}
-        {item('tags', IconTag, 'Tags')}
-        {item('bookmarks', IconStar, 'Bookmarks')}
+        <button
+          className={`activity-btn ${activeView !== 'tools' ? 'active' : ''}`}
+          onClick={() => onSetView(activeView === 'tools' ? 'explorer' : activeView)}
+          title="Files, search, outline, tags, bookmarks"
+          aria-label="Files"
+        >
+          <IconFilePlus size={19} />
+        </button>
         {item('tools', IconWrench, 'Import / Export')}
         <button className="activity-btn" onClick={onOpenSparks} title="Sparks" aria-label="Sparks">
           <IconZap size={19} />
