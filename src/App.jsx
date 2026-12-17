@@ -5,8 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPalette, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSliders, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
-import { AccentColorPicker } from './features/accent/AccentColorPicker.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
 import { BookmarksPanel } from './features/bookmarks/BookmarksPanel.jsx';
@@ -52,9 +51,7 @@ import { OfflineConflictsPanel } from './features/offline/OfflineConflictsPanel.
 const HelpModal = lazy(() => import('./features/help/HelpModal.jsx').then((m) => ({ default: m.HelpModal })));
 const ToolsPanel = lazy(() => import('./features/tools/ToolsPanel.jsx').then((m) => ({ default: m.ToolsPanel })));
 const PaletteModal = lazy(() => import('./features/palette/PaletteModal.jsx').then((m) => ({ default: m.PaletteModal })));
-const FrontmatterSchemaSettings = lazy(() =>
-  import('./features/settings/FrontmatterSchemaSettings.jsx').then((m) => ({ default: m.FrontmatterSchemaSettings }))
-);
+const SettingsModal = lazy(() => import('./features/settings/SettingsModal.jsx').then((m) => ({ default: m.SettingsModal })));
 import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
@@ -103,25 +100,6 @@ export default function App() {
   const [showProxyFolderPicker, setShowProxyFolderPicker] = useState(false);
   const [themeMode, setThemeMode] = useThemeMode();
   const [accentColor, setAccentColor] = useAccentColor(themeMode);
-  const [accentPickerOpen, setAccentPickerOpen] = useState(false);
-  const accentPickerAnchorRef = useRef(null);
-  // The picker itself now renders through a portal into <body> (see
-  // AccentColorPicker), so it's no longer a DOM descendant of the anchor —
-  // the outside-click check below needs its own ref too, or clicking a
-  // swatch would register as "outside" and close the picker instantly.
-  const accentPickerPortalRef = useRef(null);
-  useEffect(() => {
-    if (!accentPickerOpen) return undefined;
-    const onDocMouseDown = (e) => {
-      const inAnchor = accentPickerAnchorRef.current && accentPickerAnchorRef.current.contains(e.target);
-      const inPortal = accentPickerPortalRef.current && accentPickerPortalRef.current.contains(e.target);
-      if (!inAnchor && !inPortal) {
-        setAccentPickerOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
-  }, [accentPickerOpen]);
   const [folder, setFolder] = useState(null);
   const [folderRestoring, setFolderRestoring] = useState(true);
   const [cachedFolderExists, setCachedFolderExists] = useState(false);
@@ -201,7 +179,7 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState(new Set());
   const [paletteMode, setPaletteMode] = useState(null); // null | 'commands' | 'switcher'
   const [helpOpen, setHelpOpen] = useState(false);
-  const [schemaSettingsOpen, setSchemaSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState(''); // '' = closed, else the open Settings section
   const [frontmatterSchema, setFrontmatterSchema] = useFrontmatterSchema();
   // Last real note that was active, tracked purely so opening the Graph
   // pane (which itself has no "note") can still center a local graph on
@@ -1751,6 +1729,7 @@ export default function App() {
   );
   const chatPage = useMemo(
     () => ({
+      onOpenSettings: setSettingsTab,
       tree,
       storeId: folder?.id || '',
       scopeId: scope.rootId,
@@ -1963,6 +1942,7 @@ export default function App() {
           setPaletteMode('switcher');
         }
       },
+      { id: 'settings', label: 'Open settings', icon: <IconSettings size={15} />, run: () => setSettingsTab('appearance') },
       { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
       { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
     ];
@@ -2177,33 +2157,10 @@ export default function App() {
               {folder.name}
             </span>
             <div className="vault-footer-actions">
-              <div className="accent-picker-anchor" ref={accentPickerAnchorRef}>
-                <button
-                  className="icon-btn"
-                  title="Theme and accent color"
-                  onClick={() => setAccentPickerOpen((v) => !v)}
-                >
-                  <IconPalette size={15} />
-                </button>
-                {accentPickerOpen && (
-                  <AccentColorPicker
-                    accent={accentColor}
-                    onChange={setAccentColor}
-                    themeMode={themeMode}
-                    onThemeMode={setThemeMode}
-                    onClose={() => setAccentPickerOpen(false)}
-                    anchorRef={accentPickerAnchorRef}
-                    pickerRef={accentPickerPortalRef}
-                  />
-                )}
-              </div>
-              <button className="icon-btn" title="Frontmatter properties" onClick={() => setSchemaSettingsOpen(true)}>
-                <IconSliders size={15} />
-              </button>
-              <button className="icon-btn" title="Keyboard shortcuts" onClick={() => setHelpOpen(true)}>
+              <button className="icon-btn" title="Help" onClick={() => setHelpOpen(true)}>
                 <IconHelp size={15} />
               </button>
-              <button className="icon-btn" title="Change store folder" onClick={handlePickFolder}>
+              <button className="icon-btn" title="Settings" onClick={() => setSettingsTab('appearance')}>
                 <IconSettings size={15} />
               </button>
             </div>
@@ -2347,12 +2304,22 @@ export default function App() {
           <HelpModal onClose={() => setHelpOpen(false)} />
         </Suspense>
       )}
-      {schemaSettingsOpen && (
+      {settingsTab && (
         <Suspense fallback={null}>
-          <FrontmatterSchemaSettings
+          <SettingsModal
+            tab={settingsTab}
+            onTab={setSettingsTab}
+            onClose={() => setSettingsTab('')}
+            appearance={{ accent: accentColor, onChange: setAccentColor, themeMode, onThemeMode: setThemeMode }}
             schema={frontmatterSchema}
-            onChange={setFrontmatterSchema}
-            onClose={() => setSchemaSettingsOpen(false)}
+            onSchema={setFrontmatterSchema}
+            store={{
+              folderName: folder?.name,
+              onChangeFolder: () => {
+                setSettingsTab('');
+                handlePickFolder();
+              }
+            }}
           />
         </Suspense>
       )}

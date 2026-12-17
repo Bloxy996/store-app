@@ -1,10 +1,10 @@
 import { useState } from 'react';
 
-import { IconTrash, IconX } from '../../components/icons.jsx';
+import { IconTrash } from '../../components/icons.jsx';
 import { DEFAULT_SCHEMA, parseChildrenByValue, serializeChildrenByValue } from '../../lib/frontmatterSchema.js';
 
 // ---------------------------------------------------------------------------
-// Settings -> Frontmatter properties. Lets a property's value options and
+// Settings -> Note properties. Lets a property's value options and
 // value -> child-property map (the GUIDE.md-style "picking `type: game`
 // adds `aliases`" behavior) be edited without touching JSON directly. Each
 // property is one row; the child-property map is edited as compact text
@@ -58,7 +58,7 @@ function PropertyRow({ prop, onChange, onDelete }) {
   );
 }
 
-function FrontmatterSchemaSettings({ schema, onChange, onClose }) {
+function FrontmatterSchemaSettings({ schema, onChange }) {
   const properties = schema.properties || [];
 
   const updateAt = (i, next) => {
@@ -77,32 +77,24 @@ function FrontmatterSchemaSettings({ schema, onChange, onClose }) {
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal fm-schema-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="fm-schema-header">
-          <h3>Frontmatter properties</h3>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <IconX size={16} />
-          </button>
-        </div>
-        <p className="muted fm-schema-intro">
-          These properties show as autocomplete suggestions when your cursor is inside a note's frontmatter. Give a
-          property a list of values to autocomplete them too, and optionally have picking one of those values add
-          more properties automatically.
-        </p>
-        <div className="fm-schema-list">
-          {properties.map((p, i) => (
-            <PropertyRow key={i} prop={p} onChange={(next) => updateAt(i, next)} onDelete={() => removeAt(i)} />
-          ))}
-        </div>
-        <div className="fm-schema-footer">
-          <button className="btn-secondary" onClick={addProperty}>
-            + Add property
-          </button>
-          <button className="btn-secondary" onClick={resetToDefault}>
-            Reset to default
-          </button>
-        </div>
+    <div>
+      <p className="muted fm-schema-intro">
+        These properties show as autocomplete suggestions when your cursor is inside a note's frontmatter. Give a
+        property a list of values to autocomplete them too, and optionally have picking one of those values add
+        more properties automatically.
+      </p>
+      <div className="fm-schema-list">
+        {properties.map((p, i) => (
+          <PropertyRow key={i} prop={p} onChange={(next) => updateAt(i, next)} onDelete={() => removeAt(i)} />
+        ))}
+      </div>
+      <div className="fm-schema-footer">
+        <button className="ui-btn" onClick={addProperty}>
+          + Add property
+        </button>
+        <button className="ui-btn ghost" onClick={resetToDefault}>
+          Reset to default
+        </button>
       </div>
     </div>
   );
