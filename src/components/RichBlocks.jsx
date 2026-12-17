@@ -1,17 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
-import katex from 'katex';
-import 'katex/dist/katex.min.css';
 
 // KaTeX math: `$inline$` and `$$block$$` (lib/markdownRender.jsx). Invalid
-// TeX renders as red source text instead of throwing.
-function MathView({ tex, block = false }) {
-  const html = katex.renderToString(tex, { displayMode: block, throwOnError: false, output: 'html' });
-  const Tag = block ? 'div' : 'span';
-  return <Tag className={block ? 'md-math-block' : 'md-math'} dangerouslySetInnerHTML={{ __html: html }} />;
+// TeX renders as red source text instead of throwing. KaTeX is its own
+// chunk, fetched the first time a note shows math; until it arrives the
+// TeX source is shown.
+let katexLib = null;
+let katexPromise = null;
+function loadKatex() {
+  if (!katexPromise) {
+    katexPromise = Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+      .then(([m]) => (katexLib = m.default))
+      .catch((err) => {
+        katexPromise = null;
+        throw err;
+      });
+  }
+  return katexPromise;
 }
 
-// Mermaid is several MB, and vite.config.js can't code-split it out of the
-// main bundle, so it loads from a CDN on first use (network needed once per
+function MathView({ tex, block = false }) {
+  const [ready, setReady] = useState(!!katexLib);
+  useEffect(() => {
+    if (ready) return undefined;
+    let live = true;
+    loadKatex().then(() => live && setReady(true), () => {});
+    return () => {
+      live = false;
+    };
+  }, [ready]);
+  const Tag = block ? 'div' : 'span';
+  const cls = block ? 'md-math-block' : 'md-math';
+  if (!ready) return <Tag className={cls}>{tex}</Tag>;
+  const html = katexLib.renderToString(tex, { displayMode: block, throwOnError: false, output: 'html' });
+  return <Tag className={cls} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+// Mermaid is several MB, so it loads from a CDN on first use (network needed once per
 // session) rather than being bundled. Pinned to an exact release: this code
 // runs inside the signed-in app, so it must never float to a new version
 // unreviewed. Bump deliberately.

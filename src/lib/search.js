@@ -156,11 +156,12 @@ function runVaultSearch(query, filesMeta, linkIndex, getBody, tagsByFileId, docT
 // query with path:, file:, line:, section: or [property] has no sparks.
 function searchSparks(query, sparks) {
   const c = parseSearchQuery(query);
-  if (c.path.length || c.file.length || c.property.length || c.line.length || c.section.length) return { sparks: [], terms: [] };
+  if (c.path.length || c.file.length || c.property.length || c.line.length || c.section.length) return { sparks: [], terms: [], tags: [] };
   const wanted = [...c.term, ...c.phrase];
-  if (!wanted.length && !c.tag.length) return { sparks: [], terms: [] };
+  if (!wanted.length && !c.tag.length) return { sparks: [], terms: [], tags: [] };
   return {
     terms: wanted,
+    tags: c.tag,
     sparks: sparks.filter((s) => {
       const tags = (s.tags || []).map((t) => t.toLowerCase());
       if (c.tag.some((v) => !tags.some((t) => t === v || t.startsWith(v + '/')))) return false;
