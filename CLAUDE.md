@@ -40,8 +40,13 @@ caching, or anything else that's a better fit there than in the browser.
   `string-similarity-js`, and `nspell`/`dictionary-en` for spell check).
   Scoring differs from the old Python version
   (Dice vs Ratcliff/Obershelp; see `statementsEngine.js`'s header). The
-  model weights (Hugging Face CDN) load at runtime on first use, not
-  precached, so first use needs network once. `@xenova/transformers` is
+  model weights load at runtime on first use, not precached, so first
+  use needs network once. The build (`scripts/fetch-model.mjs`) puts them
+  and the ONNX runtime's `.wasm` files under `public/models/` and
+  `public/ort/` (git-ignored, downloads kept in
+  `node_modules/.cache/store-models`) so the site serves them itself;
+  `lib/embedModel.js` uses that copy first and huggingface.co / jsDelivr
+  when the build could not fetch it or it fails to load. `@xenova/transformers` is
   only in the worker's own chunk, not the main bundle. This backend has no
   compute-heavy route anymore, and no reason to reach for Python again
   unless something genuinely needs a library with no JS/browser
@@ -439,6 +444,7 @@ server gzips responses (`compression` in `server/src/app.js`).
 index.html                          — Vite entry; loads Google Identity script, mounts src/main.jsx
 vite.config.js                      — Vite + vite-plugin-pwa; GitHub Pages base path; build-time __APP_VERSION__
 public/                             — PWA icons, _nojekyll
+scripts/fetch-model.mjs             — pre-build: meaning model + ONNX runtime into public/
 
 src/
   main.jsx, App.jsx                 — root + composition root (auth, pane tree, buffers, modals, handlers — 3.7)

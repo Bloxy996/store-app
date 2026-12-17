@@ -6,6 +6,10 @@ reader/context.txt
 reader/aggregated.txt
 node_modules
 
+# written by scripts/fetch-model.mjs at build time
+public/models/
+public/ort/
+
 # android/ — standalone Gradle project, own build outputs/local config
 android/.gradle/
 android/local.properties

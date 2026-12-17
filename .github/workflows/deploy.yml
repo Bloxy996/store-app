@@ -30,6 +30,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # After npm ci, which empties node_modules. Saves the model download
+      # (scripts/fetch-model.mjs) between deploys.
+      - name: Restore the meaning model files
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/store-models
+          key: store-models-${{ hashFiles('scripts/fetch-model.mjs') }}
+
       - name: Build
         run: npm run build
         env:
