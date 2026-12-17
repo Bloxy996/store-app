@@ -69,12 +69,30 @@ function timelineText(content) {
     .join('\n\n');
 }
 
+// A long cell or note is one line here; readers that cut text into passages
+// drop the tail of an overlong line, so those are broken at spaces.
+const LINE_MAX = 600;
+function wrapLongLines(text) {
+  return text
+    .split('\n')
+    .map((line) => {
+      const parts = [];
+      let rest = line;
+      while (rest.length > LINE_MAX) {
+        const at = rest.lastIndexOf(' ', LINE_MAX);
+        const cut = at > 0 ? at : LINE_MAX;
+        parts.push(rest.slice(0, cut));
+        rest = rest.slice(cut).trimStart();
+      }
+      parts.push(rest);
+      return parts.join('\n');
+    })
+    .join('\n');
+}
+
 function fileText(kind, content, nameOf = () => '') {
-  if (kind === 'database') return databaseText(content);
-  if (kind === 'canvas') return canvasText(content, nameOf);
-  if (kind === 'flowchart') return flowText(content);
-  if (kind === 'timeline') return timelineText(content);
-  return '';
+  const text = kind === 'database' ? databaseText(content) : kind === 'canvas' ? canvasText(content, nameOf) : kind === 'flowchart' ? flowText(content) : kind === 'timeline' ? timelineText(content) : '';
+  return wrapLongLines(text);
 }
 
 export { READABLE_KINDS, fileText };
