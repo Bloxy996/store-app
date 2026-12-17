@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 
 import { IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { SPARK_KINDS, SPARK_KIND_LABELS, addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isImageSpark, makeSparkId, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
+import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isImageSpark, makeSparkId, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 import { SparkEditRow } from './SparkEditRow.jsx';
 import { SparkImageCard, SparkLightbox } from './SparkImages.jsx';
@@ -67,7 +67,6 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, selectable, sel
         )}
         <div className="spark-row-meta">
           {score !== undefined && <span className="spark-row-score" title="Similarity to the phrase">{score.toFixed(2)}</span>}
-          {s.kind && <span className="spark-kind-badge">{SPARK_KIND_LABELS[s.kind]}</span>}
           {showCategory && <span className="spark-row-category">{s.category}</span>}
           <SparkTagEditor tags={s.tags} known={knownTags} disabled={busy} onAdd={(tags) => onAddTags(s.id, tags)} onRemove={(tag) => onRemoveTag(s.id, tag)} onPick={onPickTag} />
           {(s.linkedFileIds || []).map((fid) => {
@@ -103,7 +102,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [importOpen, setImportOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
   // Triage (page only): a kind filter and the ticked sparks.
-  const [kindFilter, setKindFilter] = useState('all');
   // '' = any; otherwise only sparks carrying this tag.
   const [tagFilter, setTagFilter] = useState(tagRequest?.tag || '');
   const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
@@ -151,7 +149,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     const tagged = sparksRef.current.filter((s) => hasSparkTag(s, tagRequest.tag));
     setTagFilter(tagRequest.tag);
     setActiveCategory(ALL);
-    setKindFilter('all');
     setQuery('');
     // Only leave the current view when it has no spark with the tag.
     const hasText = tagged.some((s) => !isImageSpark(s));
@@ -165,11 +162,11 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   useEffect(() => {
     setSelected(new Set());
     setShown(PAGE_SIZE);
-  }, [activeCategory, focusFileId, kindFilter, activeTag, query, view]);
+  }, [activeCategory, focusFileId, activeTag, query, view]);
   // Result of a "Similar" search: scores for the list as it was when the
   // search ran. Dropped as soon as the list or the phrase changes.
   const [similar, setSimilar] = useState(null);
-  useEffect(() => setSimilar(null), [activeCategory, focusFileId, kindFilter, activeTag, query, view]);
+  useEffect(() => setSimilar(null), [activeCategory, focusFileId, activeTag, query, view]);
   useEffect(() => setSpelling(null), [activeCategory, focusFileId, view]);
 
   // The list before the text filter: what a Similar search runs against.
@@ -194,7 +191,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const imageCount = useMemo(() => scoped.filter(isImageSpark).length, [scoped]);
   const visible = useMemo(() => {
     let list = scoped.filter((s) => isImageSpark(s) === images);
-    if (page && kindFilter !== 'all') list = list.filter((s) => (s.kind || 'none') === kindFilter);
     if (activeTag) list = list.filter((s) => hasSparkTag(s, activeTag));
     visibleAllRef.current = list;
     if (similar) {
@@ -207,7 +203,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     // together keep their document order); then the similarity-sorted ones
     // in their stored order, which is the order a sort gave them.
     return [...list.filter((s) => !s.sorted).sort((a, b) => b.createdAt - a.createdAt), ...list.filter((s) => s.sorted)];
-  }, [scoped, images, page, kindFilter, activeTag, query, similar]);
+  }, [scoped, images, page, activeTag, query, similar]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   // Ticking with Shift held selects everything between this and the last tick.
@@ -496,11 +492,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     onChange={(e) => setSelected(e.target.checked ? new Set(visible.map((s) => s.id)) : new Set())}
                   />
                 </label>
-                {[['all', 'All'], ...SPARK_KINDS, ['none', 'No kind']].map(([id, label]) => (
-                  <button key={id} className={`spark-kind-filter ${kindFilter === id ? 'active' : ''}`} onClick={() => setKindFilter(id)}>
-                    {label}
-                  </button>
-                ))}
                 {knownTags.length > 0 && (
                   <select className={`spark-tag-filter ${activeTag ? 'active' : ''}`} aria-label="Filter by tag" title="Show only sparks with this tag" value={activeTag} onChange={(e) => setTagFilter(e.target.value)}>
                     <option value="">Any tag</option>

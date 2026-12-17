@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { IconChevronDown, IconEdit, IconImage, IconLink2, IconLoader, IconTrash, IconX } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
-import { SPARK_KIND_LABELS } from '../../lib/sparkStore.js';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // Image sparks: a spark whose main content is one or more pictures
@@ -78,7 +77,6 @@ const SparkImageCard = React.memo(function SparkImageCard({ spark: s, index, tok
       <div className="spark-image-body">
         {s.text && <div className="spark-image-caption">{s.text}</div>}
         <div className="spark-row-meta">
-          {s.kind && <span className="spark-kind-badge">{SPARK_KIND_LABELS[s.kind]}</span>}
           {showCategory && <span className="spark-row-category">{s.category}</span>}
           <SparkTagEditor tags={s.tags} known={knownTags} disabled={busy} onAdd={(tags) => onAddTags(s.id, tags)} onRemove={(tag) => onRemoveTag(s.id, tag)} onPick={onPickTag} />
           {(s.linkedFileIds || []).map((fid) => {

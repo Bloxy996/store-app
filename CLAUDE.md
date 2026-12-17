@@ -181,10 +181,10 @@ strip point working.
 ### 3.9 Sparks
 
 Sparks are also the raw-idea inbox. A spark line may carry an optional
-`~meta` field (`sparkStore.js` header): `kind` (idea / reference / resource /
-setting rule), `untriaged` (in the Inbox; set on capture and import) and
+`~meta` field (`sparkStore.js` header): `untriaged` (in the Inbox; set on capture and import) and
 `noteId` (the note it was promoted to). `features/sparks/SparkTriage.jsx`
-holds the selection bar (mark as, move, merge, Make note, Send to game,
+holds the selection bar (mark as, which adds one of the `SPARK_KINDS` tags:
+a spark's kind is an ordinary tag, and an old `k=` field is read as one; move, merge, Make note, Send to game,
 delete) and the Word importer (`lib/docxImport.js`, no unzip dependency).
 Ideas are plain notes in General's `Ideas/` folder, not a data structure;
 games reference them with wikilinks. A heading's imported images become

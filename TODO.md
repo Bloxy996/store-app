@@ -41,6 +41,10 @@ _(none)_
 
 ## Verify
 
+- **Spark kind is an ordinary tag.** Checked in Chrome with Drive stubbed at 1280px only; an old spark with a kind was read in a script, not in the app.
+  1. Sparks → All sparks, tick a spark, click Setting rule under Mark as: the spark gets a "setting rule" tag chip and leaves Inbox.
+  2. The row of All / Idea / Reference / … filter buttons is gone; pick the tag in the tag dropdown instead.
+  3. A spark marked with a kind before this change shows that kind as a tag.
 - **Bookmarks on Home.** Checked in Chrome with Drive stubbed at 1280px only.
   1. Star a note (star button in the pane header), then open Home: a Bookmarks row lists it between General and Game projects.
   2. Click it: the note opens. With no bookmarks the row is absent.

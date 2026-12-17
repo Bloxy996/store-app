@@ -21,7 +21,8 @@
 //   id \t createdAt \t category \t linkedFileIds(comma) \t imageFileIds(comma) [\t ~meta] \t text
 //
 // `~meta` is an optional extra field, written only when a spark has triage
-// data: `~k=<kind>;u=1;n=<noteFileId>;t=<tag>,<tag>` (kind: see SPARK_KINDS;
+// data: `~u=1;n=<noteFileId>;t=<tag>,<tag>` (an old `k=<kind>` is read as a
+// tag, see SPARK_KINDS, and not written back;
 // u: waiting in the triage inbox; n: the note this spark was promoted to;
 // t: the spark's tags, kept here and never in its text). Lines without it
 // are exactly the old format.
@@ -45,14 +46,15 @@ const SPARK_INBOX_PREFIX = 'spark-inbox-';
 // Order of the categories in the Sparks list: a JSON array of full paths.
 const SPARK_CATEGORY_ORDER_FILE_NAME = 'spark-categories.json';
 
-// What a spark turned out to be, set while triaging.
+// What a spark turned out to be, set while triaging: ordinary tags that the
+// selection bar offers as one-click buttons. [old `k=` value, tag].
 const SPARK_KINDS = [
-  ['idea', 'Idea'],
-  ['reference', 'Reference'],
-  ['resource', 'Resource'],
-  ['rule', 'Setting rule']
+  ['idea', 'idea'],
+  ['reference', 'reference'],
+  ['resource', 'resource'],
+  ['rule', 'setting rule']
 ];
-const SPARK_KIND_LABELS = Object.fromEntries(SPARK_KINDS);
+const SPARK_KIND_TAGS = Object.fromEntries(SPARK_KINDS);
 
 const FIELD_SEP = '\t';
 const LINE_SEP = '\n';
@@ -123,11 +125,10 @@ function parseSparkFile(raw) {
           });
       }
       return {
-        kind: SPARK_KIND_LABELS[meta.k] ? meta.k : '',
         untriaged: meta.u === '1',
         noteId: meta.n || '',
         sorted: meta.s === '1',
-        tags: cleanSparkTags(meta.t),
+        tags: cleanSparkTags([...String(meta.t || '').split(','), SPARK_KIND_TAGS[meta.k] || '']),
         id: id || makeSparkId(),
         createdAt: Number(createdAt) || Date.now(),
         category: category || '',
@@ -142,7 +143,6 @@ function parseSparkFile(raw) {
 
 function sparkMetaField(s) {
   const parts = [];
-  if (s.kind) parts.push(`k=${s.kind}`);
   if (s.untriaged) parts.push('u=1');
   if (s.noteId) parts.push(`n=${s.noteId}`);
   if (s.sorted) parts.push('s=1');
@@ -262,8 +262,7 @@ function dedupeSparks(sparks, scopeIds) {
     kept.set(first.id, {
       ...first,
       text: best.text,
-      kind: first.kind || others.find((s) => s.kind)?.kind || '',
-      noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
+        noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
       // Out of the Inbox as soon as any copy of it was triaged.
       untriaged: group.every((s) => s.untriaged),
       tags: cleanSparkTags(group.flatMap((s) => s.tags || [])),
@@ -320,7 +319,6 @@ function mergeSparks(sparks, ids) {
   const merged = {
     ...first,
     text: texts.join(' / '),
-    kind: first.kind || others.find((s) => s.kind)?.kind || '',
     noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
     imageFileIds: Array.from(new Set(picked.flatMap((s) => s.imageFileIds || []))),
     tags: cleanSparkTags(picked.flatMap((s) => s.tags || [])),
@@ -512,7 +510,7 @@ export { isImageSpark, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasS
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,
   SPARK_KINDS,
-  SPARK_KIND_LABELS,
+  SPARK_KIND_TAGS,
   makeSparkId,
   sanitizeSparkField,
   safeFileName,
