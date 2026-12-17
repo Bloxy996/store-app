@@ -337,7 +337,7 @@ async function askModel({ providerId, cfg, messages, signal, onDelta = () => {},
   // server, which passes them on (server/src/routes/chat.js). Anything but
   // a relayed reply (no server, not signed in there, an older server) falls
   // back to asking the service directly.
-  const relayUrl = RELAYED[providerId] === base && BACKEND_URL ? `${BACKEND_URL}/api/chat/relay/${providerId}` : '';
+  const relayUrl = RELAYED[providerId] === base ? `${BACKEND_URL || ''}/api/chat/relay/${providerId}` : '';
   const send = async (b) => {
     if (relayUrl) {
       try {
