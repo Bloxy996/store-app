@@ -21,6 +21,8 @@ import { runSimilarityJob } from '../lib/similarity.js';
 //   - What its model still had to read it uploads as new files, if that is
 //     SHARE_MIN or more (a few edited passages are quicker to read again
 //     than to fetch).
+//   - A device that finds no files at all uploads everything it has, so
+//     one that read the store before sharing existed still shares it.
 //   - Past TIDY_ABOVE files, a device that holds everything writes the
 //     current store's vectors afresh and bins the old files, which also
 //     drops vectors of text that no longer exists.
@@ -47,20 +49,28 @@ function saveTaken(folderId, ids) {
   }
 }
 
+// The file listing can be older than this session's own uploads and
+// deletions, so both are remembered here.
+const uploadedHere = new Set();
+const binnedHere = new Set();
+
 async function upload(token, folderId, buffers) {
   const ids = [];
   for (const buffer of buffers) {
     const name = `${SHARED_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.bin`;
     const made = await driveUploadBinary(token, folderId, new File([buffer], name, { type: 'application/octet-stream' }));
     ids.push(made.id);
+    uploadedHere.add(made.id);
   }
   return ids;
 }
 
-async function warmStore({ token, storeFolderId, sharedFiles, texts }) {
+// `texts`: what to read now. `allTexts`: every text of the store.
+async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = texts }) {
   const share = !!storeFolderId && !isProxy(token);
   if (!share) return runSimilarityJob('warm', { texts });
 
+  sharedFiles = sharedFiles.filter((f) => !binnedHere.has(f.id));
   const taken = loadTaken(storeFolderId);
   const waiting = sharedFiles.filter((f) => !taken.has(f.id));
   let shared = [];
@@ -78,15 +88,24 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts }) {
   const { fresh, freshCount } = await runSimilarityJob('warm', { texts, shared }, undefined, shared);
   // Keep only ids that still exist, plus the ones just taken.
   const live = new Set(sharedFiles.map((f) => f.id));
-  [...taken].forEach((id) => live.has(id) || taken.delete(id));
-  if (freshCount >= SHARE_MIN) (await upload(token, storeFolderId, fresh)).forEach((id) => taken.add(id));
+  [...taken].forEach((id) => live.has(id) || uploadedHere.has(id) || taken.delete(id));
+  let made = [];
+  if (!sharedFiles.length && !taken.size) made = await upload(token, storeFolderId, await runSimilarityJob('pack', { texts: allTexts }));
+  else if (freshCount >= SHARE_MIN) made = await upload(token, storeFolderId, fresh);
+  made.forEach((id) => taken.add(id));
   saveTaken(storeFolderId, taken);
 
   if (sharedFiles.length > TIDY_ABOVE && sharedFiles.every((f) => taken.has(f.id))) {
-    const all = await runSimilarityJob('pack', { texts });
+    const all = await runSimilarityJob('pack', { texts: allTexts });
     (await upload(token, storeFolderId, all)).forEach((id) => taken.add(id));
     saveTaken(storeFolderId, taken);
-    await Promise.all(sharedFiles.map((f) => driveTrashItem(token, f.id).catch(() => {})));
+    await Promise.all(
+      sharedFiles.map((f) =>
+        driveTrashItem(token, f.id)
+          .then(() => binnedHere.add(f.id))
+          .catch(() => {})
+      )
+    );
   }
   return null;
 }
@@ -111,11 +130,12 @@ function useEmbeddingWarmup({ ready, token, storeFolderId, internalFiles, notes,
         notes.map((n) => ({ id: n.id, path: n.name, content: getBody(n.id) })),
         sparks
       );
-      const texts = passages.map((p) => p.embedText).filter((t) => !sent.current.has(t));
+      const allTexts = passages.map((p) => p.embedText);
+      const texts = allTexts.filter((t) => !sent.current.has(t));
       if (!texts.length) return;
       running.current = true;
       const sharedFiles = (filesRef.current || []).filter((f) => f.name.startsWith(SHARED_PREFIX) && f.parents?.[0] === storeFolderId);
-      warmStore({ token, storeFolderId, sharedFiles, texts })
+      warmStore({ token, storeFolderId, sharedFiles, texts, allTexts })
         .then(() => texts.forEach((t) => sent.current.add(t)))
         .catch(() => {})
         .finally(() => {
