@@ -4,11 +4,24 @@ import { IconLoader, IconTrash } from '../../components/icons.jsx';
 import { CanvasFilePickerModal } from './CanvasFilePickerModal.jsx';
 import { CanvasEdgesLayer, CanvasNode } from './CanvasNode.jsx';
 import { CanvasToolbar } from './CanvasToolbar.jsx';
-import { CANVAS_COLORS, CANVAS_CONNECT_NEAR_PX, CANVAS_GRID_SIZE, CANVAS_MIN_H, CANVAS_MIN_W, CANVAS_MOVE_THRESHOLD, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, canvasHitTest, canvasNearestSide, canvasNodeRect, canvasNodesNear, canvasOppositeSide, canvasSideAnchor, canvasSnap, parseCanvasContent, serializeCanvasState } from './canvasState.js';
+import { CANVAS_COLORS, CANVAS_SHAPES, CANVAS_SHAPE_LABELS, CANVAS_CONNECT_NEAR_PX, CANVAS_GRID_SIZE, CANVAS_MIN_H, CANVAS_MIN_W, CANVAS_MOVE_THRESHOLD, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, canvasHitTest, canvasNearestSide, canvasNodeRect, canvasNodesNear, canvasOppositeSide, canvasSideAnchor, canvasSnap, parseCanvasContent, serializeCanvasState } from './canvasState.js';
 import { clamp } from '../../lib/mathUtils.js';
 import { uid } from '../../lib/paneTree.js';
 import { opensInEditorPane } from '../../lib/vaultConfig.js';
 
+
+function ShapeGlyph({ shape }) {
+  const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 };
+  return (
+    <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+      {shape === 'ellipse' && <ellipse cx="9" cy="7" rx="7.5" ry="5" {...p} />}
+      {shape === 'diamond' && <polygon points="9,1.5 16.5,7 9,12.5 1.5,7" {...p} />}
+      {shape === 'note' && <polygon points="1.5,2 13,2 16.5,5.5 16.5,12 1.5,12" {...p} />}
+      {shape === 'card' && <path d="M1.5 2h15v10h-15z M4 5.5h7 M4 8.5h5" {...p} />}
+      {(shape === 'rect' || shape === 'round') && <rect x="1.5" y="2" width="15" height="10" rx={shape === 'round' ? 5 : 1.5} {...p} />}
+    </svg>
+  );
+}
 
 function CanvasView({ file, content, onChange, handlers, linkIndex, loading, allFiles }) {
   const [state, setState] = useState(() => parseCanvasContent(content));
@@ -174,6 +187,18 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
     setSelectedIds(new Set());
   }, [selectedIds, selectedEdgeId, commit]);
 
+  // Shape applies to text cards only; 'card' (the plain card) is stored as no shape.
+  const selectedTextNodes = state.nodes.filter((n) => selectedIds.has(n.id) && n.type === 'text');
+  const setSelectionShape = (shape) => {
+    commit((s) => ({
+      ...s,
+      nodes: s.nodes.map((n) => {
+        if (!selectedIds.has(n.id) || n.type !== 'text') return n;
+        const { shape: _old, ...rest } = n;
+        return shape === 'card' ? rest : { ...rest, shape };
+      })
+    }));
+  };
   const setSelectionColor = (color) => {
     if (!selectedIds.size) return;
     commit((s) => ({ ...s, nodes: s.nodes.map((n) => (selectedIds.has(n.id) ? { ...n, color } : n)) }));
@@ -621,13 +646,30 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
           )}
         </div>
         {selectionBounds && (
-          <div className="canvas-selection-toolbar" style={{ left: Math.max(4, selectionBounds.x), top: Math.max(4, selectionBounds.y - 40) }}>
+          <div className="canvas-selection-toolbar" style={{ left: Math.max(4, Math.min(selectionBounds.x, (containerRef.current?.clientWidth || 0) - 360)), top: Math.max(4, selectionBounds.y - 40) }}>
             {CANVAS_COLORS.map((c) => (
               <button key={c} className="canvas-color-swatch" style={{ background: c }} onClick={() => setSelectionColor(c)} title="Set color" />
             ))}
             <button className="canvas-color-swatch canvas-color-none" onClick={() => setSelectionColor(null)} title="Clear color">
               ×
             </button>
+            {selectedTextNodes.length > 0 && (
+              <>
+                <span className="canvas-selection-sep" />
+                {['card', ...CANVAS_SHAPES].map((shape) => (
+                  <button
+                    key={shape}
+                    className={`canvas-shape-btn ${selectedTextNodes.every((n) => (n.shape || 'card') === shape) ? 'active' : ''}`}
+                    title={`Shape: ${CANVAS_SHAPE_LABELS[shape]}`}
+                    aria-label={`Shape: ${CANVAS_SHAPE_LABELS[shape]}`}
+                    onClick={() => setSelectionShape(shape)}
+                  >
+                    <ShapeGlyph shape={shape} />
+                  </button>
+                ))}
+                <span className="canvas-selection-sep" />
+              </>
+            )}
             <button className="icon-btn" onClick={deleteSelection} title="Delete">
               <IconTrash size={14} />
             </button>

@@ -7,7 +7,7 @@
 // CANVAS_EXTENSIONS near the top of this file). Schema:
 //
 //   { nodes: [
-//       { id, type:'text',  x,y,width,height, color, text },
+//       { id, type:'text',  x,y,width,height, color, text, shape },  // shape: CANVAS_SHAPES; absent = a plain card, text top-left
 //       { id, type:'file',  x,y,width,height, color, file: <driveFileId> },
 //       { id, type:'link',  x,y,width,height, color, url },
 //       { id, type:'group', x,y,width,height, color, label }
@@ -44,6 +44,51 @@ function canvasSnap(value, enabled) {
 }
 
 
+// Shapes a text card can take, so a flowchart is a board of shaped cards.
+const CANVAS_SHAPES = ['rect', 'round', 'diamond', 'ellipse', 'note'];
+const CANVAS_SHAPE_LABELS = { card: 'Card (text from the top left)', rect: 'Box', round: 'Rounded (start / end)', diamond: 'Diamond (decision)', ellipse: 'Oval (state)', note: 'Note' };
+
+// The older flowchart document (.flow, see features/flowchart/flowState.js)
+// as a board: shapes become shaped text cards, tones become card colours,
+// arrows leave and arrive on the sides facing each other.
+const FLOW_TONE_COLORS = { accent: 'var(--accent)', green: '#5ca874', amber: '#cca048', red: '#cc6060' };
+function isFlowDocument(p) {
+  const nodes = Array.isArray(p?.nodes) ? p.nodes : [];
+  return nodes.length > 0 ? nodes.every((n) => n && !n.type) : p?.version === 1 && Array.isArray(p?.edges) && !('tracks' in p);
+}
+function flowToCanvas(p) {
+  const nodes = (p.nodes || [])
+    .filter((n) => n && n.id)
+    .map((n) => ({
+      id: String(n.id),
+      type: 'text',
+      x: Number(n.x) || 0,
+      y: Number(n.y) || 0,
+      width: Math.max(40, Number(n.w) || 140),
+      height: Math.max(30, Number(n.h) || 60),
+      text: String(n.text ?? ''),
+      shape: CANVAS_SHAPES.includes(n.shape) ? n.shape : 'rect', // an explicit 'rect' keeps the text centred like the other shapes
+      ...(FLOW_TONE_COLORS[n.tone] ? { color: FLOW_TONE_COLORS[n.tone] } : {})
+    }));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const seen = new Set();
+  const edges = (Array.isArray(p.edges) ? p.edges : [])
+    .filter((e) => e && e.id && byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
+    .map((e) => {
+      const a = canvasNodeRect(byId.get(e.from));
+      const b = canvasNodeRect(byId.get(e.to));
+      const across = Math.abs(b.cx - a.cx) >= Math.abs(b.cy - a.cy);
+      let fromSide = across ? (b.cx >= a.cx ? 'right' : 'left') : b.cy >= a.cy ? 'bottom' : 'top';
+      let toSide = canvasOppositeSide(fromSide);
+      // The return arrow of a pair that point at each other takes the other axis, so the two don't lie on one path.
+      const key = `${e.from}>${e.to}`;
+      if (seen.has(`${e.to}>${e.from}`) || seen.has(key)) fromSide = toSide = across ? 'bottom' : 'right';
+      seen.add(key);
+      return { id: String(e.id), fromNode: e.from, fromSide, toNode: e.to, toSide, ...(e.label ? { label: String(e.label) } : {}) };
+    });
+  return { nodes, edges };
+}
+
 function makeDefaultCanvasState() {
   return { nodes: [], edges: [] };
 }
@@ -55,6 +100,7 @@ function parseCanvasContent(content) {
   if (!content || !content.trim()) return makeDefaultCanvasState();
   try {
     const p = JSON.parse(content);
+    if (isFlowDocument(p)) return flowToCanvas(p);
     const nodes = Array.isArray(p?.nodes)
       ? p.nodes.filter((n) => n && n.id && n.type).map((n) => ({
           width: CANVAS_MIN_W,
@@ -163,4 +209,4 @@ function canvasEdgePath(from, fromSide, to, toSide) {
 // reveal while dragging a connection — see canvasNodesNear.
 const CANVAS_CONNECT_NEAR_PX = 70;
 
-export { CANVAS_MIN_W, CANVAS_MIN_H, CANVAS_COLORS, CANVAS_ZOOM_MIN, CANVAS_ZOOM_MAX, CANVAS_MOVE_THRESHOLD, CANVAS_CONNECT_NEAR_PX, CANVAS_GRID_SIZE, makeDefaultCanvasState, parseCanvasContent, serializeCanvasState, canvasNodeRect, canvasSideAnchor, canvasOppositeSide, canvasNearestSide, canvasHitTest, canvasNodesNear, canvasEdgePath, canvasSnap };
+export { CANVAS_SHAPES, CANVAS_SHAPE_LABELS, CANVAS_MIN_W, CANVAS_MIN_H, CANVAS_COLORS, CANVAS_ZOOM_MIN, CANVAS_ZOOM_MAX, CANVAS_MOVE_THRESHOLD, CANVAS_CONNECT_NEAR_PX, CANVAS_GRID_SIZE, makeDefaultCanvasState, parseCanvasContent, serializeCanvasState, canvasNodeRect, canvasSideAnchor, canvasOppositeSide, canvasNearestSide, canvasHitTest, canvasNodesNear, canvasEdgePath, canvasSnap };

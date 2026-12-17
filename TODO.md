@@ -41,6 +41,14 @@ _(none)_
 
 ## Verify
 
+- **Boards take over flowcharts.** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. On a board, select a text card: the bar above it has six shape buttons after the colours. Each one reshapes the card (plain card, box, rounded, diamond, oval, note); the choice survives a reload.
+  2. Open an existing `.flow` file: it opens in the board editor with the same shapes, colours, arrows and arrow labels. Nothing is saved until you change it.
+  3. Move a shape in it and reload: the chart is unchanged apart from the move.
+  4. The add menu and command palette no longer offer "New flowchart".
+  5. Ask Chat about a `.flow` file: it is still read.
+  Not checked: real Drive, a real phone, a large flowchart, Chat reading a `.flow` file. Gone with the old editor: SVG/PNG export of a flowchart and Connect mode.
+
 - **Sidebar tabs (left bar trimmed).** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. The activity bar shows Home, Files, Import / Export, Sparks, Chat, Codex, Asset library, Graph.
   2. The sidebar has five icon tabs at its top: Files, Search, Outline, Tags, Bookmarks; each opens its panel.

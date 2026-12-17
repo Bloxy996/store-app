@@ -6,7 +6,6 @@
 // ---------------------------------------------------------------------------
 import { parseDatabaseContent } from '../features/database/dbState.js';
 import { parseCanvasContent } from '../features/canvas/canvasState.js';
-import { parseFlow } from '../features/flowchart/flowState.js';
 import { parseTimeline } from '../features/timeline/timelineState.js';
 
 const READABLE_KINDS = { database: 'database', canvas: 'board', flowchart: 'flowchart', timeline: 'timeline' };
@@ -43,14 +42,6 @@ function canvasText(content, nameOf) {
   const cards = nodes.map(text).filter(Boolean);
   const arrows = edges.filter((e) => short.get(e.fromNode) && short.get(e.toNode)).map((e) => `"${short.get(e.fromNode)}" leads to "${short.get(e.toNode)}"${e.label ? ` (${one(e.label)})` : ''}`);
   return [...cards, arrows.join('\n')].filter(Boolean).join('\n\n');
-}
-
-function flowText(content) {
-  const { nodes, edges } = parseFlow(content);
-  const short = new Map(nodes.map((n) => [n.id, one(n.text).slice(0, 80)]));
-  const boxes = nodes.map((n) => one(n.text)).filter(Boolean);
-  const arrows = edges.filter((e) => short.get(e.from) && short.get(e.to)).map((e) => `"${short.get(e.from)}" leads to "${short.get(e.to)}"${e.label ? ` (${one(e.label)})` : ''}`);
-  return [boxes.join('\n'), arrows.join('\n')].filter(Boolean).join('\n\n');
 }
 
 // One block per track, events in file order, each with its date, note and what it follows.
@@ -91,7 +82,7 @@ function wrapLongLines(text) {
 }
 
 function fileText(kind, content, nameOf = () => '') {
-  const text = kind === 'database' ? databaseText(content) : kind === 'canvas' ? canvasText(content, nameOf) : kind === 'flowchart' ? flowText(content) : kind === 'timeline' ? timelineText(content) : '';
+  const text = kind === 'database' ? databaseText(content) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf) : kind === 'timeline' ? timelineText(content) : '';
   return wrapLongLines(text);
 }
 
