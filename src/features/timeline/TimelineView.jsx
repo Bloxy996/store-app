@@ -386,7 +386,7 @@ function TimelinePage({ page, handlers, allFiles, getBody }) {
   const onChange = useCallback((text) => page.onSave(JSON.parse(text)), [page.onSave]);
   // Nothing to edit until the saved timeline has been read: edits made
   // before that could not be saved.
-  if (!page.ready) return page.readFailed ? <p className="tl-unavailable">Couldn't read the saved timeline. Sync, then open Timeline again.</p> : <div className="note-loading-bar" aria-hidden="true" />;
+  if (!page.ready) return page.readFailed ? <p className="tl-unavailable">Couldn't read the saved timeline. Reload the page to try again.</p> : <div className="note-loading-bar" aria-hidden="true" />;
   return <TimelineView key={page.scopeId} content={content} onChange={onChange} loading={!page.ready} handlers={handlers} allFiles={allFiles} getBody={getBody} scopeName={page.scopeName} />;
 }
 
