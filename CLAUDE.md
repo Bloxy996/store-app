@@ -459,7 +459,7 @@ src/
   features/
     onboarding/     OnboardingFlow, ProxyFolderBrowser (proxy-mode folder pick)
     sidebar/        ExplorerPanel (file tree, add menu); search/ SearchPanel; tags/ TagsPanel;
-                     bookmarks/ BookmarksPanel; toc/ TocPanel
+                     bookmarks/ BookmarksPanel
     sparks/         sparkStore-backed SparksPanel.jsx, SparkCaptureForm.jsx, SparkQuickCapture.jsx,
                      SparkTriage.jsx, SparkFileMentions.jsx, SparkLookupPanel.jsx, SparkFinder.jsx (3.9)
     tools/          ToolsPanel.jsx — the Import / Export panel (3.10)

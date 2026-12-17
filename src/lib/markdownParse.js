@@ -173,4 +173,20 @@ function coercePropertyValue(raw) {
   return value;
 }
 
-export { parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue };
+// A note's headings, in order, for the Details sidebar's Outline.
+function extractHeadings(content) {
+  const { body } = parseFrontmatter(content || '');
+  const lines = body.split('\n');
+  const headings = [];
+  lines.forEach((line, lineIndex) => {
+    const m = line.match(/^(#{1,6})\s+(.*)$/);
+    if (!m) return;
+    const level = Math.min(m[1].length, 6);
+    const text = m[2].trim();
+    const id = text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    headings.push({ level, text, id, lineIndex });
+  });
+  return headings;
+}
+
+export { parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };

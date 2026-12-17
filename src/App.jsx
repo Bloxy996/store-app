@@ -35,7 +35,6 @@ import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
 import { useEmbeddingWarmup } from './hooks/useEmbeddingWarmup.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
-import { TocPanel } from './features/toc/TocPanel.jsx';
 import { useBackendAuth, useProxyAuth } from './hooks/useAuth.js';
 import { releaseImageUrlCache } from './hooks/useDriveImageUrl.js';
 import { useVaultIndex } from './hooks/useVaultIndex.js';
@@ -54,6 +53,7 @@ const ToolsPanel = lazy(() => import('./features/tools/ToolsPanel.jsx').then((m)
 const PaletteModal = lazy(() => import('./features/palette/PaletteModal.jsx').then((m) => ({ default: m.PaletteModal })));
 const SettingsModal = lazy(() => import('./features/settings/SettingsModal.jsx').then((m) => ({ default: m.SettingsModal })));
 import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
+import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSettings.js';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
@@ -72,7 +72,6 @@ import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExt
 const SIDE_TABS = [
   ['explorer', IconFilePlus, 'Files'],
   ['search', IconSearch, 'Search'],
-  ['toc', IconListTree, 'Outline'],
   ['tags', IconTag, 'Tags'],
   ['bookmarks', IconStar, 'Bookmarks']
 ];
@@ -141,6 +140,17 @@ export default function App() {
   const ensureLoadedRef = useRef(null);
   const [detailsOpen, setDetailsOpen] = useState(() => localStorage.getItem('store_details_open') === '1' && window.innerWidth > 820);
   const [detailsWidth, setDetailsWidth] = useState(260);
+  const [detailsTab, setDetailsTab] = useState('outline');
+  // Linked and unlinked mentions under a note in reading view; off by default, the Details sidebar's Links tab lists them.
+  const [showMentions, setShowMentions] = useState(() => localStorage.getItem('store_inline_mentions') === '1');
+  const toggleMentions = useCallback((on) => {
+    setShowMentions(on);
+    try {
+      localStorage.setItem('store_inline_mentions', on ? '1' : '0');
+    } catch {
+      // not persisted
+    }
+  }, []);
   const toggleDetails = useCallback(() => {
     setDetailsOpen((v) => {
       try {
@@ -150,6 +160,15 @@ export default function App() {
       }
       return !v;
     });
+  }, []);
+  const openDetails = useCallback((tab) => {
+    setDetailsTab(tab);
+    setDetailsOpen(true);
+    try {
+      localStorage.setItem('store_details_open', '1');
+    } catch {
+      // not persisted
+    }
   }, []);
   const [activePaneId, setActivePaneId] = useState(() => paneTree.id);
   // Notes currently displayed in their own detached browser window (see
@@ -1854,6 +1873,7 @@ export default function App() {
       linksByFileId: sync.linksByFileId,
       frontmatterSchema: editorSchema,
       getGraphCenterFileId: () => lastNoteFileIdRef.current,
+      showInlineMentions: showMentions,
       pagesIndex,
       setNoteProperty,
       workspace: workspaceApi,
@@ -1973,6 +1993,8 @@ export default function App() {
           setMobileDockOpen(true);
         }
       },
+      { id: 'open-outline', label: 'Show outline (Details sidebar)', icon: <IconListTree size={15} />, run: () => openDetails('outline') },
+      { id: 'open-links', label: 'Show backlinks and links (Details sidebar)', icon: <IconPanelRight size={15} />, run: () => openDetails('links') },
       { id: 'open-graph', label: 'Open graph view', icon: <IconGraph size={15} />, run: () => openGraphInPane() },
       {
         id: 'quick-switcher',
@@ -2164,13 +2186,6 @@ export default function App() {
                 indexVersion={vaultIndex.version}
               />
             )}
-            {activeSideView === 'toc' && (
-              <TocPanel
-                file={activeFileForStatus}
-                content={activeContentForStatus}
-                onNavigate={handlers.onNavigateToHeading}
-              />
-            )}
             {activeSideView === 'bookmarks' && (
               <BookmarksPanel
                 bookmarks={bookmarks}
@@ -2272,6 +2287,14 @@ export default function App() {
               incomingIds={activeIncomingIds}
               filesById={filesById}
               onOpenFile={(id) => openFileInPane(activePaneId, id)}
+              onOpenFullGraph={(id) => {
+                // The Graph view reads its settings when it opens: show this note's neighbourhood.
+                lastNoteFileIdRef.current = id;
+                saveGraphSettings({ ...loadGraphSettings(), localMode: true });
+                openGraphInPane();
+              }}
+              tab={detailsTab}
+              onTab={setDetailsTab}
               onNavigate={handlers.onNavigateToHeading}
               onClose={toggleDetails}
               width={detailsWidth}
@@ -2313,6 +2336,7 @@ export default function App() {
         file={activeFileForStatus}
         content={activeContentForStatus}
         backlinkCount={activeBacklinkCount}
+        onOpenLinks={() => openDetails('links')}
         syncing={sync.syncing}
         syncError={sync.syncError}
         dirty={activeTabForStatus ? !!buffers[activeTabForStatus.fileId]?.dirty : false}
@@ -2343,7 +2367,7 @@ export default function App() {
             tab={settingsTab}
             onTab={setSettingsTab}
             onClose={() => setSettingsTab('')}
-            appearance={{ accent: accentColor, onChange: setAccentColor, themeMode, onThemeMode: setThemeMode }}
+            appearance={{ accent: accentColor, onChange: setAccentColor, themeMode, onThemeMode: setThemeMode, showMentions, onShowMentions: toggleMentions }}
             schema={frontmatterSchema}
             onSchema={setFrontmatterSchema}
             store={{

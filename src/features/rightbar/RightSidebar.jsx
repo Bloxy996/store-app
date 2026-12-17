@@ -1,8 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 
-import { IconX } from '../../components/icons.jsx';
-import { parseFrontmatter } from '../../lib/markdownParse.js';
-import { extractHeadings } from '../toc/TocPanel.jsx';
+import { IconGraph, IconX } from '../../components/icons.jsx';
+import { extractHeadings, parseFrontmatter } from '../../lib/markdownParse.js';
 import './RightSidebar.css';
 
 // ---------------------------------------------------------------------------
@@ -38,7 +37,7 @@ function fmtSize(bytes) {
 // nothing to keep open while typing. Capped; the full Graph view has the rest.
 const GRAPH_MAX = 24;
 
-function LocalGraph({ file, outgoing, incoming, onOpen }) {
+function LocalGraph({ file, outgoing, incoming, onOpen, onOpenFull }) {
   const nodes = useMemo(() => {
     const map = new Map();
     outgoing.forEach((f) => map.set(f.id, { file: f, out: true, in: false }));
@@ -77,6 +76,9 @@ function LocalGraph({ file, outgoing, incoming, onOpen }) {
       {nodes.length === 0 && <p className="muted small empty-hint">No links to or from this note yet.</p>}
       {nodes.length > GRAPH_MAX && <p className="muted small empty-hint">Showing {GRAPH_MAX} of {nodes.length} linked notes.</p>}
       {nodes.length > 0 && <p className="muted small rs-graph-legend">Solid: this note links there. Dashed: links here only.</p>}
+      <button className="ui-btn rs-graph-full" onClick={onOpenFull} title="Open the Graph view showing only this note and the notes around it">
+        <IconGraph size={14} /> Open in Graph view
+      </button>
     </div>
   );
 }
@@ -90,8 +92,7 @@ function FileRows({ files, empty, onOpen }) {
   ));
 }
 
-const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex, outgoingIds, incomingIds, filesById, onOpenFile, onNavigate, onClose, width }) {
-  const [tab, setTab] = useState('outline');
+const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex, outgoingIds, incomingIds, filesById, onOpenFile, onOpenFullGraph, onNavigate, onClose, width, tab, onTab: setTab }) {
   const isNote = file?.kind === 'note';
   const headings = useMemo(() => (isNote && tab === 'outline' ? extractHeadings(content) : []), [isNote, tab, content]);
   const toFiles = (ids) => ids.map((id) => filesById.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
@@ -140,7 +141,7 @@ const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex
             <FileRows files={outgoing} empty="This file links to nothing yet." onOpen={onOpenFile} />
           </>
         ) : tab === 'graph' ? (
-          <LocalGraph file={file} outgoing={outgoing} incoming={incoming} onOpen={onOpenFile} />
+          <LocalGraph file={file} outgoing={outgoing} incoming={incoming} onOpen={onOpenFile} onOpenFull={() => onOpenFullGraph(file.id)} />
         ) : (
           <dl className="rs-info">
             <dt>Name</dt>
