@@ -40,7 +40,7 @@ function QueryTable({ cols, rows, handlers }) {
     // entries, whether or not the brackets were typed too (a leading [[link]]
     // is not such a bracket).
     const wasList = Array.isArray(getFieldValue(rows.find((page) => page.file.id === fileId), col.field));
-    const entries = (value || '').trim().replace(/^\[(?!\[[^[])(.*)\]$/, '$1').split(',').map((v) => v.trim()).filter(Boolean);
+    const entries = (value || '').trim().replace(/^\[(?!\[[^[\]]*\]\])(.*)\]$/, '$1').split(',').map((v) => v.trim()).filter(Boolean);
     const text = wasList && entries.length ? `[${entries.join(', ')}]` : value || '';
     Promise.resolve(handlers.setNoteProperty(fileId, col.field, text)).catch((err) => setError(`Couldn't save "${col.field}": ${err.message}`));
   };
