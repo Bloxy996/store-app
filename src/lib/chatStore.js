@@ -26,6 +26,7 @@ function serializeChat(messages) {
     .filter((m) => !m.pending && (m.text || m.changes))
     .map((m) => {
       const out = { role: m.role, text: m.text || '' };
+      if (m.at) out.at = m.at;
       if (m.error) out.error = true;
       if (m.note) out.note = true;
       if (m.notice) out.notice = m.notice;

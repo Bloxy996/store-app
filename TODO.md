@@ -45,6 +45,11 @@ _(none)_
 
 ## Verify
 
+- **Chat: date and time on prompts and answers.** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. Ask a question: the prompt shows the date and time next to its Copy button, the answer shows when it finished arriving.
+  2. Reopen the chat from the saved list: the same times show. A chat saved before this change shows none.
+  Not checked: real Drive, a real phone.
+
 - **Board Undo / Redo.** Checked in Chrome with Drive stubbed at 1280px.
   1. On a board, move a card, change its shape, then delete it. Undo (toolbar or Ctrl/⌘ Z) three times brings each state back in turn; Redo (Ctrl/⌘ Shift Z) replays them.
   2. Deleting a card with arrows and pressing Undo restores the arrows too.

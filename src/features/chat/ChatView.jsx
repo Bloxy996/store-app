@@ -113,6 +113,17 @@ function Answer({ text, pending, ...rest }) {
 }
 
 // Copies `text`; says so on the button for a moment.
+// Date and time a prompt was sent or a reply arrived; absent on chats saved before times were kept.
+function MessageTime({ at }) {
+  if (!at) return null;
+  const d = new Date(at);
+  return (
+    <time className="chat-msg-time" dateTime={d.toISOString()} title={d.toLocaleString()}>
+      {d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+    </time>
+  );
+}
+
 function CopyButton({ text, label }) {
   const [state, setState] = useState('');
   useEffect(() => {
@@ -438,8 +449,9 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     setTicks(next);
     saveTicks(storeId, scopeId, next);
   };
-  const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
-  const push = (m) => setMessages((prev) => [...prev, { id: nextId++, ...m }]);
+  // `at` is when a prompt was sent and when a reply finished arriving.
+  const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields, ...(fields.pending === false && m.pending ? { at: Date.now() } : {}) } : m)));
+  const push = (m) => setMessages((prev) => [...prev, { id: nextId++, at: Date.now(), ...m }]);
 
   // A finished reply as message fields: its prose, and the changes it proposes.
   const replyFields = (replyText, sources, allowChanges = true) => {
@@ -558,7 +570,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     setStatus('busy');
     stickRef.current = true;
     const id = nextId++;
-    setMessages((prev) => [...prev, { id: nextId++, role: 'user', text: question }, { id, role: 'assistant', pending: true, text: '', steps: [{ key: 'start', label: 'Starting…' }] }]);
+    setMessages((prev) => [...prev, { id: nextId++, role: 'user', text: question, at: Date.now() }, { id, role: 'assistant', pending: true, text: '', steps: [{ key: 'start', label: 'Starting…' }] }]);
     const step = (key, label, state = 'run') =>
       setMessages((prev) =>
         prev.map((m) => {
@@ -752,14 +764,17 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
             {m.role === 'user' ? (
               <>
                 <QuestionText text={m.text} />
-                <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this prompt" /></div>
+                <div className="chat-msg-actions"><MessageTime at={m.at} /><CopyButton text={m.text} label="Copy this prompt" /></div>
               </>
             ) : (
               <>
                 {m.steps?.length > 0 && <Steps steps={m.steps} pending={m.pending} />}
                 {m.notice && <div className="chat-notice">{m.notice}</div>}
                 {m.error || m.note ? (
-                  <div className="chat-text">{m.text}</div>
+                  <>
+                    <div className="chat-text">{m.text}</div>
+                    {!m.pending && m.at && <div className="chat-msg-actions"><MessageTime at={m.at} /></div>}
+                  </>
                 ) : (
                   <>
                     {m.reasoning && (
@@ -769,7 +784,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
                       </details>
                     )}
                     {m.text && <Answer text={m.text} pending={m.pending} sources={m.sources} onOpenSource={openSource} md={markdown} />}
-                    {m.text && !m.pending && <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this answer (the answer only)" /></div>}
+                    {m.text && !m.pending && <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this answer (the answer only)" /><MessageTime at={m.at} /></div>}
                     {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
                     {!m.pending && <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />}
                     {m.info && <ReplyInfo info={m.info} />}
