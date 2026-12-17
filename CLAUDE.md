@@ -160,7 +160,7 @@ backed by a real Drive file can follow the same pseudo-file pattern.
 
 ### 3.7 File length
 
-Large files (`App.jsx` ~2220 lines, `VectorEditorView.jsx` ~2730,
+Large files (`App.jsx` ~2300 lines, `VectorEditorView.jsx` ~3090,
 `markdownRender.jsx` ~790) exist because splitting them means extracting
 stateful hooks by hand with no test suite yet — real work, not a "must
 never grow" line. Split when it's convenient or when a section is
@@ -433,7 +433,7 @@ src/
     vaultConfig.js, concurrency.js, indexedDb.js, driveApi.js,
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
-    workspace.js, conflict.js, merge3.js, localFiles.js,
+    workspace.js, conflict.js, merge3.js,
     sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
     statementsEngine.js, statementsEmbeddings.js, embedWorker.js, embedModel.js,
@@ -541,7 +541,7 @@ work when a shortcut, markdown syntax, or feature behavior changes.
 - Token-budget passes (trimming file size for `compile/`'s LLM export,
   not just humans): `components/icons.jsx` is done. Largest remaining,
   if it's ever worth doing: `features/vector/VectorEditorView.jsx`
-  (~2730), `App.jsx` (~2220), `features/vector/vectorState.js` (~1140),
+  (~3090), `App.jsx` (~2300), `features/vector/vectorState.js` (~1140),
   `lib/markdownRender.jsx` (~790), `features/vector/vectorTopology.js`
   (~730).
 - Library audit (hand-rolled vs a package), so it isn't redone blind.
