@@ -58,7 +58,7 @@ import { RightSidebar } from './features/rightbar/RightSidebar.jsx';
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { ideaNoteTemplate, safeFileName, sparkNoteName } from './lib/sparkStore.js';
+import { ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';

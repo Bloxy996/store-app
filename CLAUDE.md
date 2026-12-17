@@ -72,7 +72,7 @@ caching, or anything else that's a better fit there than in the browser.
   capture panel; the widget and Quick Settings tile open the same panel.
   The panel queues sparks on the phone and posts them to the server
   (3.9, "Phone link"). The older Chrome sheet (`?embed=spark`) stays for
-  Find, edit and screenshots. `deploy.yml` builds a debug APK best-effort
+  Find, edit and image sparks. `deploy.yml` builds a debug APK best-effort
   (never blocks the site deploy) and publishes it as `store-sparks.apk`;
   `SparksPanel.jsx` links to it when present.
 
@@ -184,9 +184,9 @@ setting rule), `untriaged` (in the Inbox; set on capture and import) and
 holds the selection bar (mark as, move, merge, Make note, Send to game,
 delete) and the Word importer (`lib/docxImport.js`, no unzip dependency).
 Ideas are plain notes in General's `Ideas/` folder, not a data structure;
-games reference them with wikilinks. Imported images go to
-`Spark images/<category>/` in General and are browsed through the asset
-library filtered to that folder. The Drive-touching parts come from
+games reference them with wikilinks. A heading's imported images become
+one image spark. (An older import put them in `Spark images/<category>/`
+in General; the Images view offers to make image sparks from those.) The Drive-touching parts come from
 `App.jsx`'s `sparkTriage` (`handlers.sparksPage.triage`).
 
 Categories are not stored on their own: they are the distinct `category`
@@ -205,11 +205,18 @@ tokens for the whole app (`--radius-*`, `--ctl-h`, `--icon-btn`,
 `--bar-h`, `--row-py`) live in `styles/theme.css`, with larger touch
 values under its 720px breakpoint — size new controls from them.
 
-A "spark" is a one-line quick-capture (optional screenshot + caption),
-filed under a nested category, optionally linked to vault files — not a
-full vault note. Stored tab-separated in `.store/spark.txt`
-(`lib/sparkStore.js`); screenshots go to `.store/spark-attachments/` as
-normal Drive image uploads. A spark's tags (any number, `spark.tags`)
+A "spark" is a one-line quick-capture, filed under a nested category,
+optionally linked to vault files — not a full vault note. An **image
+spark** is the same thing with one or more pictures as its main content
+(`imageFileIds`, `sparkStore.js`'s `isImageSpark`) and its text as their
+caption. Both are stored tab-separated in `.store/spark.txt`
+(`lib/sparkStore.js`; the image ids sit in the field that used to hold
+one screenshot id, so old screenshot sparks are image sparks); pictures
+go to `.store/spark-attachments/` as normal Drive image uploads
+(`useSparks.js`'s `uploadSparkImages`). The Sparks list has a Text /
+Images switch for the current selection; image sparks render as a card
+grid with a full-size viewer (`features/sparks/SparkImages.jsx`). The
+similarity tools, Dedupe and Spelling only see text sparks. A spark's tags (any number, `spark.tags`)
 live in the line's optional `~meta` field as `t=a,b`, never in its text;
 `features/sparks/SparkTags.jsx` is the one chip editor used by rows, the
 selection bar and the capture form. `hooks/useSparks.js` handles its own

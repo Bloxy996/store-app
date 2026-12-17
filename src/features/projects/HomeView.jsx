@@ -36,7 +36,7 @@ function HomeView({ handlers }) {
           <span className="project-card-icon"><IconZap size={22} /></span>
           <span className="project-card-body">
             <span className="project-card-name">Sparks</span>
-            <span className="project-card-desc">Quick one-line captures and screenshots, filed by category.</span>
+            <span className="project-card-desc">Quick one-line captures and image sparks, filed by category.</span>
             <span className="project-card-meta">{sparkCount} spark{sparkCount === 1 ? '' : 's'}</span>
           </span>
         </button>

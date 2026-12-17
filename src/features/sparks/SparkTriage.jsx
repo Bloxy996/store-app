@@ -163,7 +163,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   );
 }
 
-function SparkImportPanel({ sparks, saveSparks, triage, onDone }) {
+function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
   const [parsed, setParsed] = useState(null); // [{ category, lines, images, on }]
   const [prefix, setPrefix] = useState('');
   const [withImages, setWithImages] = useState(true);
@@ -171,7 +171,7 @@ function SparkImportPanel({ sparks, saveSparks, triage, onDone }) {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const fileInput = useRef(null);
-  const canUpload = !!triage.uploadTopicImages;
+  const canUpload = !!uploadImages;
 
   const pick = async (e) => {
     const file = e.target.files?.[0];
@@ -209,18 +209,30 @@ function SparkImportPanel({ sparks, saveSparks, triage, onDone }) {
           // The same line twice in one document is one spark.
           if (!text || (skipKnown && seen.has(key))) return;
           seen.add(key);
-          added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], screenshotFileId: '', untriaged: true, text });
+          added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: [], untriaged: true, text });
         });
       });
+      // Each heading's pictures become one image spark in its category.
+      let failed = 0;
+      if (imageCount) {
+        let done = 0;
+        for (const s of chosen) {
+          const ids = [];
+          for (const img of s.images) {
+            setStatus(`Uploading images ${done}/${imageCount}…`);
+            try {
+              ids.push(...(await uploadImages([await img.read()])));
+            } catch {
+              failed += 1;
+            }
+            done += 1;
+          }
+          if (ids.length) added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: ids, untriaged: true, text: '' });
+        }
+      }
       if (added.length) {
         setStatus(`Saving ${added.length} sparks…`);
         await saveSparks([...sparks, ...added]);
-      }
-      let failed = 0;
-      if (imageCount) {
-        const items = chosen.flatMap((s) => s.images.map((img) => ({ category: fullCategory(s), read: img.read })));
-        setStatus(`Uploading images 0/${items.length}…`);
-        ({ failed } = await triage.uploadTopicImages(items, (done, total) => setStatus(`Uploading images ${done}/${total}…`)));
       }
       setStatus('');
       if (failed) setError(`Imported ${added.length} sparks. ${failed} of ${imageCount} images could not be uploaded.`);
@@ -242,7 +254,7 @@ function SparkImportPanel({ sparks, saveSparks, triage, onDone }) {
       </div>
       {!parsed && (
         <>
-          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. Images are saved as that topic's image board.</p>
+          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. A heading's images become one image spark in its category.</p>
           <button className="ws-btn" disabled={!!status} onClick={() => fileInput.current?.click()}>
             <IconUpload size={13} /> Choose a .docx file
           </button>
