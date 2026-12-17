@@ -1896,6 +1896,7 @@ export default function App() {
       onResolveConflict: resolveConflict
     }),
     [
+      showMentions,
       token,
       resolveConflict,
       openFileInPane,
