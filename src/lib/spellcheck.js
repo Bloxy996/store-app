@@ -10,6 +10,8 @@ import nspell from 'nspell';
 import affUrl from 'dictionary-en/index.aff?url';
 import dicUrl from 'dictionary-en/index.dic?url';
 
+import { URL_SPLIT_RE } from './phraseText.js';
+
 const WORD_RE = /[A-Za-z']+/g;
 
 let spellerPromise = null;
@@ -36,7 +38,8 @@ async function spellcheckPhrases(phrases, onProgress = () => {}) {
     const phrase = (raw || '').trim();
     if (!phrase) continue;
     const issues = [];
-    const words = phrase.match(WORD_RE) || [];
+    const prose = phrase.split(URL_SPLIT_RE).filter((part, i) => i % 2 === 0).join(' ');
+    const words = prose.match(WORD_RE) || [];
     for (const word of words) {
       const lower = word.toLowerCase();
       if (lower.length < 2 || speller.correct(lower)) continue;

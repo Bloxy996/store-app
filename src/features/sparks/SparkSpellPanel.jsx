@@ -1,11 +1,22 @@
 import { useMemo, useState } from 'react';
 
 import { IconX } from '../../components/icons.jsx';
+import { URL_SPLIT_RE } from '../../lib/phraseText.js';
 
 // `text` with the first whole-word `word` replaced by `suggestion`.
+// Web addresses are left alone.
 function replaceWord(text, word, suggestion) {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(`(^|[^A-Za-z'])${escaped}(?![A-Za-z'])`), (m, lead) => lead + suggestion);
+  const re = new RegExp(`(^|[^A-Za-z'])${escaped}(?![A-Za-z'])`);
+  let done = false;
+  return text
+    .split(URL_SPLIT_RE)
+    .map((part, i) => {
+      if (done || i % 2 || !re.test(part)) return part;
+      done = true;
+      return part.replace(re, (m, lead) => lead + suggestion);
+    })
+    .join('');
 }
 
 // Spelling for many sparks at once (the Spelling button next to Dedupe).

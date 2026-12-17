@@ -36,4 +36,7 @@ function formattingDensity(phrase) {
   return stripped + upper;
 }
 
-export { normalizePhrase, duplicateKey, formattingDensity };
+// Splits text so that odd pieces are web addresses (kept out of spelling).
+const URL_SPLIT_RE = /((?:https?:\/\/|www\.)\S+)/i;
+
+export { URL_SPLIT_RE, normalizePhrase, duplicateKey, formattingDensity };
