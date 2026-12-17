@@ -255,7 +255,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
     savedFor !== storeId
       ? []
       : // A reply that was still running when Chat was closed was cancelled with it.
-        savedMessages.map((m) => (m.pending ? { ...m, pending: false, thinking: false, error: !m.text, text: m.text || 'This reply was cancelled when Chat was closed.' } : m))
+        savedMessages.map((m) => (m.pending ? { ...m, pending: false, thinking: false, notice: [m.notice, 'This reply was cancelled when Chat was closed.'].filter(Boolean).join(' ') } : m))
   );
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
