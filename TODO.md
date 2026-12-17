@@ -39,6 +39,11 @@ _(none)_
   2. Set a reasoning level and ask a question; the line under the answer names the model used.
   3. Press the first header button, untick a folder, ask about something only in that folder: it is not in Sources.
   4. Type @, pick that folder, ask again: it is in Sources.
+- **Chat: live steps, streamed replies, reply details.** Checked in a browser against a stub backend and a stub model service: steps listed while running and folded after, reasoning then answer streamed, a streamed spark command previewed, a service answering in one piece, a service error, Stop keeping the partial text, and the details (model, stop reason, tokens, times, limits, extra fields). Not checked: real Groq, OpenRouter or Gemini, phone width.
+  1. Ask a question with a real key: the steps appear one by one, then the answer is written word by word.
+  2. Set reasoning to be returned: it streams under Reasoning before the answer.
+  3. Open the line under the answer: tokens, times and the model are filled in.
+  4. Press Stop mid-answer: the partial text stays and is marked stopped.
 - **New file kinds: flowchart, asset library.** Both are on `main`. Not re-checked in a browser since later work was merged on top.
   1. Files → add menu → new flowchart (`.flow`): add two shapes from the toolbar, drag the round handle on one onto the other: an arrow joins them. Double-click a shape to edit its text. Reload: the chart is still there.
   2. Grid button in the left ribbon (or "Open asset library" in the command palette): images, video and audio in the store are listed. Filter by type, folder or name; click a card to open the file.

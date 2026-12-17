@@ -321,6 +321,17 @@ unticked and pin them ahead of ranked passages (`retrieve`'s `pinned`).
 `renderMarkdownBlocks`; `withCitations` then walks the rendered tree
 and swaps each `[n]` in its text for a source button, skipping code.
 
+Every reply is streamed (`askModel`, SSE, `stream_options.include_usage`
+with one retry without it; a service that answers in one piece is read
+the same way). `askModel` returns the text, the reasoning (a `reasoning`
+/`reasoning_content` delta, or a leading `<think>` block), usage, stop
+reason, timings, rate-limit headers and, in `other`, every reply field
+the app does not use itself; `ReplyInfo` shows all of it. A question is
+one assistant message from the start: `steps` (filled by `prepare` and
+`retrieve`'s `onStage`) list what was done, and stay under the answer.
+While streaming, `streamProse` hides the command blocks; changes are
+parsed only from a finished reply (not one stopped or cut by length).
+
 The model never writes. It replies with the Compile/Apply commands
 (`compile/compileVault.js`: `<update>`, `<create>`, `<delete>`, plus
 `<spark>`), `parseApplyXml` (tolerant of prose and code fences around

@@ -187,7 +187,10 @@ function wordScore(qWords, p) {
 
 // The passages closest to `question`, best first, within the prompt budget.
 // `pinned(p)` marks passages the user referenced by name: they go in first.
-async function retrieve(question, passages, onProgress, { pinned = () => false, maxPassages = DEFAULT_RETRIEVAL.maxPassages, contextChars = DEFAULT_RETRIEVAL.contextChars } = {}) {
+// `onStage(name, data)` reports each step as it finishes: 'split', 'cut', 'scored', 'picked'.
+async function retrieve(question, passages, onProgress, { pinned = () => false, maxPassages = DEFAULT_RETRIEVAL.maxPassages, contextChars = DEFAULT_RETRIEVAL.contextChars, onStage = () => {} } = {}) {
+  const fromNotes = passages.filter((p) => p.kind === 'note').length;
+  onStage('split', { passages: passages.length, fromNotes, sparks: passages.length - fromNotes });
   if (!passages.length) return [];
   const qWords = words(question);
   let pool = passages.map((p) => ({ p, w: wordScore(qWords, p), pin: pinned(p) }));
@@ -195,19 +198,24 @@ async function retrieve(question, passages, onProgress, { pinned = () => false, 
   if (notePool.length > MAX_NOTE_CANDIDATES) {
     const keep = new Set([...notePool].sort((a, b) => b.w - a.w).slice(0, MAX_NOTE_CANDIDATES));
     pool = pool.filter((x) => x.p.kind !== 'note' || x.pin || keep.has(x));
+    onStage('cut', { kept: MAX_NOTE_CANDIDATES, of: notePool.length });
   }
   const scores = await runSimilarityJob('rank', { query: question, texts: pool.map((x) => x.p.embedText) }, onProgress);
+  onStage('scored', { count: pool.length });
   const ranked = pool
     .map((x, i) => ({ p: x.p, pin: x.pin, score: scores[i] * 0.65 + x.w * 0.35 }))
     .sort((a, b) => b.pin - a.pin || b.score - a.score);
   const picked = [];
   let used = 0;
-  for (const { p } of ranked) {
+  let pins = 0;
+  for (const { p, pin } of ranked) {
     if (picked.length >= maxPassages) break;
     if (used + p.text.length > contextChars) continue;
     picked.push(p);
     used += p.text.length;
+    if (pin) pins += 1;
   }
+  onStage('picked', { count: picked.length, chars: used, pinned: pins });
   return picked;
 }
 
@@ -261,7 +269,7 @@ function parseExtra(text) {
   try {
     const v = JSON.parse(text);
     if (!v || typeof v !== 'object' || Array.isArray(v)) return { value: {}, error: 'Must be a JSON object, like {"top_k": 40}.' };
-    // The app owns these: the prompt and commands live in `messages`, and replies are read whole.
+    // The app owns these: the prompt and commands live in `messages`, and replies are always streamed.
     const owned = ['messages', 'model', 'stream'].filter((k) => k in v);
     if (owned.length) return { value: {}, error: `${owned.join(', ')} cannot be set here.` };
     return { value: v, error: '' };
@@ -316,36 +324,124 @@ async function listModels(providerId, cfg) {
   return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
 }
 
-// Sends the prompt with the user's own key. -> { text, reasoning, usage }
-async function askModel({ providerId, cfg, messages, signal }) {
+// A model told to return its reasoning "raw" writes it as <think>…</think>
+// ahead of the answer. -> { text, reasoning }
+function splitThink(text) {
+  const m = /^\s*<think>/.exec(text);
+  if (!m) return { text, reasoning: '' };
+  const end = text.indexOf('</think>', m[0].length);
+  return end < 0 ? { text: '', reasoning: text.slice(m[0].length) } : { text: text.slice(end + 8).replace(/^\s+/, ''), reasoning: text.slice(m[0].length, end).trim() };
+}
+
+const KNOWN_CHUNK = new Set(['choices', 'usage', 'model', 'id', 'object', 'created', 'system_fingerprint', 'x_groq', 'service_tier']);
+const KNOWN_DELTA = new Set(['content', 'reasoning', 'reasoning_content', 'role']);
+const hasValue = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+
+// Sends the prompt with the user's own key and reads the reply as it is
+// written. `onDelta({ text, reasoning })` gets what has arrived so far.
+// -> { text, reasoning, usage, finish, model, id, fingerprint, tier, limits,
+//      other, firstMs, totalMs }; `other` is every field of the reply the app
+// has no use of its own for, kept so it can be shown.
+async function askModel({ providerId, cfg, messages, signal, onDelta = () => {} }) {
   const label = providerInfo(providerId).label;
   const base = trimUrl(cfg.baseUrl);
   if (!base) throw new Error('Enter the base URL in the model settings.');
   if (!cfg.model) throw new Error('Choose a model in the model settings.');
   const extra = parseExtra(cfg.extra);
   if (extra.error) throw new Error(`Extra request fields: ${extra.error}`);
-  const res = await providerFetch(label, `${base}/chat/completions`, {
-    method: 'POST',
-    signal,
-    headers: { 'Content-Type': 'application/json', ...authHeaders(cfg.key) },
-    body: JSON.stringify(buildRequestBody(providerId, cfg, messages))
-  });
+  const body = buildRequestBody(providerId, cfg, messages);
+  const send = (b) =>
+    providerFetch(label, `${base}/chat/completions`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', ...authHeaders(cfg.key) },
+      body: JSON.stringify({ ...b, stream: true })
+    });
+  const started = performance.now();
+  // `include_usage` asks for the token counts at the end of the stream; a
+  // service that does not know the field gets the request again without it.
+  let res = await send({ stream_options: { include_usage: true }, ...body });
+  if (res.status === 400 && !('stream_options' in body)) res = await send(body);
   if (res.status === 401) throw new Error(`${label} did not accept this API key. Check it in the model settings.`);
   if (res.status === 429) throw new Error(`${label}'s rate limit was reached.${waitText(res)}`);
   if (res.status === 413) throw new Error(`The question and its sources were too large for ${label}. Ask something narrower, or send fewer passages (model settings).`);
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message || `${label} returned an error (${res.status}).`);
-  const msg = data?.choices?.[0]?.message;
-  const text = typeof msg?.content === 'string' ? msg.content : '';
-  const reasoning = msg?.reasoning || msg?.reasoning_content || '';
-  if (!text) {
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.error?.message || data?.[0]?.error?.message || `${label} returned an error (${res.status}).`);
+  }
+  const out = { text: '', reasoning: '', usage: null, finish: '', model: '', id: '', fingerprint: '', tier: '', limits: {}, other: {}, firstMs: null, totalMs: 0 };
+  res.headers.forEach((v, k) => {
+    if (/^x-ratelimit-/i.test(k)) out.limits[k.toLowerCase().replace('x-ratelimit-', '')] = v;
+  });
+  let raw = '';
+  let rawReasoning = '';
+  const view = () => {
+    const t = splitThink(raw);
+    return { text: t.text, reasoning: [rawReasoning, t.reasoning].filter(Boolean).join('\n\n') };
+  };
+  const take = (chunk) => {
+    if (!chunk || typeof chunk !== 'object') return;
+    if (chunk.error) throw new Error(chunk.error.message || `${label} returned an error.`);
+    const choice = chunk.choices?.[0];
+    const d = choice?.delta || choice?.message || {};
+    const content = typeof d.content === 'string' ? d.content : '';
+    const reasoning = [d.reasoning, d.reasoning_content].find((r) => typeof r === 'string') || '';
+    if ((content || reasoning) && out.firstMs == null) out.firstMs = performance.now() - started;
+    raw += content;
+    rawReasoning += reasoning;
+    if (choice?.finish_reason) out.finish = choice.finish_reason;
+    const usage = chunk.usage || chunk.x_groq?.usage;
+    if (usage) out.usage = usage;
+    if (chunk.model) out.model = chunk.model;
+    if (chunk.id) out.id = chunk.id;
+    if (chunk.system_fingerprint) out.fingerprint = chunk.system_fingerprint;
+    if (chunk.service_tier) out.tier = chunk.service_tier;
+    Object.keys(chunk).forEach((k) => {
+      if (!KNOWN_CHUNK.has(k) && hasValue(chunk[k])) out.other[k] = chunk[k];
+    });
+    Object.keys(d).forEach((k) => {
+      if (!KNOWN_DELTA.has(k) && hasValue(d[k])) out.other[`message.${k}`] = d[k];
+    });
+    if (content || reasoning) onDelta(view());
+  };
+  if (!/event-stream/i.test(res.headers.get('content-type') || '') || !res.body) {
+    // A service that ignored `stream` and answered in one piece.
+    take(await res.json().catch(() => null));
+  } else {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    const line = (l) => {
+      if (!l.startsWith('data:')) return;
+      const payload = l.slice(5).trim();
+      if (!payload || payload === '[DONE]') return;
+      let chunk;
+      try {
+        chunk = JSON.parse(payload);
+      } catch {
+        return;
+      }
+      take(chunk);
+    };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop();
+      lines.forEach(line);
+    }
+    line(buf);
+  }
+  Object.assign(out, view(), { totalMs: performance.now() - started });
+  if (!out.text) {
     throw new Error(
-      data?.choices?.[0]?.finish_reason === 'length'
+      out.finish === 'length'
         ? `${label} used the whole reply length before answering. Raise the reply length or lower the reasoning level (model settings).`
         : `${label} returned an empty answer. Try again.`
     );
   }
-  return { text, reasoning: typeof reasoning === 'string' ? reasoning : '', usage: data?.usage || null };
+  return out;
 }
 
 // gpt-oss often cites in its own notation, 【2†L1-L4】; the app shows [2].

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidEl
 import { IconCheck, IconFolder, IconListTree, IconLoader, IconMessage, IconSliders, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
-import { normalizeCitations, askModel, buildMessages, buildPassages, loadChatSettings, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
+import { normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
@@ -73,6 +73,82 @@ function withCitations(node, sources, onOpenSource, key = 'c') {
 function AnswerText({ text, sources, onOpenSource, md }) {
   const blocks = useMemo(() => renderMarkdownBlocks(inertFences(text), md.handlers, md.linkIndex, 'chat'), [text, md]);
   return <div className="chat-text chat-md">{withCitations(blocks, sources, onOpenSource)}</div>;
+}
+
+// While a reply is still being written: its prose, without the commands that follow.
+function streamProse(text) {
+  const at = text.search(/(?:^|\n)[^\S\n]*(?:(?:```|~~~)\w*[^\S\n]*\n[^\S\n]*)?<(?:update|create|delete|spark)\b/);
+  return { prose: normalizeCitations(at < 0 ? text : text.slice(0, at)), commands: at >= 0 };
+}
+
+const secs = (ms) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
+const FINISH = { stop: 'finished', length: 'reply length reached', content_filter: 'stopped by the service\'s filter', tool_calls: 'asked for a tool' };
+
+// What was done for this question, step by step; open while it runs.
+function Steps({ steps, pending }) {
+  const last = steps[steps.length - 1];
+  return (
+    <details className="chat-steps" open={pending || undefined}>
+      <summary>
+        {pending ? <IconLoader size={12} /> : null}
+        {pending ? last.label : `How this was answered (${steps.length} steps)`}
+      </summary>
+      <ol>
+        {steps.map((st) => (
+          <li key={st.key} className={st.state}>{st.label}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+// Everything the service returned besides the answer and its reasoning.
+function ReplyInfo({ info }) {
+  const u = info.usage || {};
+  const n = (v) => (Number.isFinite(Number(v)) ? Number(v).toLocaleString() : '');
+  const reasoningTokens = u.completion_tokens_details?.reasoning_tokens;
+  const cached = u.prompt_tokens_details?.cached_tokens;
+  const tokens = [
+    u.prompt_tokens != null && `${n(u.prompt_tokens)} sent${cached ? ` (${n(cached)} cached)` : ''}`,
+    u.completion_tokens != null && `${n(u.completion_tokens)} written${reasoningTokens ? ` (${n(reasoningTokens)} reasoning)` : ''}`,
+    u.total_tokens != null && `${n(u.total_tokens)} total`
+  ].filter(Boolean);
+  const time = [
+    info.firstMs != null && `first words after ${secs(info.firstMs)}`,
+    `${secs(info.totalMs)} in all`,
+    u.completion_tokens && u.completion_time ? `${Math.round(u.completion_tokens / u.completion_time)} tokens a second` : '',
+    u.queue_time != null && `queued ${secs(u.queue_time * 1000)}`
+  ].filter(Boolean);
+  const usageRest = { ...u };
+  ['prompt_tokens', 'completion_tokens', 'total_tokens'].forEach((k) => delete usageRest[k]);
+  const rows = [
+    ['Service', info.service],
+    ['Model', info.model || info.asked],
+    ['Ended', info.stopped ? 'stopped by you' : info.finish ? `${FINISH[info.finish] || info.finish}` : ''],
+    ['Tokens', tokens.join(' · ')],
+    ['Time', time.join(' · ')],
+    ['Settings sent', info.sent],
+    ['Service tier', info.tier],
+    ['Limits left', Object.entries(info.limits || {}).map(([k, v]) => `${k}: ${v}`).join(' · ')],
+    ['Request id', info.id],
+    ['Fingerprint', info.fingerprint]
+  ].filter((r) => r[1]);
+  const rest = { ...(Object.keys(usageRest).length ? { usage: usageRest } : {}), ...info.other };
+  const head = [info.model || info.asked, u.total_tokens != null && `${n(u.total_tokens)} tokens`, secs(info.totalMs), info.stopped && 'stopped'].filter(Boolean);
+  return (
+    <details className="chat-info">
+      <summary>{head.join(' · ')}</summary>
+      <dl>
+        {rows.map(([k, v]) => (
+          <Fragment key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {Object.keys(rest).length > 0 && <pre className="chat-info-raw">{JSON.stringify(rest, null, 2)}</pre>}
+    </details>
+  );
 }
 
 function Sources({ text, sources, onOpenSource }) {
@@ -190,12 +266,13 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
   const [manualPrompt, setManualPrompt] = useState(''); // the prompt, when the clipboard refused it
   const abortRef = useRef(null);
   const listRef = useRef(null);
+  const stickRef = useRef(true); // follow new text unless the user scrolled up
 
   useEffect(() => {
     savedMessages = messages;
     savedFor = storeId;
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [messages, status]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -228,40 +305,56 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
   const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
   const push = (m) => setMessages((prev) => [...prev, { id: nextId++, ...m }]);
 
-  const addReply = (replyText, sources, extra = {}) => {
+  // A finished reply as message fields: its prose, and the changes it proposes.
+  const replyFields = (replyText, sources, allowChanges = true) => {
     const parsed = parseApplyXml(replyText);
-    const hasChanges = !parsed.parseError;
-    push({
-      role: 'assistant',
+    const hasChanges = allowChanges && !parsed.parseError;
+    return {
       text: normalizeCitations(hasChanges ? parsed.prose : replyText.trim()),
       sources,
       changes: hasChanges ? parsed : null,
       scopeId,
-      changeState: hasChanges ? 'pending' : null,
-      ...extra
-    });
+      changeState: hasChanges ? 'pending' : null
+    };
   };
+  const addReply = (replyText, sources) => push({ role: 'assistant', ...replyFields(replyText, sources) });
 
   // Finds the passages for `question` and builds the prompt around them.
-  const prepare = async (question) => {
-    setStatus('Reading the store…');
-    if (!indexReady) await ensureIndexed();
+  // `step(key, label, state)` reports each thing done, as it is done.
+  const prepare = async (question, step) => {
+    if (!indexReady) {
+      step('load', 'Loading the text of every note…');
+      await ensureIndexed();
+    }
     const { files, folders } = flattenVaultTree(tree);
+    step('load', `Note text ready (${files.length.toLocaleString()} notes in this project)`, 'done');
     // What is ticked in the scope panel, plus whatever the question references with @.
     const inScope = scopeFilters(roots, ticks);
     const named = resolveMentions(question, roots);
     const notes = files.filter((f) => inScope.note(f.id) || named.note(f.id)).map((f) => ({ id: f.id, path: f.path, content: getBody(f.id) || '' }));
     const pool = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const pinnedSparks = new Set(named.any ? sparks.filter(named.spark).map((s) => s.id) : []);
+    step('scope', `Searching ${notes.length.toLocaleString()} of ${files.length.toLocaleString()} notes and ${pool.length.toLocaleString()} of ${sparks.length.toLocaleString()} sparks (scope panel${named.any ? ' plus your @ references' : ''})`, 'done');
     const { maxPassages, contextChars, historyTurns } = retrievalSettings(settings);
     const picked = await retrieve(
       question,
       buildPassages(notes, pool),
-      (p) => setStatus(p.total ? `${p.label} ${p.done}/${p.total}…` : `${p.label}…`),
-      { pinned: (p) => (p.kind === 'note' ? named.note(p.id) : pinnedSparks.has(p.id)), maxPassages, contextChars }
+      (p) => step('score', p.total ? `${p.label} ${p.done.toLocaleString()}/${p.total.toLocaleString()}…` : `${p.label}…`),
+      {
+        pinned: (p) => (p.kind === 'note' ? named.note(p.id) : pinnedSparks.has(p.id)),
+        maxPassages,
+        contextChars,
+        onStage: (name, d) => {
+          if (name === 'split') step('split', `Cut into ${d.passages.toLocaleString()} passages (${d.fromNotes.toLocaleString()} from notes, ${d.sparks.toLocaleString()} sparks)`, 'done');
+          if (name === 'cut') step('cut', `Too many to score all: kept the ${d.kept.toLocaleString()} of ${d.of.toLocaleString()} note passages sharing the most words with the question`, 'done');
+          if (name === 'scored') step('score', `Scored ${d.count.toLocaleString()} passages by meaning and by shared words`, 'done');
+          if (name === 'picked') step('pick', `Picked the best ${d.count} (${d.chars.toLocaleString()} characters; limits ${maxPassages} passages, ${contextChars.toLocaleString()} characters)${d.pinned ? `, ${d.pinned} of them referenced with @ and placed first` : ''}`, 'done');
+        }
+      }
     );
     const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-    return { picked, unknown: named.unknown, prompt: buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns }) };
+    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns });
+    return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
   };
 
   const run = async (viaCopy) => {
@@ -275,32 +368,98 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
     setMention(null);
     setInput('');
     setPasteFor(null);
-    push({ role: 'user', text: question });
+    setStatus('busy');
+    stickRef.current = true;
+    const id = nextId++;
+    setMessages((prev) => [...prev, { id: nextId++, role: 'user', text: question }, { id, role: 'assistant', pending: true, text: '', steps: [{ key: 'start', label: 'Starting…' }] }]);
+    const step = (key, label, state = 'run') =>
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== id) return m;
+          const steps = m.steps.filter((st) => st.key !== 'start');
+          const at = steps.findIndex((st) => st.key === key);
+          const next = { key, label, state };
+          return { ...m, steps: at < 0 ? [...steps, next] : steps.map((st, i) => (i === at ? next : st)) };
+        })
+      );
+    let seen = { text: '', reasoning: '' }; // what has streamed in so far
+    let frame = 0;
+    let picked = [];
+    let sentAt = performance.now();
+    const info = { service: provider.label, asked: cfg.model };
     try {
-      const { picked, prompt, unknown } = await prepare(question);
-      if (unknown.length) push({ role: 'assistant', note: true, text: `Nothing in this store is called ${unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` });
+      const prep = await prepare(question, step);
+      picked = prep.picked;
+      const promptChars = prep.prompt.reduce((n, m) => n + m.content.length, 0);
+      const unknownNote = prep.unknown.length ? `Nothing in this store is called ${prep.unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` : '';
       if (viaCopy) {
-        const text = messagesToText(prompt);
+        const text = messagesToText(prep.prompt);
         const copied = await copyText(text);
         setManualPrompt(copied ? '' : text);
         setPasteFor(picked);
         setPasteText('');
-        push({
-          role: 'assistant',
+        step('send', copied ? `Copied the prompt (${text.length.toLocaleString()} characters: instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)` : 'The browser refused to copy the prompt', copied ? 'done' : 'warn');
+        patch(id, {
+          pending: false,
           note: true,
+          notice: unknownNote,
           text: copied
             ? 'Prompt copied. Paste it into Claude (or any assistant), then paste the reply below.'
             : 'Could not copy automatically. Copy the prompt from the box below into Claude (or any assistant), then paste the reply under it.',
           sources: picked
         });
-      } else {
-        setStatus('Thinking…');
-        abortRef.current = new AbortController();
-        const reply = await askModel({ providerId: settings.provider, cfg, messages: prompt, signal: abortRef.current.signal });
-        addReply(reply.text, picked, { reasoning: reply.reasoning, meta: `${cfg.model}${reply.usage?.total_tokens ? ` · ${reply.usage.total_tokens.toLocaleString()} tokens` : ''}` });
+        return;
       }
+      const { model: _m, messages: _msgs, ...sent } = buildRequestBody(settings.provider, cfg, prep.prompt);
+      info.sent = Object.entries(sent).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+      step('send', `Sent to ${provider.label}, model ${cfg.model}: ${promptChars.toLocaleString()} characters (instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)${info.sent ? `, with ${info.sent}` : ''}`, 'done');
+      step('wait', 'Waiting for the first words…');
+      patch(id, { notice: unknownNote, sources: picked });
+      abortRef.current = new AbortController();
+      sentAt = performance.now();
+      const show = () => {
+        frame = 0;
+        const { prose, commands } = streamProse(seen.text);
+        step('wait', `First words after ${secs(firstAt - sentAt)}`, 'done');
+        if (seen.reasoning) step('think', seen.text ? `Reasoned (${seen.reasoning.length.toLocaleString()} characters)` : 'Reasoning…', seen.text ? 'done' : 'run');
+        if (seen.text) step('write', commands ? 'Writing the changes…' : 'Writing the answer…');
+        patch(id, { text: prose, reasoning: seen.reasoning, thinking: !seen.text });
+      };
+      let firstAt = 0;
+      const reply = await askModel({
+        providerId: settings.provider,
+        cfg,
+        messages: prep.prompt,
+        signal: abortRef.current.signal,
+        onDelta: (v) => {
+          seen = v;
+          if (!firstAt) firstAt = performance.now();
+          if (!frame) frame = requestAnimationFrame(show);
+        }
+      });
+      cancelAnimationFrame(frame);
+      seen = reply;
+      const { text: _text, reasoning: _reasoning, ...rest } = reply;
+      if (reply.firstMs != null) step('wait', `First words after ${secs(reply.firstMs)}`, 'done');
+      if (reply.reasoning) step('think', `Reasoned (${reply.reasoning.length.toLocaleString()} characters)`, 'done');
+      step('write', `Reply finished after ${secs(reply.totalMs)} (${FINISH[reply.finish] || reply.finish || 'no stop reason given'})`, reply.finish === 'length' ? 'warn' : 'done');
+      // A reply that ran out of length may end mid-command: show it, propose nothing.
+      const fields = replyFields(reply.text, picked, reply.finish !== 'length');
+      if (fields.changes) step('changes', 'Read the changes it proposes; nothing is saved until you press Apply', 'done');
+      patch(id, { ...fields, pending: false, thinking: false, reasoning: reply.reasoning, info: { ...info, ...rest } });
     } catch (err) {
-      if (err.name !== 'AbortError' && err.message !== CANCELLED) push({ role: 'assistant', error: true, text: err.message || 'Something went wrong.' });
+      cancelAnimationFrame(frame);
+      const stopped = err.name === 'AbortError' || err.message === CANCELLED;
+      if (stopped && (seen.text || seen.reasoning)) {
+        // Stopped part-way: keep what was written, as text only.
+        step('write', 'Stopped by you before the reply was finished', 'warn');
+        patch(id, { ...replyFields(streamProse(seen.text).prose, picked, false), pending: false, thinking: false, reasoning: seen.reasoning, info: { ...info, stopped: true, totalMs: performance.now() - sentAt } });
+      } else if (stopped) {
+        setMessages((prev) => prev.filter((m) => m.id !== id));
+      } else {
+        step('error', 'Failed', 'warn');
+        patch(id, { pending: false, thinking: false, error: true, text: err.message || 'Something went wrong.' });
+      }
     } finally {
       abortRef.current = null;
       setStatus('');
@@ -376,7 +535,14 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
           <IconTrash size={13} /> New
         </button>
       </div>
-      <div className="chat-list" ref={listRef}>
+      <div
+        className="chat-list"
+        ref={listRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
         {!messages.length && (
           <div className="chat-empty">
             <p>Ask about anything in your notes and sparks. Answers cite where they come from.</p>
@@ -388,29 +554,30 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
           <div key={m.id} className={`chat-msg ${m.role} ${m.error ? 'error' : ''} ${m.note ? 'note' : ''}`}>
             {m.role === 'user' ? (
               <QuestionText text={m.text} />
-            ) : m.error || m.note ? (
-              <div className="chat-text">{m.text}</div>
             ) : (
               <>
-                {m.reasoning && (
-                  <details className="chat-reasoning">
-                    <summary>Reasoning</summary>
-                    <div className="chat-reasoning-text">{m.reasoning}</div>
-                  </details>
+                {m.steps?.length > 0 && <Steps steps={m.steps} pending={m.pending} />}
+                {m.notice && <div className="chat-notice">{m.notice}</div>}
+                {m.error || m.note ? (
+                  <div className="chat-text">{m.text}</div>
+                ) : (
+                  <>
+                    {m.reasoning && (
+                      <details className="chat-reasoning" open={m.thinking || undefined}>
+                        <summary>Reasoning</summary>
+                        <div className="chat-reasoning-text">{m.reasoning}</div>
+                      </details>
+                    )}
+                    {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} md={markdown} />}
+                    {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
+                    {!m.pending && <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />}
+                    {m.info && <ReplyInfo info={m.info} />}
+                  </>
                 )}
-                {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} md={markdown} />}
-                {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
-                <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />
-                {m.meta && <div className="chat-meta">{m.meta}</div>}
               </>
             )}
           </div>
         ))}
-        {status && (
-          <div className="chat-status">
-            <IconLoader size={13} /> {status}
-          </div>
-        )}
       </div>
       {pasteFor && (
         <div className="chat-paste">
