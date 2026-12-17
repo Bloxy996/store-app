@@ -50,6 +50,10 @@ _(none)_
   1. The activity bar has one wrench icon, Import / Export, and no braces icon.
   2. In it, Compile to XML compiles the store and Apply changes applies a pasted reply, as before.
   3. Export as ZIP, Local folder, Images to PDF and Extract embedded images still work.
+- **Asset library: spark pictures.** Checked in a browser with Drive stubbed, desktop and 390px widths: image-spark pictures are listed under All and Spark pictures with caption and category, and a card opens the full-size viewer.
+  1. A spark with several pictures: each has a card, and the viewer's arrows step through that spark's pictures.
+  2. A picture adopted from the "Spark images" folder is listed once, as the file.
+  3. With a folder picked in the filter, spark pictures are hidden (they have no folder).
 - **Codex table and note types.** Checked in a browser with Drive stubbed, desktop and 390px widths: Codex shows a tab per type and a table; Add entry writes `type: character` with the type's properties; editing a cell writes that property into the note; the name opens the note; Cards shows cards.
   1. A note with the older `codex: character` property is listed under Characters, and editing a cell leaves `codex:` in place.
   2. In a note's properties type `type: ` and pick a type: its properties are added below.
