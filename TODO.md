@@ -41,6 +41,11 @@ _(none)_
 
 ## Verify
 
+- **The meaning model is served by the site, with huggingface.co as the fallback.** Run in Chrome against a local build with huggingface.co and jsDelivr blocked (model loads from the site), with the site's model file removed (falls back to huggingface.co), and with the build's download failing (build still succeeds). Not run: the Vercel and GitHub Pages builds.
+  1. On the network that blocks huggingface.co, open the deployed site, Search → Meaning, and search for something: results appear and the console has no huggingface.co errors.
+  2. The first deploy's build log has `[fetch-model] {"model":"Snowflake/snowflake-arctic-embed-s","ort":true}`; later deploys reuse the saved download.
+  3. Not checked: that Vercel keeps `node_modules/.cache` between builds.
+
 - **GitHub Pages deploy is back.** Not run: the workflow only runs on `main`.
   1. Repo Settings → Pages → Source is "GitHub Actions". After a push to `main`, the "Deploy to GitHub Pages" run has a green `deploy` job.
   2. Open https://bloxy996.github.io/store-app/: the app loads (no `%BASE_URL%` errors) and installs as a PWA.
