@@ -19,6 +19,7 @@ let savedFor = '';
 let savedChat = { key: 1, id: '', title: '' };
 // Saves run one at a time and outlive the view, like the conversation itself.
 let saving = Promise.resolve();
+let lastChatKey = 1; // keys are unique across panes, since `keyFiles` is shared
 const keyFiles = new Map(); // conversation key -> { id, title } of the file it was saved as
 let nextId = 1;
 
@@ -335,7 +336,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
       : // A reply that was still running when Chat was closed was cancelled with it.
         savedMessages.map((m) => (m.pending ? { ...m, pending: false, thinking: false, notice: [m.notice, 'This reply was cancelled when Chat was closed.'].filter(Boolean).join(' ') } : m))
   );
-  const [chat, setChat] = useState(() => (savedFor === storeId ? savedChat : { key: savedChat.key + 1, id: '', title: '' }));
+  const [chat, setChat] = useState(() => (savedFor === storeId ? savedChat : { key: ++lastChatKey, id: '', title: '' }));
   const chatRef = useRef(chat);
   chatRef.current = chat;
   const [saveError, setSaveError] = useState('');
@@ -400,7 +401,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     abortRef.current?.abort();
     setPasteFor(null);
     setSaveError('');
-    setChat({ key: chatRef.current.key + 1, id: '', title: '', ...next });
+    setChat({ key: ++lastChatKey, id: '', title: '', ...next });
     setMessages(list.map((m) => ({ ...m, id: nextId++ })));
     stickRef.current = true;
   };
