@@ -41,6 +41,12 @@ _(none)_
 
 ## Verify
 
+- **Board Undo / Redo.** Checked in Chrome with Drive stubbed at 1280px.
+  1. On a board, move a card, change its shape, then delete it. Undo (toolbar or Ctrl/⌘ Z) three times brings each state back in turn; Redo (Ctrl/⌘ Shift Z) replays them.
+  2. Deleting a card with arrows and pressing Undo restores the arrows too.
+  3. Reload after an undo: the board is as it was after the undo. Undo is disabled on a freshly opened board.
+  Not checked: a real phone, undo while a card's text is being edited (the shortcut is left to the text box then).
+
 - **Boards take over flowcharts.** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. On a board, select a text card: the bar above it has six shape buttons after the colours. Each one reshapes the card (plain card, box, rounded, diamond, oval, note); the choice survives a reload.
   2. Open an existing `.flow` file: it opens in the board editor with the same shapes, colours, arrows and arrow labels. Nothing is saved until you change it.

@@ -552,3 +552,8 @@
   margin: 2px 3px;
   background: var(--border);
 }
+
+.canvas-toolbar .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
