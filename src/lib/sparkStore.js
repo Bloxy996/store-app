@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------
-// Sparks — quick one-line captures (text or a screenshot + caption), each
+// Sparks — quick one-line captures (text, or one or more images with a
+// caption: an "image spark"), each
 // filed under a nested category (same "a/b/c" convention as tags) and
 // optionally linked to one or more vault notes/files.
 //
@@ -17,7 +18,7 @@
 // something outside this app (e.g. a future minimal native writer) without
 // needing a JSON parser.
 //
-//   id \t createdAt \t category \t linkedFileIds(comma) \t screenshotFileId [\t ~meta] \t text
+//   id \t createdAt \t category \t linkedFileIds(comma) \t imageFileIds(comma) [\t ~meta] \t text
 //
 // `~meta` is an optional extra field, written only when a spark has triage
 // data: `~k=<kind>;u=1;n=<noteFileId>;t=<tag>,<tag>` (kind: see SPARK_KINDS;
@@ -96,17 +97,20 @@ function allSparkTags(sparks) {
   return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
+// An image spark's main content is its images; its text is their caption.
+const isImageSpark = (s) => (s?.imageFileIds?.length || 0) > 0;
+
 function parseSparkFile(raw) {
   if (!raw) return [];
   return raw
     .split(LINE_SEP)
-    // Only the line break is stripped: a spark with no text (a screenshot
+    // Only the line break is stripped: a spark with no text (images
     // without a caption) ends in an empty field, and trimming that tab
     // away would make its metadata field read as the text.
     .map((line) => line.replace(/\r$/, ''))
     .filter((line) => line.trim())
     .map((line) => {
-      const [id, createdAt, category, linkedIds, screenshotFileId, ...rest] = line.split(FIELD_SEP);
+      const [id, createdAt, category, linkedIds, imageIds, ...rest] = line.split(FIELD_SEP);
       const meta = {};
       if (rest.length > 1 && rest[0].startsWith('~')) {
         rest
@@ -128,7 +132,7 @@ function parseSparkFile(raw) {
         createdAt: Number(createdAt) || Date.now(),
         category: category || '',
         linkedFileIds: (linkedIds || '').split(',').map((s) => s.trim()).filter(Boolean),
-        screenshotFileId: screenshotFileId || '',
+        imageFileIds: (imageIds || '').split(',').map((s) => s.trim()).filter(Boolean),
         // The text itself may legitimately contain the field separator if a
         // very old/foreign line ever had one — rejoin defensively.
         text: rest.join(FIELD_SEP)
@@ -155,7 +159,7 @@ function serializeSparkFile(sparks) {
         s.createdAt,
         sanitizeSparkField(s.category),
         (s.linkedFileIds || []).join(','),
-        s.screenshotFileId || '',
+        (s.imageFileIds || []).join(','),
         ...sparkMetaField(s),
         sanitizeSparkField(s.text)
       ].join(FIELD_SEP)
@@ -181,14 +185,14 @@ function dedupeCapture(existing, fresh) {
   const sparks = existing.slice();
   const byKey = new Map();
   sparks.forEach((s, i) => {
-    const key = s.text && !s.screenshotFileId ? duplicateKey(s.text) : '';
+    const key = s.text && !isImageSpark(s) ? duplicateKey(s.text) : '';
     if (key && !byKey.has(key)) byKey.set(key, i);
   });
   const added = [];
   const addedKeys = new Map();
   const report = [];
   fresh.forEach((s) => {
-    const key = s.text && !s.screenshotFileId ? duplicateKey(s.text) : '';
+    const key = s.text && !isImageSpark(s) ? duplicateKey(s.text) : '';
     if (key && byKey.has(key)) {
       const at = byKey.get(key);
       const old = sparks[at];
@@ -242,7 +246,7 @@ function dedupeSparks(sparks, scopeIds) {
   const groups = new Map();
   scopeIds.forEach((id) => {
     const s = byId.get(id);
-    if (!s || !s.text || s.screenshotFileId) return;
+    if (!s || !s.text || isImageSpark(s)) return;
     const key = duplicateKey(s.text);
     if (!key) return;
     if (!groups.has(key)) groups.set(key, []);
@@ -269,18 +273,18 @@ function dedupeSparks(sparks, scopeIds) {
   return { sparks: sparks.filter((s) => !drop.has(s.id)).map((s) => kept.get(s.id) || s), removed: drop.size };
 }
 
-function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId, tags }) {
+function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, tags }) {
   const cleanCategory = sanitizeSparkField(category);
   const cleanTags = cleanSparkTags(tags);
   const now = Date.now();
-  if (screenshotFileId) {
+  if (imageFileIds?.length) {
     return [
       {
         id: makeSparkId(),
         createdAt: now,
         category: cleanCategory,
         linkedFileIds: linkedFileIds || [],
-        screenshotFileId,
+        imageFileIds,
         untriaged: true,
         tags: cleanTags,
         text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
@@ -296,7 +300,7 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, screenshot
       createdAt: now,
       category: cleanCategory,
       linkedFileIds: linkedFileIds || [],
-      screenshotFileId: '',
+      imageFileIds: [],
       untriaged: true,
       tags: cleanTags,
       text
@@ -318,7 +322,7 @@ function mergeSparks(sparks, ids) {
     text: texts.join(' / '),
     kind: first.kind || others.find((s) => s.kind)?.kind || '',
     noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
-    screenshotFileId: first.screenshotFileId || others.find((s) => s.screenshotFileId)?.screenshotFileId || '',
+    imageFileIds: Array.from(new Set(picked.flatMap((s) => s.imageFileIds || []))),
     tags: cleanSparkTags(picked.flatMap((s) => s.tags || [])),
     linkedFileIds: Array.from(new Set(picked.flatMap((s) => s.linkedFileIds || [])))
   };
@@ -503,7 +507,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { isImageSpark, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,
