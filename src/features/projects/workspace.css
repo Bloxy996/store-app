@@ -479,3 +479,17 @@
     grid-column: 2;
   }
 }
+
+.ws-bookmarks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-bookmark {
+  max-width: 100%;
+}
+.ws-bookmark span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
