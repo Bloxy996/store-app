@@ -334,6 +334,7 @@ function splitThink(text) {
 }
 
 const KNOWN_CHUNK = new Set(['choices', 'usage', 'model', 'id', 'object', 'created', 'system_fingerprint', 'x_groq', 'service_tier']);
+const KNOWN_CHOICE = new Set(['delta', 'message', 'index', 'finish_reason']);
 const KNOWN_DELTA = new Set(['content', 'reasoning', 'reasoning_content', 'role']);
 const hasValue = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 
@@ -396,12 +397,14 @@ async function askModel({ providerId, cfg, messages, signal, onDelta = () => {} 
     if (chunk.id) out.id = chunk.id;
     if (chunk.system_fingerprint) out.fingerprint = chunk.system_fingerprint;
     if (chunk.service_tier) out.tier = chunk.service_tier;
-    Object.keys(chunk).forEach((k) => {
-      if (!KNOWN_CHUNK.has(k) && hasValue(chunk[k])) out.other[k] = chunk[k];
-    });
-    Object.keys(d).forEach((k) => {
-      if (!KNOWN_DELTA.has(k) && hasValue(d[k])) out.other[`message.${k}`] = d[k];
-    });
+    // A list sent in pieces across chunks is joined; anything else keeps its latest value.
+    const keep = (name, v) => {
+      if (!hasValue(v)) return;
+      out.other[name] = Array.isArray(v) && Array.isArray(out.other[name]) ? [...out.other[name], ...v] : v;
+    };
+    Object.keys(chunk).forEach((k) => !KNOWN_CHUNK.has(k) && keep(k, chunk[k]));
+    Object.keys(choice || {}).forEach((k) => !KNOWN_CHOICE.has(k) && keep(`choice.${k}`, choice[k]));
+    Object.keys(d).forEach((k) => !KNOWN_DELTA.has(k) && keep(`message.${k}`, d[k]));
     if (content || reasoning) onDelta(view());
   };
   if (!/event-stream/i.test(res.headers.get('content-type') || '') || !res.body) {
