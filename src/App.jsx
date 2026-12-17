@@ -700,7 +700,7 @@ export default function App() {
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
-        const parentId = folderIdForPath(folders, folder.id, parentPath);
+        const parentId = folderIdForPath(folders, scope.rootId, parentPath);
         if (!parentId) {
           results.push({ path: create.path, ok: false, message: `Create failed — parent folder "${parentPath}" doesn't exist yet` });
           continue;
@@ -810,7 +810,7 @@ export default function App() {
 
       return { parseError: null, files: results, undo };
     },
-    [tree, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
+    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
