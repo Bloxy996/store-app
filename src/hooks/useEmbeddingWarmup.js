@@ -23,7 +23,7 @@ import { runSimilarityJob } from '../lib/similarity.js';
 //     than to fetch).
 //   - A device that finds no files at all uploads everything it has, so
 //     one that read the store before sharing existed still shares it.
-//   - Past TIDY_ABOVE files, a device that holds everything writes the
+//   - Past TIDY_ABOVE files more than a fresh copy needs, a device that holds everything writes the
 //     current store's vectors afresh and bins the old files, which also
 //     drops vectors of text that no longer exists.
 // The model's name is in the prefix; files for another model are ignored.
@@ -32,6 +32,8 @@ import { runSimilarityJob } from '../lib/similarity.js';
 const SHARED_PREFIX = 'embeddings-arctic-s-';
 const SHARE_MIN = 25;
 const TIDY_ABOVE = 24;
+// Vectors per file (SHARED_PER_FILE in lib/statementsEmbeddings.js).
+const PER_FILE = 1500;
 
 const takenKey = (folderId) => `store-embeddings-taken:${folderId}`;
 function loadTaken(folderId) {
@@ -95,7 +97,9 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = 
   made.forEach((id) => taken.add(id));
   saveTaken(storeFolderId, taken);
 
-  if (sharedFiles.length > TIDY_ABOVE && sharedFiles.every((f) => taken.has(f.id))) {
+  // Counted beyond the files a fresh copy itself needs, so a large store
+  // is not tidied again on every run.
+  if (sharedFiles.length > TIDY_ABOVE + Math.ceil(allTexts.length / PER_FILE) && sharedFiles.every((f) => taken.has(f.id))) {
     const all = await runSimilarityJob('pack', { texts: allTexts });
     (await upload(token, storeFolderId, all)).forEach((id) => taken.add(id));
     saveTaken(storeFolderId, taken);
