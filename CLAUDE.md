@@ -145,7 +145,8 @@ via `useClickOutside`; `DbPopover` (`features/database/DbCells.jsx`) is a
 portal-based approach used where an anchor's scroll position is
 unpredictable — a reasonable pattern to reuse, not a one-off to avoid
 copying. `PaletteModal` and `HelpModal` are centered modals (summon
-from anywhere); `FrontmatterSchemaSettings` and `DbRowDetailModal`/
+from anywhere), as is `SettingsModal` (the one place for app settings:
+appearance, note properties, Chat model, store folder); `DbRowDetailModal`/
 `DbManageColumnsModal` (right-docked slide-overs) follow the shape that
 fits their interaction, not a fixed rule.
 
@@ -359,7 +360,7 @@ and request settings, plus the retrieval limits. `buildRequestBody`
 sends only the settings the user filled in, then the user's extra JSON
 fields; `parseExtra` refuses `messages`, `model` and `stream`, which the
 app owns. The answering rules (`DEFAULT_RULES`) can be replaced by the
-user's own text (`settings.rules`, Model panel); the command format and
+user's own text (`settings.rules`, Settings → Chat model); the command format and
 folder list are always appended by `buildMessages`. Sources under an
 answer lists every passage sent, the cited ones marked.
 
@@ -371,7 +372,8 @@ so new notes are included by default. `@[[Folder/Note]]`, `@[[Folder/]]`,
 `@[[sparks:Category]]` and `@[[sparks:*]]` in a question
 (`resolveMentions`) add their notes and sparks to the pool even when
 unticked and pin them ahead of ranked passages (`retrieve`'s `pinned`).
-`ChatSidebar.jsx` is the Scope/Model panel. Answers render through
+`ChatSidebar.jsx` is the Chats/Scope panel; `ChatModelSettings.jsx` is the
+model section of Settings (`chatEngine.js`'s `onChatSettingsChange` keeps open Chats in step). Answers render through
 `renderMarkdownBlocks`; `withCitations` then walks the rendered tree
 and swaps each `[n]` in its text for a source button, skipping code.
 
@@ -503,8 +505,8 @@ src/
     palette/        PaletteModal.jsx
     help/           HelpModal.jsx — keep in sync, section 6
     offline/        OfflineConflictsPanel.jsx
-    settings/       FrontmatterSchemaSettings.jsx
-    accent/         accentColor.js, AccentColorPicker.jsx
+    settings/       SettingsModal.jsx, FrontmatterSchemaSettings.jsx
+    accent/         accentColor.js, AppearanceSettings.jsx
     theme/          themeMode.js — system/light/dark; sets `data-theme` on <html>, light
                      palette is `:root[data-theme='light']` in styles/theme.css
 

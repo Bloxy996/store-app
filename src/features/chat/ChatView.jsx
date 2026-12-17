@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidEl
 import { IconCheck, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
-import { normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
+import { normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, onChatSettingsChange, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
@@ -329,7 +329,7 @@ function copyText(text) {
 // Databases, boards, flowcharts and timelines already downloaded, by file id.
 const docTexts = new Map(); // id -> { modifiedTime, content }
 
-function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
+function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -343,7 +343,8 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
   const [settings, setSettings] = useState(loadChatSettings);
-  const settingsRef = useRef(settings);
+  // Edited in Settings; every open Chat follows.
+  useEffect(() => onChatSettingsChange(setSettings), []);
   const [limits, setLimits] = useState(loadLimits); // { [provider id]: { limits, at } }
   const noteLimits = (providerId, headers) => {
     const parsed = parseLimits(headers);
@@ -354,7 +355,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
       return next;
     });
   };
-  const [sideTab, setSideTab] = useState(''); // '', 'scope' or 'model'
+  const [sideTab, setSideTab] = useState(''); // '', 'chats' or 'scope'
   const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
   const [mention, setMention] = useState(null); // { query, start, index } while "@…" is being typed
@@ -437,14 +438,6 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     setTicks(next);
     saveTicks(storeId, scopeId, next);
   };
-  // `next` is the new settings, or (latest) => new settings.
-  const changeSettings = (next) => {
-    const value = typeof next === 'function' ? next(settingsRef.current) : next;
-    settingsRef.current = value;
-    setSettings(value);
-    saveChatSettings(value);
-  };
-
   const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
   const push = (m) => setMessages((prev) => [...prev, { id: nextId++, ...m }]);
 
@@ -556,7 +549,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     if (!question || status) return;
     // A local server may need no key; the hosted services all do.
     if (!viaCopy && (!cfg.model || !cfg.baseUrl || (!cfg.key && settings.provider !== 'custom'))) {
-      setSideTab('model');
+      onOpenSettings('chat');
       return;
     }
     setMention(null);
@@ -730,7 +723,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         <button className={`ui-btn ghost ${sideTab === 'scope' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'scope' ? '' : 'scope'))} title="Choose which notes and sparks the chat may read">
           <IconListTree size={13} /> <span className="chat-hdr-label">{picked === total ? 'Whole store' : `${picked}/${total}`}</span>
         </button>
-        <button className={`ui-btn ghost chat-model-btn ${sideTab === 'model' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'model' ? '' : 'model'))} title={`${provider.label}: model, key and request settings`}>
+        <button className="ui-btn ghost chat-model-btn" onClick={() => onOpenSettings('chat')} title={`${provider.label}: model, key and request settings (opens Settings)`}>
           <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
         <button className="ui-btn ghost" onClick={() => startChat({})} disabled={!messages.length} title="Start a new chat (this one stays in Chats)">
@@ -869,7 +862,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         </div>
       </div>
       </div>
-      {sideTab && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} settings={settings} onSettings={changeSettings} chats={chats.list} currentChatId={chat.id} onOpenChat={async (c) => { await openChat(c); if (window.innerWidth <= 720) setSideTab(''); }} onRenameChat={renameChat} onDeleteChat={deleteChat} />}
+      {sideTab && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} chats={chats.list} currentChatId={chat.id} onOpenChat={async (c) => { await openChat(c); if (window.innerWidth <= 720) setSideTab(''); }} onRenameChat={renameChat} onDeleteChat={deleteChat} />}
     </div>
   );
 }

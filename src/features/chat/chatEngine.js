@@ -117,8 +117,17 @@ function loadChatSettings() {
   if (readSetting(OLD_MODEL_STORAGE)) groq.model = readSetting(OLD_MODEL_STORAGE);
   return { provider: 'groq', providers: { groq }, retrieval: {}, rules: null };
 }
+const settingsListeners = new Set();
+
 function saveChatSettings(settings) {
   writeSetting(SETTINGS_STORAGE, JSON.stringify(settings));
+  settingsListeners.forEach((fn) => fn(settings));
+}
+
+// Calls `fn(settings)` after each save; returns the unsubscribe function.
+function onChatSettingsChange(fn) {
+  settingsListeners.add(fn);
+  return () => settingsListeners.delete(fn);
 }
 
 // The passages closest to `question`, best first, within the prompt budget.
@@ -421,6 +430,7 @@ export {
   retrievalSettings,
   loadChatSettings,
   saveChatSettings,
+  onChatSettingsChange,
   parseExtra,
   buildRequestBody,
   listModels,

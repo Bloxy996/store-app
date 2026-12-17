@@ -50,6 +50,9 @@ _(none)_
   1. The activity bar has one wrench icon, Import / Export, and no braces icon.
   2. In it, Compile to XML compiles the store and Apply changes applies a pasted reply, as before.
   3. Export as ZIP, Local folder, Images to PDF and Extract embedded images still work.
+- **Settings: one page.** Checked in a browser with Drive stubbed, desktop and 390px widths: the gear opens Settings; Appearance changes theme and accent; Note properties edits the frontmatter list; Chat model changes are used by an open Chat; the Chat header's model button opens Settings on Chat model.
+  1. Store → Change folder opens the folder picker.
+  2. With Chat open in two panes, change the model in Settings: both headers show the new model.
 - **Help: Features grouped.** Checked in a browser with Drive stubbed: the Features tab shows eight headings (Notes, Finding your way, Sparks, Chat, File types, Projects, Import and export, Store and app) and all 46 entries. Not checked: phone width.
 - **UI fixes (phone widths, song grid, Tools buttons).** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. On a phone, open the theme popup from the sidebar footer: all of it is on screen.
@@ -92,7 +95,7 @@ _(none)_
   1. After the app has been open a minute or two on one device, `.store` in Drive holds `embeddings-arctic-s-….bin` files.
   2. Open the app on a second device (or another browser) and ask Chat a question after a few seconds: no long "Scoring passages by meaning" count.
 - **Chat: editable instructions, all passages listed.** Checked in a browser against a stub backend and stub model service, desktop width.
-  1. Chat → Model panel → Instructions to the model: change the text, ask a question, press Copy for Claude: the copied prompt starts with your text. Reset instructions brings back the default.
+  1. Chat → model button (Settings → Chat model) → Instructions to the model: change the text, ask a question, press Copy for Claude: the copied prompt starts with your text. Reset instructions brings back the default.
   2. Ask a question: the line under the answer reads "N passages read, M cited"; opened, it lists all N with the cited numbers in the accent colour.
 - **One meaning model for Chat and Sparks (arctic-embed-s).** Checked with scripts on an export of the real store (246 notes, 4,814 sparks, 58 reworded questions): see the PR for the numbers. Not checked on a phone.
   1. Ask Chat a question in your own words about something in a note: the note is in Sources. The first question scores every passage once (a progress count), later ones are immediate.
