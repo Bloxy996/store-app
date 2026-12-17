@@ -77,7 +77,7 @@ function scanDelimitedBlocks(doc) {
   let inFence = false;
   while (n <= doc.lines) {
     const trimmed = doc.line(n).text.trim();
-    if (/^(`{3,}|~{3,})/.test(trimmed)) inFence = !inFence;
+    if (/^```/.test(trimmed)) inFence = !inFence;
     const cols = !inFence && /^:::columns-([234])$/.exec(trimmed);
     const tabs = !inFence && trimmed === ':::tabs';
     if (!cols && !tabs) {
