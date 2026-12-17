@@ -182,8 +182,8 @@ function searchNotesForLink(query, filesMeta, getBody, limit = 20) {
   if (!q) return [];
   const results = [];
   for (const f of filesMeta) {
-    if (f.kind !== 'note') continue;
-    const body = getBody(f.id) || '';
+    // Other files (images, PDFs, boards…) match by name only.
+    const body = f.kind === 'note' ? getBody(f.id) || '' : '';
     const { frontmatterText, rest } = splitFrontmatterText(body);
     const titleHit = f.name.toLowerCase().includes(q);
     const frontmatterHit = frontmatterText.toLowerCase().includes(q);
