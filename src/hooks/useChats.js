@@ -9,6 +9,8 @@ import { CHAT_FILE_SUFFIX, chatTitleOfFile, isChatFile, parseChat, serializeChat
 function useChats(token, folder, sync, ensureStoreFolder) {
   const [local, setLocal] = useState({}); // file id -> { title, modifiedTime } or null once deleted
   const savedRef = useRef(new Map()); // file id -> the content last written or read
+  const storeRef = useRef(folder?.id || '');
+  storeRef.current = folder?.id || '';
   useEffect(() => {
     setLocal({});
     savedRef.current = new Map();
@@ -27,8 +29,11 @@ function useChats(token, folder, sync, ensureStoreFolder) {
   }, [sync.internalFiles, sync.internalFolder, local]);
 
   // Writes a conversation; without an id it becomes a new file. Returns the id.
+  // `storeId` is the store the conversation belongs to: a save still queued
+  // when the user switches stores must not land in the other one.
   const save = useCallback(
-    async (id, title, messages) => {
+    async (id, title, messages, storeId) => {
+      if (storeId !== storeRef.current) throw new Error('the store was switched before this chat was saved');
       const body = serializeChat(messages);
       const stamp = { title, modifiedTime: new Date().toISOString() };
       if (!id) {
