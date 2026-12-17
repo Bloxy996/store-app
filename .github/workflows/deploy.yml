@@ -42,13 +42,34 @@ jobs:
       # asset (tag android-latest) so every host of the PWA can link to one
       # stable URL. A failing Android build must never block the website
       # deploy, hence continue-on-error.
+      #
+      # The APK is only rebuilt when this push touched android/ or this file,
+      # on a manual run, or when no APK has been published yet. Anything
+      # unclear (first push, force push, API error) builds.
+      - name: Check whether the Android app changed
+        id: android
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = push ] \
+            && gh release view android-latest --json assets --jq '.assets[].name' | grep -qx store-sparks.apk \
+            && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files | if length >= 300 then error("too many") else .[].filename end') \
+            && ! echo "$files" | grep -qE '^(android/|\.github/workflows/deploy\.yml$)'; then
+            changed=false
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
       - name: Setup Java (Android build)
+        if: steps.android.outputs.changed == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
       - name: Prepare signing key
+        if: steps.android.outputs.changed == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
@@ -56,6 +77,7 @@ jobs:
 
       - name: Build Android APK
         id: apk
+        if: steps.android.outputs.changed == 'true'
         continue-on-error: true
         working-directory: android
         env:
