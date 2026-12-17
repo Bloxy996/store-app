@@ -386,7 +386,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
       const known = keyFiles.get(key) || { id: chat.id, title: chat.title };
       const title = known.title || chatTitleFrom(messages.find((m) => m.role === 'user')?.text);
       try {
-        const id = await chats.save(known.id, title, messages);
+        const id = await chats.save(known.id, title, messages, storeId);
         keyFiles.set(key, { id, title });
         setSaveError('');
         if (savedChat.key === key && !savedChat.id) savedChat = { ...savedChat, id, title };
