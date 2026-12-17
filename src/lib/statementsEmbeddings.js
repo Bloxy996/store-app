@@ -1,24 +1,27 @@
 // ---------------------------------------------------------------------------
-// In-browser replacement for the removed server/python/statements_engine.py
-// embed() (formerly sentence-transformers/all-MiniLM-L6-v2 running under
-// PyTorch, in a long-running Python process kept warm specifically so the
-// model didn't need reloading per request). Runs the exact
-// same model, converted to ONNX (Xenova/all-MiniLM-L6-v2), via
-// @xenova/transformers' in-browser WASM/WebGPU runtime — no server
-// round-trip, no separate host to keep warm.
+// The one in-browser meaning model behind both Sparks (Sort, Place, Similar,
+// Lookup, similar-while-typing) and Chat's passage search:
+// Snowflake/snowflake-arctic-embed-s, an ONNX build run by
+// @xenova/transformers in the similarity worker. Picked over
+// all-MiniLM-L6-v2 after a test on a real store: it finds the passage that
+// answers a reworded question more often, at the same speed.
+//
+// It is a retrieval model, so two things differ from a plain sentence
+// model:
+//   - A question is embedded with QUERY_PREFIX (embedQuery); the texts it
+//     is matched against are embedded as they are.
+//   - Any two short phrases score a cosine near 0.8. phraseCloseness()
+//     stretches that back to 0..1 for the Sparks engine, whose weights
+//     expect unrelated phrases near 0.
 //
 // Model weights are fetched from Hugging Face's CDN on first use and cached
-// by @xenova/transformers itself via the browser's Cache Storage API (a
-// separate mechanism from the service worker's workbox cache in
-// vite.config.js) — so this needs network access to huggingface.co (or a
-// configured mirror, see env.remoteHost below) the first time, but not on
-// later sessions. That's a new runtime network dependency the old
-// Vercel/Render deploy never had; worth confirming huggingface.co is
-// reachable from wherever this ships.
+// by @xenova/transformers in the browser's Cache Storage, so first use
+// needs network once.
 //
 // Caching: a Map for this session, backed by an IndexedDB store keyed by
-// the exact phrase text, so a list of thousands is only run through the
-// model once per device, not once per session.
+// the exact text, so a store of thousands is only run through the model
+// once per device. The database is named after the model; the one left by
+// the previous model is deleted.
 // ---------------------------------------------------------------------------
 
 import { pipeline, env } from '@xenova/transformers';
@@ -29,7 +32,10 @@ import { pipeline, env } from '@xenova/transformers';
 env.allowLocalModels = false;
 env.useBrowserCache = true;
 
-const MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
+const MODEL_ID = 'Snowflake/snowflake-arctic-embed-s';
+const QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
+// Cosine below which two phrases count as unrelated (see the header).
+const PHRASE_FLOOR = 0.75;
 const MAX_CACHE_ENTRIES = 20000;
 
 let extractorPromise = null;
@@ -46,7 +52,8 @@ function maybeTrimCache() {
   if (embeddingCache.size > MAX_CACHE_ENTRIES) embeddingCache.clear();
 }
 
-const DB_NAME = 'store-spark-embeddings';
+const DB_NAME = 'store-embeddings-arctic-s';
+const OLD_DB_NAME = 'store-spark-embeddings';
 const DB_STORE = 'vectors';
 const BATCH = 16;
 let dbPromise = null;
@@ -57,6 +64,7 @@ function openDb() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve) => {
       try {
+        indexedDB.deleteDatabase(OLD_DB_NAME);
         const req = indexedDB.open(DB_NAME, 1);
         req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
         req.onsuccess = () => resolve(req.result);
@@ -97,7 +105,7 @@ async function writeStored(phrases) {
   });
 }
 
-// Encodes phrases to embeddings (Float32Array per phrase, mean-pooled +
+// Encodes phrases to embeddings (Float32Array per phrase, CLS-pooled +
 // L2-normalized), in input order. Only phrases not already cached (this
 // session or stored on this device) hit the model, a batch at a time;
 // `onProgress(done, total)` counts those.
@@ -114,7 +122,7 @@ async function embed(phrases, onProgress = () => {}) {
     const extractor = await loadExtractor();
     for (let i = 0; i < missing.length; i += BATCH) {
       const batch = missing.slice(i, i + BATCH);
-      const output = await extractor(batch, { pooling: 'mean', normalize: true });
+      const output = await extractor(batch, { pooling: 'cls', normalize: true });
       const width = output.data.length / batch.length;
       batch.forEach((p, k) => embeddingCache.set(p, Float32Array.from(output.data.subarray(k * width, (k + 1) * width))));
       await writeStored(batch);
@@ -140,4 +148,14 @@ function cosineSimilarity(a, b) {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-export { embed, cosineSimilarity };
+// The embedding of a question to match against embedded texts.
+async function embedQuery(query) {
+  return (await embed([QUERY_PREFIX + query]))[0];
+}
+
+// How alike two phrases are in meaning, 0..1, for phrase-to-phrase scoring.
+function phraseCloseness(a, b) {
+  return Math.max(0, Math.min(1, (cosineSimilarity(a, b) - PHRASE_FLOOR) / (1 - PHRASE_FLOOR)));
+}
+
+export { embed, embedQuery, cosineSimilarity, phraseCloseness };

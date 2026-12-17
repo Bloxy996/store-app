@@ -351,8 +351,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
         contextChars,
         onStage: (name, d) => {
           if (name === 'split') step('split', `Cut into ${d.passages.toLocaleString()} passages (${d.fromNotes.toLocaleString()} from notes, ${d.sparks.toLocaleString()} sparks)`, 'done');
-          if (name === 'cut') step('cut', `Too many to score all: kept the ${d.kept.toLocaleString()} of ${d.of.toLocaleString()} note passages sharing the most words with the question`, 'done');
-          if (name === 'scored') step('score', `Scored ${d.count.toLocaleString()} passages by meaning and by shared words`, 'done');
+          if (name === 'scored') step('score', `Scored ${d.count.toLocaleString()} passages by meaning`, 'done');
           if (name === 'picked') step('pick', `Picked the best ${d.count} (${d.chars.toLocaleString()} characters; limits ${maxPassages} passages, ${contextChars.toLocaleString()} characters)${d.pinned ? `, ${d.pinned} of them referenced with @ and placed first` : ''}`, 'done');
         }
       }

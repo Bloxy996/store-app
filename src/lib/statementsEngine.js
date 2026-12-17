@@ -16,9 +16,9 @@
 //     1 = identical" ratios but are NOT numerically identical, so
 //     DEFAULT_WEIGHTS below were adjusted slightly for the new scale (see
 //     this file's README note in server/README.md's replacement).
-//   - Embeddings come from @xenova/transformers running the same
-//     all-MiniLM-L6-v2 model as an ONNX build, in-browser — see
-//     statementsEmbeddings.js.
+//   - Embeddings come from @xenova/transformers running
+//     snowflake-arctic-embed-s in-browser, with its cosines stretched to
+//     0..1 (phraseCloseness) — see statementsEmbeddings.js.
 //
 // Caching: the caches below mirror the Python version's remaining
 // module-level caches (word-similarity, alignment, syllables, pairwise
@@ -30,7 +30,7 @@
 
 import { stringSimilarity } from 'string-similarity-js';
 
-import { embed, cosineSimilarity } from './statementsEmbeddings.js';
+import { embed, embedQuery, cosineSimilarity, phraseCloseness } from './statementsEmbeddings.js';
 import { duplicateKey, normalizePhrase as normalize } from './phraseText.js';
 
 const DEFAULT_WEIGHTS = { semantic: 0.5, alignment: 0.3, phraseMatcher: 0.2 };
@@ -195,7 +195,7 @@ function breakTie(anchorPhrase, anchorMeta, idxsIn, phrases, metas) {
 // word-alignment passes on a list of thousands. Returns [index, score].
 function bestCandidate(anchorPhrase, anchorEmb, cands, phrases, embs, weights) {
   const sims = new Float32Array(cands.length);
-  for (let k = 0; k < cands.length; k++) sims[k] = Math.max(0, Math.min(1, cosineSimilarity(anchorEmb, embs[cands[k]])));
+  for (let k = 0; k < cands.length; k++) sims[k] = phraseCloseness(anchorEmb, embs[cands[k]]);
   const bySim = Array.from(sims.keys()).sort((a, b) => sims[b] - sims[a]);
   const headroom = Math.max(0, weights.alignment) + Math.max(0, weights.phraseMatcher);
   let best = -Infinity;
@@ -269,7 +269,7 @@ async function placeOrder(texts, freshCount, weights, onProgress = () => {}) {
     } else {
       const [anchor] = bestCandidate(phrases[i], embs[i], working, phrases, embs, w);
       const at = working.indexOf(anchor);
-      const score = (j) => (j === undefined ? -Infinity : pairwiseScore(phrases[i], phrases[j], Math.max(0, Math.min(1, cosineSimilarity(embs[i], embs[j]))), w));
+      const score = (j) => (j === undefined ? -Infinity : pairwiseScore(phrases[i], phrases[j], phraseCloseness(embs[i], embs[j]), w));
       working.splice(score(working[at - 1]) > score(working[at + 1]) ? at : at + 1, 0, i);
     }
     onProgress('Placing', i - firstFresh + 1, freshCount);
@@ -286,7 +286,7 @@ async function similarityScores(query, texts, weights, onProgress = () => {}) {
   const [qEmb] = await embed([query]);
   const scores = new Float32Array(phrases.length);
   for (let i = 0; i < phrases.length; i++) {
-    scores[i] = pairwiseScore(query, phrases[i], Math.max(0, Math.min(1, cosineSimilarity(qEmb, embs[i]))), w);
+    scores[i] = pairwiseScore(query, phrases[i], phraseCloseness(qEmb, embs[i]), w);
     if (i % 500 === 499) {
       onProgress('Comparing', i + 1, phrases.length);
       await tick();
@@ -295,15 +295,15 @@ async function similarityScores(query, texts, weights, onProgress = () => {}) {
   return scores;
 }
 
-// Meaning-only closeness of each text to `query` (cosine of the
-// embeddings, 0..1), in input order. For passages longer than a phrase,
+// Meaning-only closeness of each text to the question `query` (cosine of
+// the embeddings), in input order. For passages longer than a phrase,
 // where the word-level scoring above doesn't apply.
 async function semanticScores(query, texts, onProgress = () => {}) {
   const phrases = texts.map((t) => t || '');
   const embs = await embed(phrases, (done, total) => onProgress('Scoring passages by meaning', done, total));
-  const [qEmb] = await embed([query]);
+  const qEmb = await embedQuery(query);
   const scores = new Float32Array(phrases.length);
-  for (let i = 0; i < phrases.length; i++) scores[i] = Math.max(0, cosineSimilarity(qEmb, embs[i]));
+  for (let i = 0; i < phrases.length; i++) scores[i] = cosineSimilarity(qEmb, embs[i]);
   return scores;
 }
 
@@ -319,7 +319,7 @@ async function lookupMatches(queries, texts, n, weights, onProgress = () => {}) 
   for (let q = 0; q < queries.length; q++) {
     const scored = [];
     for (let i = 0; i < phrases.length; i++) {
-      scored.push({ index: i, score: pairwiseScore(queries[q], phrases[i], Math.max(0, Math.min(1, cosineSimilarity(qEmbs[q], embs[i]))), w) });
+      scored.push({ index: i, score: pairwiseScore(queries[q], phrases[i], phraseCloseness(qEmbs[q], embs[i]), w) });
       if (i % 500 === 499) await tick();
     }
     scored.sort((a, b) => b.score - a.score);

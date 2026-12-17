@@ -32,12 +32,15 @@ caching, or anything else that's a better fit there than in the browser.
   similarity/spellcheck (sentence-transformers/torch) — that's gone; the
   Statements spark category (3.9) now runs entirely client-side instead
   (`lib/statementsEngine.js`, `lib/statementsEmbeddings.js`,
-  `lib/similarityWorker.js` — `@xenova/transformers` running the same
-  all-MiniLM-L6-v2 model as an ONNX build in a Web Worker, plus
+  `lib/similarityWorker.js` — `@xenova/transformers` running
+  snowflake-arctic-embed-s as an ONNX build in a Web Worker (the one
+  meaning model for Sparks and Chat; a retrieval model, so questions get
+  a prefix and phrase scores are stretched, see
+  `statementsEmbeddings.js`'s header), plus
   `string-similarity-js`, and `nspell`/`dictionary-en` for spell check).
   Scoring differs from the old Python version
   (Dice vs Ratcliff/Obershelp; see `statementsEngine.js`'s header). The
-  MiniLM weights (Hugging Face CDN) load at runtime on first use, not
+  model weights (Hugging Face CDN) load at runtime on first use, not
   precached, so first use needs network once. `@xenova/transformers` is
   only in the worker's own chunk, not the main bundle. This backend has no
   compute-heavy route anymore, and no reason to reach for Python again
@@ -270,7 +273,7 @@ Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
 `hooks/useSparkSimilarity.js` (owned by `App.jsx`, so a job outlives the
 Sparks tab) exposes `{ job, sortSparks, findSimilar, cancel }` and the
 page draws `job` as a progress bar. Embeddings are cached per phrase in
-the `store-spark-embeddings` IndexedDB database. `lib/sortedCategories.js`
+the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). `lib/sortedCategories.js`
 is migration only: it reads the old per-category toggle set from
 `localStorage` so `useSparks.js` can flag those categories' sparks as
 sorted on load.
@@ -290,9 +293,9 @@ a YouTube-audio-to-vault downloader via yt-dlp/ffmpeg, was removed.)
 `features/chat/` — a full page in a tab (pseudo-file `__chat__`, kind
 `chat`, per 3.6; props in `handlers.chatPage`). `chatEngine.js` (no
 React) splits notes into ~700-character passages that are exact slices
-of the note, adds every spark, ranks them against the question (word
-overlap, then the similarity worker's `rank` op — the same MiniLM as
-3.9, no second model) and builds one prompt with numbered sources,
+of the note, adds every spark, ranks them against the question by meaning only
+(the similarity worker's `rank` op — the same model as 3.9, no second
+model, no word score) and builds one prompt with numbered sources,
 capped by default at 14 passages / ~9,000 characters because Groq's free
 plan allows about 8,000 tokens a minute. `ChatView.jsx` sends it straight
 from the browser to an OpenAI-compatible `/chat/completions` endpoint
