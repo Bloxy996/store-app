@@ -125,7 +125,20 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     () => (source && pagesIndex ? sourcePages(source, pagesIndex, scopeIds) : null),
     [source, pagesIndex, scopeIds]
   );
-  const live = useMemo(() => (found ? { ...state, ...notesAsRows(state.columns, found.pages) } : state), [state, found]);
+  // Note cells whose save is still running: { "fileId:colId": value }. Shown
+  // in place of the note's value, so a second pick builds on the first.
+  const [pendingCells, setPendingCells] = useState({});
+  const live = useMemo(() => {
+    if (!found) return state;
+    const made = notesAsRows(state.columns, found.pages);
+    const keys = Object.keys(pendingCells);
+    if (!keys.length) return { ...state, ...made };
+    const rows = made.rows.map((r) => {
+      const mine = keys.filter((k) => k.startsWith(`${r.id}:`));
+      return mine.length ? { ...r, values: { ...r.values, ...Object.fromEntries(mine.map((k) => [k.slice(r.id.length + 1), pendingCells[k]])) } } : r;
+    });
+    return { ...state, ...made, rows };
+  }, [state, found, pendingCells]);
 
   const commit = useCallback(
     (updater) => {
@@ -217,13 +230,16 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     commit((s) => ({ ...s, rows: [...s.rows, row] }));
     return row.id;
   };
-  const writeNoteCell = (fileId, colId, value) => {
-    const col = live.columns.find((c) => c.id === colId);
+  // `col` may be passed when it has an option the saved column lacks yet.
+  const writeNoteCell = (fileId, colId, value, col = live.columns.find((c) => c.id === colId)) => {
     if (!col || col.readOnly || DB_ATTACHMENT_TYPES.has(col.type)) return;
     setNoteError('');
-    Promise.resolve(handlers.setNoteProperty(fileId, col.name.trim(), cellAsProperty(col, value))).catch((err) =>
-      setNoteError(`Couldn't save "${col.name}": ${err.message}`)
-    );
+    const key = `${fileId}:${colId}`;
+    setPendingCells((p) => ({ ...p, [key]: value }));
+    Promise.resolve(handlers.setNoteProperty(fileId, col.name.trim(), cellAsProperty(col, value)))
+      .catch((err) => setNoteError(`Couldn't save "${col.name}": ${err.message}`))
+      // A newer edit of the same cell keeps its own entry.
+      .then(() => setPendingCells((p) => (p[key] === value ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== key)) : p)));
   };
   const setSource = (next) =>
     commit((s) => {
@@ -245,11 +261,7 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
       const opt = { id: dbId('opt'), label, color: DB_OPTION_COLORS[(col?.options || []).length % DB_OPTION_COLORS.length] };
       commit((s) => ({ ...s, columns: s.columns.map((c) => (c.id === colId ? { ...c, options: [...(c.options || []), opt] } : c)) }));
       const prev = live.rows.find((r) => r.id === rowId)?.values[colId];
-      const withNew = { ...col, options: [...(col?.options || []), opt] };
-      setNoteError('');
-      Promise.resolve(handlers.setNoteProperty(rowId, col.name.trim(), cellAsProperty(withNew, multi ? [...(prev || []), opt.id] : opt.id))).catch((err) =>
-        setNoteError(`Couldn't save "${col.name}": ${err.message}`)
-      );
+      writeNoteCell(rowId, colId, multi ? [...(prev || []), opt.id] : opt.id, { ...col, options: [...(col?.options || []), opt] });
       return;
     }
     commit((s) => {
