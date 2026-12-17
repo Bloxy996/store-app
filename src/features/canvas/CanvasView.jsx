@@ -10,6 +10,8 @@ import { uid } from '../../lib/paneTree.js';
 import { opensInEditorPane } from '../../lib/vaultConfig.js';
 
 
+const CANVAS_HISTORY_LIMIT = 100;
+
 function ShapeGlyph({ shape }) {
   const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 };
   return (
@@ -57,21 +59,51 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
   useEffect(() => {
     if (!loading && !loadedOnceRef.current) {
       loadedOnceRef.current = true;
+      history.current = { past: [], future: [] };
       setState(parseCanvasContent(content));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 
-  const commit = useCallback(
-    (updater) => {
-      setState((prev) => {
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        onChange(serializeCanvasState(next));
-        return next;
-      });
+  // Undo/redo: whole-document snapshots, one per commit (a drag commits once, on pointer-up).
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const history = useRef({ past: [], future: [] });
+  const [, setHistoryTick] = useState(0);
+  const apply = useCallback(
+    (next) => {
+      stateRef.current = next;
+      setState(next);
+      onChange(serializeCanvasState(next));
+      setHistoryTick((t) => t + 1);
     },
     [onChange]
   );
+  const commit = useCallback(
+    (updater) => {
+      const prev = stateRef.current;
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (next === prev) return;
+      history.current = { past: [...history.current.past.slice(-(CANVAS_HISTORY_LIMIT - 1)), prev], future: [] };
+      apply(next);
+    },
+    [apply]
+  );
+  const stepHistory = useCallback(
+    (from, to) => {
+      const h = history.current;
+      if (!h[from].length) return;
+      const next = h[from][h[from].length - 1];
+      history.current = { ...h, [from]: h[from].slice(0, -1), [to]: [...h[to], stateRef.current] };
+      setSelectedIds(new Set());
+      setSelectedEdgeId(null);
+      setEditingId(null);
+      apply(next);
+    },
+    [apply]
+  );
+  const undo = useCallback(() => stepHistory('past', 'future'), [stepHistory]);
+  const redo = useCallback(() => stepHistory('future', 'past'), [stepHistory]);
 
   const allFilesById = useMemo(() => new Map((allFiles || []).map((f) => [f.id, f])), [allFiles]);
 
@@ -489,6 +521,10 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       deleteSelection();
+    } else if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+      e.preventDefault();
+      if (e.key.toLowerCase() === 'y' || e.shiftKey) redo();
+      else undo();
     } else if (e.key === 'Escape') {
       setSelectedIds(new Set());
       setSelectedEdgeId(null);
@@ -580,6 +616,10 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
         onZoomOut={() => zoomBy(1 / 1.2)}
         onZoomReset={() => setViewport((v) => ({ ...v, zoom: 1 }))}
         onFitToContent={fitToContent}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={history.current.past.length > 0}
+        canRedo={history.current.future.length > 0}
         onAddText={addTextNodeAtCenter}
         onAddFile={() => setFilePickerOpen(true)}
         onAddLink={addLinkNodeAtCenter}

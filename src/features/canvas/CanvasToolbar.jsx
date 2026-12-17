@@ -1,7 +1,7 @@
-import { IconFile, IconFrame, IconGrid, IconLink2, IconMaximize, IconStickyNote, IconZoomIn, IconZoomOut } from '../../components/icons.jsx';
+import { IconRedo, IconUndo, IconFile, IconFrame, IconGrid, IconLink2, IconMaximize, IconStickyNote, IconZoomIn, IconZoomOut } from '../../components/icons.jsx';
 
 
-function CanvasToolbar({ zoom, onZoomIn, onZoomOut, onZoomReset, onFitToContent, onAddText, onAddFile, onAddLink, onAddGroup, snapEnabled, onToggleSnap }) {
+function CanvasToolbar({ zoom, onZoomIn, onZoomOut, onZoomReset, onFitToContent, onAddText, onAddFile, onAddLink, onAddGroup, snapEnabled, onToggleSnap, onUndo, onRedo, canUndo, canRedo }) {
   return (
     <div className="canvas-toolbar">
       <div className="canvas-toolbar-group">
@@ -24,6 +24,12 @@ function CanvasToolbar({ zoom, onZoomIn, onZoomOut, onZoomReset, onFitToContent,
           onClick={onToggleSnap}
         >
           <IconGrid size={15} />
+        </button>
+        <button className="icon-btn" title="Undo (Ctrl/⌘ Z)" aria-label="Undo" disabled={!canUndo} onClick={onUndo}>
+          <IconUndo size={15} />
+        </button>
+        <button className="icon-btn" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" disabled={!canRedo} onClick={onRedo}>
+          <IconRedo size={15} />
         </button>
       </div>
       <div className="canvas-toolbar-group">
