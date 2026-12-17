@@ -36,7 +36,11 @@ function QueryTable({ cols, rows, handlers }) {
   const write = (fileId, colId, value) => {
     const col = state.columns.find((c) => c.id === colId);
     setError('');
-    Promise.resolve(handlers.setNoteProperty(fileId, col.field, value || '')).catch((err) => setError(`Couldn't save "${col.field}": ${err.message}`));
+    // A property that is a list stays a list: the cell's commas separate its entries.
+    const wasList = Array.isArray(getFieldValue(rows.find((page) => page.file.id === fileId), col.field));
+    const entries = (value || '').split(',').map((v) => v.trim()).filter(Boolean);
+    const text = wasList && entries.length ? `[${entries.join(', ')}]` : value || '';
+    Promise.resolve(handlers.setNoteProperty(fileId, col.field, text)).catch((err) => setError(`Couldn't save "${col.field}": ${err.message}`));
   };
   return (
     <div className="query-db-table">
