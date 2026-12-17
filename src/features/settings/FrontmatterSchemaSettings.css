@@ -52,6 +52,7 @@
 
 /* Settings modal: reuses the Help modal's frame. */
 .settings-modal {
+  outline: none;
   width: min(640px, 100%);
   height: 78vh;
 }

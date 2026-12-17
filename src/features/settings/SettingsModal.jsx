@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import { IconX } from '../../components/icons.jsx';
 import { AppearanceSettings } from '../accent/AppearanceSettings.jsx';
 import { ChatModelSettings } from '../chat/ChatModelSettings.jsx';
@@ -13,9 +15,21 @@ const TABS = [
 // The one place for app settings. `tab` is the open section; `store` is
 // { folderName, onChangeFolder }.
 function SettingsModal({ tab, onTab, onClose, appearance, schema, onSchema, store }) {
+  // Take keyboard focus on open, so Tab starts inside Settings and not on
+  // whatever page control opened it.
+  const boxRef = useRef(null);
+  useEffect(() => boxRef.current?.focus(), []);
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal help-modal settings-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={boxRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-label="Settings"
+        className="modal help-modal settings-modal"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      >
         <div className="help-modal-header">
           <h3>Settings</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Close settings">
