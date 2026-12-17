@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 import { IconLoader, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
 import { parseDocx } from '../../lib/docxImport.js';
-import { SPARK_KINDS, addSparkTags, allSparkCategoryPaths, allSparkTags, makeSparkId, mergeSparks, removeSparkTag, sanitizeSparkField } from '../../lib/sparkStore.js';
+import { SPARK_KINDS, addSparkTags, hasSparkTag, allSparkCategoryPaths, allSparkTags, makeSparkId, mergeSparks, removeSparkTag, sanitizeSparkField } from '../../lib/sparkStore.js';
 import { CategoryField } from './SparkCaptureForm.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
@@ -40,6 +40,8 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
       setWorking('');
     }
   };
+  // A spark that becomes a note gets a kind tag unless it already has one.
+  const kindTagged = (s, tag) => (SPARK_KINDS.some(([, t]) => hasSparkTag(s, t)) ? s.tags || [] : addSparkTags(s, [tag]).tags);
   const linked = (s, noteId) => ({ noteId, untriaged: false, linkedFileIds: Array.from(new Set([...(s.linkedFileIds || []), noteId])) });
 
   return (
@@ -57,12 +59,12 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
       </div>
       <div className="spark-select-row">
         <span className="muted small">Mark as</span>
-        {SPARK_KINDS.map(([id, label]) => (
-          <button key={id} className="ws-btn" disabled={locked} onClick={() => patch(() => ({ kind: id, untriaged: false }))}>
-            {label}
+        {SPARK_KINDS.map(([id, tag]) => (
+          <button key={id} className="ws-btn" disabled={locked} title={`Add the tag "${tag}" and take out of the inbox`} onClick={() => patch((s) => ({ ...addSparkTags(s, [tag]), untriaged: false }))}>
+            {tag[0].toUpperCase() + tag.slice(1)}
           </button>
         ))}
-        <button className="ws-btn" disabled={locked} title="Take out of the inbox without setting a kind" onClick={() => patch(() => ({ untriaged: false }))}>
+        <button className="ws-btn" disabled={locked} title="Take out of the inbox without adding a tag" onClick={() => patch(() => ({ untriaged: false }))}>
           Done
         </button>
       </div>
@@ -106,7 +108,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           onClick={() =>
             run('Make note', async () => {
               const noteId = await triage.makeIdeaNote(picked);
-              await patch((s) => ({ ...linked(s, noteId), kind: s.kind || 'idea' }));
+              await patch((s) => ({ ...linked(s, noteId), tags: kindTagged(s, 'idea') }));
             })
           }
         >
@@ -150,7 +152,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
                 // One Codex entry per spark, saved together at the end.
                 const noteIds = new Map();
                 for (const s of picked) noteIds.set(s.id, await triage.sendToGame(project.id, codexKind, s));
-                await saveSparks(latest.current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), kind: s.kind || 'rule' } : s)));
+                await saveSparks(latest.current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), tags: kindTagged(s, 'setting rule') } : s)));
                 setGameOpen(false);
               })
             }

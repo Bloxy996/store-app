@@ -507,14 +507,6 @@
   background: var(--bg-3);
   color: var(--text-normal);
 }
-.spark-kind-badge {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-size: 10.5px;
-  line-height: 14px;
-  padding: 0 4px;
-}
 .spark-row.selected {
   background: var(--bg-2);
 }
