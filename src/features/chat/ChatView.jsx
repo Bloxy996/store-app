@@ -17,6 +17,9 @@ let savedMessages = [];
 let savedFor = '';
 // Which saved chat (lib/chatStore.js) that conversation is: `key` changes with every new or opened one.
 let savedChat = { key: 1, id: '', title: '' };
+// Saves run one at a time and outlive the view, like the conversation itself.
+let saving = Promise.resolve();
+const keyFiles = new Map(); // conversation key -> { id, title } of the file it was saved as
 let nextId = 1;
 
 // The ticks of the scope panel, per store and project, kept in this browser.
@@ -335,7 +338,6 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const [chat, setChat] = useState(() => (savedFor === storeId ? savedChat : { key: savedChat.key + 1, id: '', title: '' }));
   const chatRef = useRef(chat);
   chatRef.current = chat;
-  const savingRef = useRef(Promise.resolve()); // saves run one after another
   const [saveError, setSaveError] = useState('');
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
@@ -374,24 +376,24 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
 
   // Saves the conversation to Drive once it has an answer, and again after
   // each change to it. The first save names it after the first question.
+  // Each save is queued with the messages it was started for, so New, opening
+  // another chat or closing the tab right after a reply still saves that reply.
   useEffect(() => {
-    if (status || !messages.some((m) => m.role === 'assistant' && m.text && !m.pending && !m.error && !m.note)) return undefined;
+    if (status || !messages.some((m) => m.role === 'assistant' && m.text && !m.pending && !m.error && !m.note)) return;
     const { key } = chat;
-    const t = setTimeout(() => {
-      savingRef.current = savingRef.current.then(async () => {
-        const cur = chatRef.current;
-        if (cur.key !== key) return;
-        const title = cur.title || chatTitleFrom(messages.find((m) => m.role === 'user')?.text);
-        try {
-          const id = await chats.save(cur.id, title, messages);
-          setSaveError('');
-          if (!cur.id) setChat((c) => (c.key === key ? { ...c, id, title } : c));
-        } catch (err) {
-          setSaveError(`This chat could not be saved to Drive: ${err.message || 'unknown error'}`);
-        }
-      });
-    }, 600);
-    return () => clearTimeout(t);
+    saving = saving.then(async () => {
+      const known = keyFiles.get(key) || { id: chat.id, title: chat.title };
+      const title = known.title || chatTitleFrom(messages.find((m) => m.role === 'user')?.text);
+      try {
+        const id = await chats.save(known.id, title, messages);
+        keyFiles.set(key, { id, title });
+        setSaveError('');
+        if (savedChat.key === key && !savedChat.id) savedChat = { ...savedChat, id, title };
+        setChat((c) => (c.key === key && !c.id ? { ...c, id, title } : c));
+      } catch (err) {
+        if (chatRef.current.key === key) setSaveError(`This chat could not be saved to Drive: ${err.message || 'unknown error'}`);
+      }
+    });
   }, [messages, status, chat.key]);
 
   const startChat = (next, list = []) => {
