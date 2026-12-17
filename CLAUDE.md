@@ -50,16 +50,14 @@ caching, or anything else that's a better fit there than in the browser.
   flow (`hooks/useAuth.js`). An older client-only "proxy" mode (Apps
   Script relay) also still exists — `lib/driveApi.js`'s
   `isProxy`/`proxy*` functions.
-- **Hosting:** Two supported paths for the frontend + Node/Express half,
-  sharing the same Express app (`server/src/app.js`) so they can't drift
-  apart, and switching between them needs no code changes — see
-  `server/README.md`'s "Deploying" section for the env var specifics:
-  (1) Vercel — frontend as a static build + backend as one serverless
-  function (`server/api/index.js`) in the same project, via the root
-  `vercel.json`; or (2) all on Render — frontend as a Render Static Site,
-  backend as a Render Web Service (`server/src/index.js`). No third
-  persistent host needed now that the Python service is gone (see the
-  Backend bullet above).
+- **Hosting:** Vercel — frontend as a static build + backend as one
+  serverless function (`server/api/index.js`) in the same project, via
+  the root `vercel.json`. GitHub Pages serves a second copy of the
+  frontend (`deploy.yml`) that calls the same Vercel backend
+  cross-origin. `server/src/index.js` is the plain-Node entrypoint for
+  local dev; both entrypoints share one Express app
+  (`server/src/app.js`). See `server/README.md`'s "Deploying" section
+  for the env vars.
 - **Styling:** plain CSS, one stylesheet per component/feature (section
   5). Global tokens in `styles/theme.css`. Neutral greys only, no
   colour tint in chrome; the user's accent marks links and the active
@@ -530,7 +528,7 @@ src/
 
 server/                              — Node/Express backend (2)
   src/app.js                         — Express app factory (routes/CORS), shared by both entrypoints below
-  src/index.js                       — long-running entrypoint (Render/plain Node host)
+  src/index.js                       — long-running entrypoint (local dev / any plain Node host)
   api/index.js                       — Vercel serverless entrypoint (no .listen())
   src/config.js, session.js, googleAuth.js, driveClient.js
   src/routes/auth.js, drive.js, chat.js (Groq relay for Chat's limit bars)

@@ -42,11 +42,10 @@ Set `VITE_BACKEND_URL` in the frontend's `.env` (e.g.
 
 ## Deploying
 
-Two supported paths, both running the exact same route/middleware code
-(`src/app.js` — `src/index.js` and `api/index.js` are just two thin
-entrypoints onto it, so behavior can't drift between them). Switching
-between them is purely a matter of where things are deployed and which
-env vars point where — no code changes either way.
+The backend runs on Vercel. `src/index.js` (local dev) and
+`api/index.js` (Vercel) are two thin entrypoints onto the same
+route/middleware code (`src/app.js`), so behavior can't drift between
+them.
 
 - **Vercel (frontend + this Node backend together, one project):**
   the root `/vercel.json` builds the Vite frontend as a static site and
@@ -57,30 +56,17 @@ env vars point where — no code changes either way.
   `https://<your-app>.vercel.app`, and `VITE_BACKEND_URL` to an empty
   string (frontend and backend share one origin, so calls are relative).
   Verified against a real deployment.
-- **All on Render (two separate services in one workspace):**
-  - Frontend: a Render **Static Site** pointing at the repo root, build
-    command `npm install && npm run build`, publish directory `dist`.
-  - Backend: a Render **Web Service** pointing at `server/`, build
-    command `npm install`, start command `npm start` (runs
-    `src/index.js`).
-  - Frontend and backend land on two different `*.onrender.com`
-    subdomains, so unlike the Vercel path this is cross-origin: set
-    `GOOGLE_REDIRECT_URI` to
-    `https://<your-backend>.onrender.com/auth/callback`, `FRONTEND_URL`
-    to the static site's `https://<your-frontend>.onrender.com`, and the
-    frontend build's `VITE_BACKEND_URL` to
-    `https://<your-backend>.onrender.com` (a Vite env var, so it has to
-    be set at build time on the static site's service, not read at
-    runtime). The cross-origin session cookie already works
-    (`sameSite: 'none'` in production — `src/session.js`); CORS just
-    needs `FRONTEND_URL` set correctly on the backend service.
-
-**Switching from one to the other later** is the same handful of steps
-either direction: point `GOOGLE_REDIRECT_URI`/`FRONTEND_URL`/
-`VITE_BACKEND_URL` at the new domain(s), add the new redirect URI to the
-OAuth client in Google Cloud Console (old one can stay too, multiple are
-allowed), and redeploy on the new host. `src/app.js` and everything it
-wires up stays untouched.
+- **GitHub Pages (a second copy of the frontend, same backend):**
+  `.github/workflows/deploy.yml` builds the frontend and publishes it to
+  Pages (repo Settings → Pages → Source: "GitHub Actions"). Pages can't
+  run the backend, so that build calls the Vercel one cross-origin: set
+  the repo's `VITE_BACKEND_URL` Actions secret to
+  `https://<your-app>.vercel.app`, and add the Pages origin to the
+  Vercel project's `FRONTEND_URL`, comma-separated after the Vercel
+  address (`https://<your-app>.vercel.app,https://<user>.github.io`).
+  The cross-site session cookie is `sameSite: 'none'` in production
+  (`src/session.js`); browsers that block third-party cookies won't
+  stay signed in on the Pages copy.
 
 There used to be a third piece here — a separate Python process
 (`server/python/`) that needed its own persistent host regardless of

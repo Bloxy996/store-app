@@ -9,9 +9,9 @@ import { driveRouter } from './routes/drive.js';
 import { sparksRouter } from './routes/sparks.js';
 
 // Factored out of index.js so both the long-running Node entrypoint
-// (index.js, for Render/any plain Node host) and the Vercel serverless
+// (index.js, for local dev or any plain Node host) and the Vercel serverless
 // entrypoint (api/index.js) construct the exact same app — no route/CORS
-// config duplicated or drifting between the two hosting paths.
+// config duplicated or drifting between the two.
 //
 // There used to be a third router here (statementsRouter) proxying to a
 // separate Python process for phrase-similarity/spellcheck. That's gone —
@@ -22,8 +22,8 @@ function createApp() {
   const app = express();
 
   // credentials:true is required for the session cookie to travel with
-  // cross-origin fetches from the frontend (e.g. GitHub Pages/Render, two
-  // different domains). When frontend and backend are deployed together
+  // cross-origin fetches from the frontend (e.g. GitHub Pages calling the Vercel
+  // backend, two different domains). When frontend and backend are deployed together
   // on Vercel (same origin, see /vercel.json) this is harmless — same-origin
   // requests aren't subject to CORS in the first place.
   app.use(
