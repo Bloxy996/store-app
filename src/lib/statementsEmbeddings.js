@@ -136,15 +136,23 @@ function startHelper() {
   const worker = new Worker(new URL('./embedWorker.js', import.meta.url), { type: 'module' });
   let waiting = null;
   worker.onmessage = ({ data }) => waiting?.(data);
-  worker.onerror = (e) => waiting?.({ error: e.message || 'The language model failed to start' });
   const helper = {
     busy: false,
+    dead: false,
     run: (texts) =>
       new Promise((resolve) => {
         waiting = resolve;
         worker.postMessage({ model: MODEL_ID, texts });
       }),
     stop: () => worker.terminate()
+  };
+  // The worker's script failed to load or it crashed: it will never answer.
+  worker.onerror = (e) => {
+    helper.dead = true;
+    worker.terminate();
+    const at = helpers.indexOf(helper);
+    if (at >= 0) helpers.splice(at, 1);
+    waiting?.({ error: e.message || 'The language model failed to start' });
   };
   helpers.push(helper);
   return helper;
@@ -157,6 +165,13 @@ function staff() {
   helpers.forEach((h) => work(h));
 }
 
+function fail(group, message) {
+  group.texts.forEach((t) => {
+    inflight.get(t)?.reject(new Error(message));
+    inflight.delete(t);
+  });
+}
+
 async function work(helper) {
   if (helper.busy) return;
   helper.busy = true;
@@ -164,11 +179,12 @@ async function work(helper) {
     const group = groups.shift();
     const reply = await helper.run(group.texts);
     if (reply.error) {
-      group.texts.forEach((t) => {
-        inflight.get(t)?.reject(new Error(reply.error));
-        inflight.delete(t);
-      });
-      continue;
+      fail(group, reply.error);
+      if (!helper.dead) continue;
+      // With no copy left, nothing would take the waiting groups; a later
+      // job starts a new copy.
+      if (!helpers.length) groups.splice(0).forEach((g) => fail(g, reply.error));
+      return;
     }
     const width = reply.data.length / group.texts.length;
     group.texts.forEach((t, k) => embeddingCache.set(t, reply.data.slice(k * width, (k + 1) * width)));
