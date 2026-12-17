@@ -629,7 +629,8 @@ export default function App() {
   // Once per device: a `type` row from the older frontmatter settings moves
   // into the store's shared note types and leaves the device's list.
   useEffect(() => {
-    if (!token || !folder || !workspaceStore.loaded) return;
+    // Not after a failed read: saving then would replace the stored list with the defaults.
+    if (!token || !folder || !workspaceStore.loaded || workspaceStore.readFailed) return;
     if (!frontmatterSchema.properties?.some((p) => p.key === 'type')) return;
     const merged = mergeLocalTypes(frontmatterSchema, workspaceStore.workspace.codex.kinds);
     if (merged) workspaceStore.update((w) => ({ ...w, codex: { ...w.codex, kinds: cleanKinds(merged) } }));

@@ -12,6 +12,8 @@ import { WORKSPACE_FILE_NAME, parseWorkspace } from '../lib/workspace.js';
 function useWorkspace(token, folder, sync) {
   const [workspace, setWorkspace] = useState(() => parseWorkspace(''));
   const [loaded, setLoaded] = useState(false);
+  // The file exists but could not be read: `workspace` is the defaults, not what is saved.
+  const [readFailed, setReadFailed] = useState(false);
   const ids = useRef({ folderId: null, fileId: null });
   const latest = useRef(workspace);
   const saveChain = useRef(Promise.resolve());
@@ -21,6 +23,7 @@ function useWorkspace(token, folder, sync) {
     latest.current = parseWorkspace('');
     setWorkspace(latest.current);
     setLoaded(false);
+    setReadFailed(false);
   }, [folder?.id]);
 
   useEffect(() => {
@@ -46,7 +49,9 @@ function useWorkspace(token, folder, sync) {
         setLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setLoaded(true);
+        if (cancelled) return;
+        setReadFailed(true);
+        setLoaded(true);
       });
     return () => {
       cancelled = true;
@@ -83,7 +88,7 @@ function useWorkspace(token, folder, sync) {
     [token, folder?.id, sync]
   );
 
-  return { workspace, loaded, update };
+  return { workspace, loaded, readFailed, update };
 }
 
 export { useWorkspace };
