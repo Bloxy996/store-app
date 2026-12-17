@@ -133,7 +133,7 @@ function CompileSections({ tree, getBody, ensureIndexed, indexReady, onPasteRepl
         </p>
         <PathChipInput label="Includes" placeholder="Add a folder or note…" values={includes} onChange={setIncludes} options={pathOptions} />
         <PathChipInput label="Excludes" placeholder="Add a folder or note…" values={excludes} onChange={setExcludes} options={pathOptions} />
-        <button className="btn-secondary compile-run-btn" onClick={handleCompile} disabled={compiling}>
+        <button className="ui-btn compile-run-btn" onClick={handleCompile} disabled={compiling}>
           {compiling ? <IconRefresh size={13} className="spin" /> : <IconBraces size={13} />}
           {compiling ? 'Compiling…' : 'Compile'}
         </button>
@@ -142,10 +142,10 @@ function CompileSections({ tree, getBody, ensureIndexed, indexReady, onPasteRepl
             <div className="compile-result-count">{compiled.count} file{compiled.count === 1 ? '' : 's'} compiled</div>
             <textarea className="compile-output" readOnly value={fullOutput} onFocus={(e) => e.target.select()} />
             <div className="compile-result-actions">
-              <button className="btn-secondary" onClick={handleCopy}>
+              <button className="ui-btn" onClick={handleCopy}>
                 {copyStatus === 'copied' ? <IconCheck size={13} /> : null} {copyStatus === 'copied' ? 'Copied' : 'Copy to clipboard'}
               </button>
-              <button className="btn-secondary" onClick={handleDownload}>
+              <button className="ui-btn" onClick={handleDownload}>
                 <IconDownload size={13} /> Download .xml
               </button>
             </div>
@@ -157,7 +157,7 @@ function CompileSections({ tree, getBody, ensureIndexed, indexReady, onPasteRepl
         <p className="muted compile-panel-hint">
           The reply goes into Chat: paste or upload it there, look over each change it would make, then Apply. Chat can also undo it.
         </p>
-        <button className="btn-secondary" onClick={onPasteReply}>
+        <button className="ui-btn" onClick={onPasteReply}>
           <IconMessage size={13} /> Paste the reply in Chat
         </button>
       </div>
