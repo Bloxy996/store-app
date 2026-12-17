@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidElement } from 'react';
 
-import { IconCheck, IconFolder, IconListTree, IconLoader, IconMessage, IconSliders, IconTrash, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
+import { IconCheck, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
 import { normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
+import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
+import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
+import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
 
@@ -13,6 +16,12 @@ import './chat.css';
 // kept across a page reload, and belongs to one store (`savedFor`).
 let savedMessages = [];
 let savedFor = '';
+// Which saved chat (lib/chatStore.js) that conversation is: `key` changes with every new or opened one.
+let savedChat = { key: 1, id: '', title: '' };
+// Saves run one at a time and outlive the view, like the conversation itself.
+let saving = Promise.resolve();
+let lastChatKey = 1; // keys are unique across panes, since `keyFiles` is shared
+const keyFiles = new Map(); // conversation key -> { id, title } of the file it was saved as
 let nextId = 1;
 
 // The ticks of the scope panel, per store and project, kept in this browser.
@@ -79,6 +88,77 @@ function AnswerText({ text, sources, onOpenSource, md }) {
 function streamProse(text) {
   const at = text.search(/(?:^|\n)[^\S\n]*(?:(?:```|~~~)\w*[^\S\n]*\n[^\S\n]*)?<(?:update|create|delete|spark)\b/);
   return { prose: normalizeCitations(at < 0 ? text : text.slice(0, at)), commands: at >= 0 };
+}
+
+// A line or sentence the model wrote over and over, shown once with its count.
+function Repeat({ seg }) {
+  return (
+    <div className="chat-repeat" title={`Written ${seg.count.toLocaleString()} times in a row`}>
+      {seg.text.trim()} <span className="chat-repeat-count">(×{seg.count.toLocaleString()})</span>
+    </div>
+  );
+}
+
+// Reasoning as plain text, repeats folded. Display only: the text itself is unchanged.
+function ReasoningText({ text, pending }) {
+  const segs = useMemo(() => foldRepeats(text, !pending), [text, pending]);
+  return <div className="chat-reasoning-text">{segs.map((seg, i) => (seg.count > 1 ? <Repeat key={i} seg={seg} /> : <div key={i}>{seg.text}</div>))}</div>;
+}
+
+// An answer, repeats folded; without any it is one Markdown block as before.
+function Answer({ text, pending, ...rest }) {
+  const segs = useMemo(() => foldRepeats(text, !pending, true), [text, pending]);
+  if (!hasRepeats(segs)) return <AnswerText text={text} {...rest} />;
+  return segs.map((seg, i) => (seg.count > 1 ? <Repeat key={i} seg={seg} /> : <AnswerText key={i} text={seg.text} {...rest} />));
+}
+
+// Copies `text`; says so on the button for a moment.
+function CopyButton({ text, label }) {
+  const [state, setState] = useState('');
+  useEffect(() => {
+    if (!state) return undefined;
+    const t = setTimeout(() => setState(''), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  return (
+    <button className="chat-copy" title={label} aria-label={label} onClick={async () => setState((await copyText(text)) ? 'Copied' : 'Could not copy')}>
+      {state === 'Copied' ? <IconCheck size={12} /> : <IconCopy size={12} />} {state || 'Copy'}
+    </button>
+  );
+}
+
+const LIMIT_NAMES = { requests: 'Requests', tokens: 'Tokens' };
+
+// One bar per limit the service reported with its last reply.
+function LimitBars({ service, entry }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!entry?.limits?.length) return null;
+  return (
+    <div className="chat-limits" aria-label={`${service} limits`}>
+      {entry.limits.map((l) => {
+        // Past its reset time the allowance is whole again.
+        const renewed = l.resetAt != null && now >= l.resetAt;
+        const left = renewed ? l.limit : l.remaining;
+        const used = l.limit - left;
+        return (
+          <div key={l.name} className="chat-limit" title={`${service}, as of its last reply`}>
+            <div className="chat-limit-text">
+              <span className="chat-limit-name">{LIMIT_NAMES[l.name] || l.name}</span>
+              <span>{used.toLocaleString()} / {l.limit.toLocaleString()} used · {left.toLocaleString()} left</span>
+              {l.resetAt != null && !renewed && <span className="chat-limit-reset">full again in {untilText(l.resetAt - now)}</span>}
+            </div>
+            <div className="chat-limit-bar" role="progressbar" aria-valuemin={0} aria-valuemax={l.limit} aria-valuenow={used}>
+              <span className={used / l.limit >= 0.9 ? 'high' : ''} style={{ width: `${Math.min(100, (used / l.limit) * 100)}%` }} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 const secs = (ms) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
@@ -152,23 +232,19 @@ function ReplyInfo({ info }) {
 }
 
 function Sources({ text, sources, onOpenSource }) {
-  // Only the sources the answer cites; all of them when it cites none.
-  const cited = useMemo(() => {
-    const nums = new Set((text.match(/\[(\d+)\]/g) || []).map((c) => Number(c.slice(1, -1))));
-    const rows = sources.map((s, i) => ({ s, n: i + 1 }));
-    const used = rows.filter((r) => nums.has(r.n));
-    return { rows: used.length ? used : rows, anyCited: used.length > 0 };
-  }, [text, sources]);
+  // Every passage the model was given, numbered as in the answer; the ones it cited are marked.
+  const nums = useMemo(() => new Set((text.match(/\[(\d+)\]/g) || []).map((c) => Number(c.slice(1, -1)))), [text]);
   if (!sources.length) return null;
+  const cited = sources.filter((_, i) => nums.has(i + 1)).length;
   return (
     <details className="chat-sources">
       <summary>
-        {cited.anyCited ? `${cited.rows.length} source${cited.rows.length === 1 ? '' : 's'}` : `${cited.rows.length} passages read, none cited`}
+        {sources.length} passage{sources.length === 1 ? '' : 's'} read, {cited || 'none'} cited
       </summary>
-      {cited.rows.map(({ s, n }) => (
-        <button key={n} className="chat-source" title={s.kind === 'note' ? 'Open this note' : 'Open Sparks'} onClick={() => onOpenSource(s)}>
-          <span className="chat-source-n">{n}</span>
-          {s.kind === 'note' ? <IconFile size={12} /> : <IconZap size={12} />}
+      {sources.map((s, i) => (
+        <button key={i} className={`chat-source ${nums.has(i + 1) ? 'cited' : ''}`} title={`${nums.has(i + 1) ? 'Cited in the answer. ' : 'Read, not cited. '}${s.kind === 'note' ? 'Open this note' : s.kind === 'chat' ? 'Open this chat' : 'Open Sparks'}`} onClick={() => onOpenSource(s)}>
+          <span className="chat-source-n">{i + 1}</span>
+          {s.kind === 'note' ? <IconFile size={12} /> : s.kind === 'chat' ? <IconMessage size={12} /> : <IconZap size={12} />}
           <span className="chat-source-body">
             <span className="chat-source-label">{s.kind === 'note' ? s.label.replace(/^vault\//, '') : s.label}</span>
             <span className="chat-source-text">{s.text}</span>
@@ -250,17 +326,34 @@ function copyText(text) {
   ]);
 }
 
-function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, getBody, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
+// Databases, boards, flowcharts and timelines already downloaded, by file id.
+const docTexts = new Map(); // id -> { modifiedTime, content }
+
+function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
       : // A reply that was still running when Chat was closed was cancelled with it.
         savedMessages.map((m) => (m.pending ? { ...m, pending: false, thinking: false, notice: [m.notice, 'This reply was cancelled when Chat was closed.'].filter(Boolean).join(' ') } : m))
   );
+  const [chat, setChat] = useState(() => (savedFor === storeId ? savedChat : { key: ++lastChatKey, id: '', title: '' }));
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const [saveError, setSaveError] = useState('');
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(''); // what a running question is doing
   const [settings, setSettings] = useState(loadChatSettings);
   const settingsRef = useRef(settings);
+  const [limits, setLimits] = useState(loadLimits); // { [provider id]: { limits, at } }
+  const noteLimits = (providerId, headers) => {
+    const parsed = parseLimits(headers);
+    if (!parsed.length) return;
+    setLimits((prev) => {
+      const next = { ...prev, [providerId]: { limits: parsed, at: Date.now() } };
+      saveLimits(next);
+      return next;
+    });
+  };
   const [sideTab, setSideTab] = useState(''); // '', 'scope' or 'model'
   const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
@@ -276,10 +369,55 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
   useEffect(() => {
     savedMessages = messages;
     savedFor = storeId;
+    savedChat = chat;
     const el = listRef.current;
     if (el && stickRef.current) el.scrollTop = el.scrollHeight;
-  }, [messages, status]);
+  }, [messages, status, chat]);
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Saves the conversation to Drive once it has an answer, and again after
+  // each change to it. The first save names it after the first question.
+  // Each save is queued with the messages it was started for, so New, opening
+  // another chat or closing the tab right after a reply still saves that reply.
+  useEffect(() => {
+    if (status || !messages.some((m) => m.role === 'assistant' && m.text && !m.pending && !m.error && !m.note)) return;
+    const { key } = chat;
+    saving = saving.then(async () => {
+      const known = keyFiles.get(key) || { id: chat.id, title: chat.title };
+      const title = known.title || chatTitleFrom(messages.find((m) => m.role === 'user')?.text);
+      try {
+        const id = await chats.save(known.id, title, messages, storeId);
+        keyFiles.set(key, { id, title });
+        setSaveError('');
+        if (savedChat.key === key && !savedChat.id) savedChat = { ...savedChat, id, title };
+        setChat((c) => (c.key === key && !c.id ? { ...c, id, title } : c));
+      } catch (err) {
+        if (chatRef.current.key === key) setSaveError(`This chat could not be saved to Drive: ${err.message || 'unknown error'}`);
+      }
+    });
+  }, [messages, status, chat.key]);
+
+  const startChat = (next, list = []) => {
+    abortRef.current?.abort();
+    setPasteFor(null);
+    setSaveError('');
+    setChat({ key: ++lastChatKey, id: '', title: '', ...next });
+    setMessages(list.map((m) => ({ ...m, id: nextId++ })));
+    stickRef.current = true;
+  };
+  const openChat = async (c) => {
+    if (c.id === chatRef.current.id) return;
+    const list = await chats.load(c.id);
+    startChat({ id: c.id, title: c.title }, list);
+  };
+  const renameChat = async (id, title) => {
+    await chats.rename(id, title);
+    setChat((c) => (c.id === id ? { ...c, title } : c));
+  };
+  const deleteChat = async (c) => {
+    await chats.remove(c.id);
+    if (c.id === chatRef.current.id) startChat({});
+  };
 
   // Another project (or store) has its own ticks.
   if (ticksFor !== `${storeId}:${scopeId}`) {
@@ -288,7 +426,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
   }
   const roots = useMemo(() => buildScopeTree(tree, sparks, sparkCategories), [tree, sparks, sparkCategories]);
   const scopeState = useMemo(() => resolveScope(roots, ticks), [roots, ticks]);
-  const targets = useMemo(() => mentionTargets(roots), [roots]);
+  const targets = useMemo(() => mentionTargets(roots, chats.list), [roots, chats.list]);
   const mentionHits = useMemo(() => (mention ? searchMentions(targets, mention.query) : []), [targets, mention?.query]);
   const cfg = providerSettings(settings);
   const provider = providerInfo(settings.provider);
@@ -335,18 +473,70 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
     step('load', `Note text ready (${files.length.toLocaleString()} notes in this project)`, 'done');
     // What is ticked in the scope panel, plus whatever the question references with @.
     const inScope = scopeFilters(roots, ticks);
-    const named = resolveMentions(question, roots);
+    const named = resolveMentions(question, roots, chats.list);
     const notes = files.filter((f) => inScope.note(f.id) || named.note(f.id)).map((f) => ({ id: f.id, path: f.path, content: getBody(f.id) || '' }));
+    // Databases, boards, flowcharts and timelines are downloaded when first
+    // needed (and again after they change) and read as plain text.
+    const docs = [];
+    const names = new Map();
+    const walkDocs = (node) => {
+      if (node.doc && (inScope.note(node.id) || named.note(node.id))) docs.push(node);
+      node.children.forEach(walkDocs);
+    };
+    walkDocs(roots[0]);
+    // Every file's name, pictures and PDFs included: a board's file cards point at any of them.
+    const walkNames = (nodes) => (nodes || []).forEach((n) => (n.type === 'folder' ? walkNames(n.children) : names.set(n.id, n.name.replace(/\.md$/i, ''))));
+    walkNames(tree);
+    const noteCount = notes.length;
+    if (docs.length) {
+      const stale = docs.filter((d) => docTexts.get(d.id)?.modifiedTime !== d.modifiedTime);
+      let failed = 0;
+      let unread = 0;
+      if (stale.length) {
+        step('docs', `Downloading ${stale.length.toLocaleString()} database, board, flowchart and timeline file${stale.length === 1 ? '' : 's'}…`);
+        const queue = stale.slice();
+        await Promise.all(
+          Array.from({ length: Math.min(6, queue.length) }, async () => {
+            for (let d = queue.shift(); d; d = queue.shift()) {
+              try {
+                docTexts.set(d.id, { modifiedTime: d.modifiedTime, content: await getFileContent(d.id) });
+              } catch {
+                failed++;
+              }
+            }
+          })
+        );
+      }
+      docs.forEach((d) => {
+        // Turned into text on each question, so a file card on a board shows the file's current name.
+        const saved = docTexts.get(d.id);
+        let text = '';
+        try {
+          text = saved ? fileText(d.doc, saved.content, (id) => names.get(id) || '') : '';
+        } catch {
+          unread++;
+        }
+        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}, read-only)`, content: text });
+      });
+      step('docs', `Read ${docs.length.toLocaleString()} database, board, flowchart and timeline file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
+    }
     const pool = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const pinnedSparks = new Set(named.any ? sparks.filter(named.spark).map((s) => s.id) : []);
-    step('scope', `Searching ${notes.length.toLocaleString()} of ${files.length.toLocaleString()} notes and ${pool.length.toLocaleString()} of ${sparks.length.toLocaleString()} sparks (scope panel${named.any ? ' plus your @ references' : ''})`, 'done');
+    // A referenced saved chat is read as its questions and answers.
+    const chatTexts = new Map();
+    if (named.chats.length) {
+      step('chats', `Reading ${named.chats.length} saved chat${named.chats.length === 1 ? '' : 's'}…`);
+      await Promise.all(named.chats.map(async (c) => chatTexts.set(c.id, { path: `saved chat "${c.title}"`, content: chatTranscript(c.id === chat.id ? messages : await chats.load(c.id)) })));
+      step('chats', `Read ${named.chats.length} saved chat${named.chats.length === 1 ? '' : 's'}: ${named.chats.map((c) => c.title).join(', ')}`, 'done');
+    }
+    step('scope', `Searching ${noteCount.toLocaleString()} of ${files.length.toLocaleString()} notes${docs.length ? `, ${docs.length.toLocaleString()} other file${docs.length === 1 ? '' : 's'}` : ''} and ${pool.length.toLocaleString()} of ${sparks.length.toLocaleString()} sparks (scope panel${named.any ? ' plus your @ references' : ''})`, 'done');
     const { maxPassages, contextChars, historyTurns } = retrievalSettings(settings);
     const picked = await retrieve(
       question,
-      buildPassages(notes, pool),
+      buildPassages([...notes, ...[...chatTexts].map(([id, c]) => ({ id, ...c }))], pool).map((p) => (chatTexts.has(p.id) ? { ...p, kind: 'chat' } : p)),
       (p) => step('score', p.total ? `${p.label} ${p.done.toLocaleString()}/${p.total.toLocaleString()}…` : `${p.label}…`),
       {
-        pinned: (p) => (p.kind === 'note' ? named.note(p.id) : pinnedSparks.has(p.id)),
+        pinned: (p) => p.kind === 'chat' || (p.kind === 'note' ? named.note(p.id) : pinnedSparks.has(p.id)),
         maxPassages,
         contextChars,
         onStage: (name, d) => {
@@ -357,7 +547,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
       }
     );
     const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns });
+    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: settings.rules });
     return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
   };
 
@@ -435,6 +625,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
         cfg,
         messages: prep.prompt,
         signal: abortRef.current.signal,
+        onLimits: (h) => noteLimits(settings.provider, h),
         onDelta: (v) => {
           seen = v;
           if (!firstAt) firstAt = performance.now();
@@ -504,7 +695,11 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
     }
   };
 
-  const openSource = (src) => (src.kind === 'note' ? onOpenNote(src.id) : onOpenSparks());
+  const openSource = (src) => {
+    if (src.kind === 'note') onOpenNote(src.id);
+    else if (src.kind === 'chat') openChat({ id: src.id, title: chats.list.find((c) => c.id === src.id)?.title || '' }).catch((err) => setSaveError(`That chat could not be opened: ${err.message || 'unknown error'}`));
+    else onOpenSparks();
+  };
   // Puts the chosen reference where "@…" was being typed.
   const pickMention = (t) => {
     const el = inputRef.current;
@@ -528,17 +723,22 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
       <div className="chat-main">
       <div className="chat-header">
         <IconMessage size={14} />
-        <span className="chat-title">Chat</span>
+        <span className="chat-title" title={chat.title || 'Chat'}>{chat.title || 'Chat'}</span>
+        <button className={`ui-btn ghost ${sideTab === 'chats' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'chats' ? '' : 'chats'))} title="Saved chats">
+          <IconMessage size={13} /> {chats.list.length || ''}
+        </button>
         <button className={`ui-btn ghost ${sideTab === 'scope' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'scope' ? '' : 'scope'))} title="Choose which notes and sparks the chat may read">
           <IconListTree size={13} /> {picked === total ? 'Whole store' : `${picked}/${total}`}
         </button>
         <button className={`ui-btn ghost chat-model-btn ${sideTab === 'model' ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'model' ? '' : 'model'))} title={`${provider.label}: model, key and request settings`}>
           <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
-        <button className="ui-btn ghost" onClick={() => { abortRef.current?.abort(); setMessages([]); setPasteFor(null); }} disabled={!messages.length} title="Clear this conversation">
-          <IconTrash size={13} /> New
+        <button className="ui-btn ghost" onClick={() => startChat({})} disabled={!messages.length} title="Start a new chat (this one stays in Chats)">
+          <IconPlus size={13} /> New
         </button>
       </div>
+      <LimitBars service={provider.label} entry={limits[settings.provider]} />
+      {saveError && <div className="chat-result error chat-save-error">{saveError}</div>}
       <div
         className="chat-list"
         ref={listRef}
@@ -557,7 +757,10 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
         {messages.map((m) => (
           <div key={m.id} className={`chat-msg ${m.role} ${m.error ? 'error' : ''} ${m.note ? 'note' : ''}`}>
             {m.role === 'user' ? (
-              <QuestionText text={m.text} />
+              <>
+                <QuestionText text={m.text} />
+                <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this prompt" /></div>
+              </>
             ) : (
               <>
                 {m.steps?.length > 0 && <Steps steps={m.steps} pending={m.pending} />}
@@ -569,10 +772,11 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
                     {m.reasoning && (
                       <details className="chat-reasoning" open={m.thinking || undefined}>
                         <summary>Reasoning</summary>
-                        <div className="chat-reasoning-text">{m.reasoning}</div>
+                        <ReasoningText text={m.reasoning} pending={m.pending} />
                       </details>
                     )}
-                    {m.text && <AnswerText text={m.text} sources={m.sources} onOpenSource={openSource} md={markdown} />}
+                    {m.text && <Answer text={m.text} pending={m.pending} sources={m.sources} onOpenSource={openSource} md={markdown} />}
+                    {m.text && !m.pending && <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this answer (the answer only)" /></div>}
                     {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
                     {!m.pending && <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />}
                     {m.info && <ReplyInfo info={m.info} />}
@@ -609,7 +813,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pickMention(t)}
               >
-                {t.kind === 'note' ? <IconFile size={12} /> : t.kind === 'folder' ? <IconFolder size={12} /> : <IconZap size={12} />}
+                {t.kind === 'note' ? <IconFile size={12} /> : t.kind === 'folder' ? <IconFolder size={12} /> : t.kind === 'chat' ? <IconMessage size={12} /> : <IconZap size={12} />}
                 <span className="chat-mention-label">{t.label}</span>
                 <span className="chat-mention-hint">{t.hint}</span>
               </button>
@@ -665,7 +869,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, markdown, g
         </div>
       </div>
       </div>
-      {sideTab && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} settings={settings} onSettings={changeSettings} />}
+      {sideTab && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} settings={settings} onSettings={changeSettings} chats={chats.list} currentChatId={chat.id} onOpenChat={async (c) => { await openChat(c); if (window.innerWidth <= 720) setSideTab(''); }} onRenameChat={renameChat} onDeleteChat={deleteChat} />}
     </div>
   );
 }

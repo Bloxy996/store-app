@@ -8,6 +8,7 @@
 import { APPLY_FORMAT_PROMPT } from '../compile/compileVault.js';
 import { runSimilarityJob } from '../../lib/similarity.js';
 import { buildPassages } from '../../lib/passages.js';
+import { BACKEND_URL } from '../../lib/vaultConfig.js';
 
 const OLD_KEY_STORAGE = 'store-chat-groq-key';
 const OLD_MODEL_STORAGE = 'store-chat-model';
@@ -97,7 +98,8 @@ const retrievalSettings = (settings) => ({
   historyTurns: clampInt(settings.retrieval?.historyTurns, 0, 50, DEFAULT_RETRIEVAL.historyTurns)
 });
 
-// { provider, providers: { [id]: {...} }, retrieval }. Kept in this browser
+// { provider, providers: { [id]: {...} }, retrieval, rules }. `rules` is the
+// user's own text in place of DEFAULT_RULES (null, or blank, = the default). Kept in this browser
 // only; keys go nowhere but to their own provider.
 function loadChatSettings() {
   let saved = null;
@@ -107,13 +109,13 @@ function loadChatSettings() {
     saved = null;
   }
   if (saved && typeof saved === 'object' && saved.providers) {
-    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {} };
+    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {}, rules: typeof saved.rules === 'string' ? saved.rules : null };
   }
   // Before there were settings there was one Groq key and model.
   const groq = {};
   if (readSetting(OLD_KEY_STORAGE)) groq.key = readSetting(OLD_KEY_STORAGE);
   if (readSetting(OLD_MODEL_STORAGE)) groq.model = readSetting(OLD_MODEL_STORAGE);
-  return { provider: 'groq', providers: { groq }, retrieval: {} };
+  return { provider: 'groq', providers: { groq }, retrieval: {}, rules: null };
 }
 function saveChatSettings(settings) {
   writeSetting(SETTINGS_STORAGE, JSON.stringify(settings));
@@ -145,7 +147,7 @@ async function retrieve(question, passages, onProgress, { pinned = () => false, 
   return picked;
 }
 
-const RULES = `You are the assistant built into "store", a personal notes app for game development. You answer from the user's own store and can change it.
+const DEFAULT_RULES = `You are the assistant built into "store", a personal notes app for game development. You answer from the user's own store and can change it.
 
 Answering:
 - Use only the numbered sources given with the question. They are passages from the user's notes and sparks (one-line ideas).
@@ -161,12 +163,14 @@ Changing the store:
 
 // The whole prompt as [{ role, content }]. `history` is earlier turns
 // ({ role, text }), `folders` the folder paths a note can be created in.
-function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns }) {
+// `rules` replaces DEFAULT_RULES when the user has written their own; the
+// command format and folder list are always added after it.
+function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = null }) {
   const sources = passages.length
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
     : '(nothing in the part of the store the user selected matches)';
   const folderList = ['vault', ...folders].slice(0, 80).join('\n');
-  const system = `${RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
+  const system = `${rules?.trim() || DEFAULT_RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
   const past = (historyTurns > 0 ? history.slice(-historyTurns) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
   return [
     { role: 'system', content: system },
@@ -234,6 +238,8 @@ async function providerFetch(label, url, init) {
     throw new Error(`Could not reach ${label}. Check your connection and the base URL.`);
   }
 }
+// Services asked through the store's server, by their own base URL.
+const RELAYED = { groq: 'https://api.groq.com/openai/v1' };
 const authHeaders = (key) => (key ? { Authorization: `Bearer ${key}` } : {});
 
 // The model ids this key can use, from the provider's own list.
@@ -269,7 +275,7 @@ const hasValue = (v) => v != null && v !== '' && !(Array.isArray(v) && !v.length
 // -> { text, reasoning, usage, finish, model, id, fingerprint, tier, limits,
 //      other, firstMs, totalMs }; `other` is every field of the reply the app
 // has no use of its own for, kept so it can be shown.
-async function askModel({ providerId, cfg, messages, signal, onDelta = () => {} }) {
+async function askModel({ providerId, cfg, messages, signal, onDelta = () => {}, onLimits = () => {} }) {
   const label = providerInfo(providerId).label;
   const base = trimUrl(cfg.baseUrl);
   if (!base) throw new Error('Enter the base URL in the model settings.');
@@ -277,18 +283,45 @@ async function askModel({ providerId, cfg, messages, signal, onDelta = () => {} 
   const extra = parseExtra(cfg.extra);
   if (extra.error) throw new Error(`Extra request fields: ${extra.error}`);
   const body = buildRequestBody(providerId, cfg, messages);
-  const send = (b) =>
+  const direct = (b) =>
     providerFetch(label, `${base}/chat/completions`, {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json', ...authHeaders(cfg.key) },
       body: JSON.stringify({ ...b, stream: true })
     });
+  // A service whose limits a page may not read is asked through the store's
+  // server, which passes them on (server/src/routes/chat.js). Anything but
+  // a relayed reply (no server, not signed in there, an older server) falls
+  // back to asking the service directly.
+  const relayUrl = RELAYED[providerId] === base ? `${BACKEND_URL || ''}/api/chat/relay/${providerId}` : '';
+  const send = async (b) => {
+    if (relayUrl) {
+      try {
+        const res = await fetch(relayUrl, {
+          method: 'POST',
+          signal,
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...authHeaders(cfg.key) },
+          body: JSON.stringify({ ...b, stream: true })
+        });
+        if (res.headers.get('x-store-relay')) return res;
+      } catch (err) {
+        if (err.name === 'AbortError') throw err;
+      }
+    }
+    return direct(b);
+  };
   const started = performance.now();
   // `include_usage` asks for the token counts at the end of the stream; a
   // service that does not know the field gets the request again without it.
   let res = await send({ stream_options: { include_usage: true }, ...body });
   if (res.status === 400 && !('stream_options' in body)) res = await send(body);
+  const limits = {};
+  res.headers.forEach((v, k) => {
+    if (/^x-ratelimit-/i.test(k)) limits[k.toLowerCase().replace('x-ratelimit-', '')] = v;
+  });
+  if (Object.keys(limits).length) onLimits(limits);
   if (res.status === 401) throw new Error(`${label} did not accept this API key. Check it in the model settings.`);
   if (res.status === 429) throw new Error(`${label}'s rate limit was reached.${waitText(res)}`);
   if (res.status === 413) throw new Error(`The question and its sources were too large for ${label}. Ask something narrower, or send fewer passages (model settings).`);
@@ -296,10 +329,7 @@ async function askModel({ providerId, cfg, messages, signal, onDelta = () => {} 
     const data = await res.json().catch(() => null);
     throw new Error(data?.error?.message || data?.[0]?.error?.message || `${label} returned an error (${res.status}).`);
   }
-  const out = { text: '', reasoning: '', usage: null, finish: '', model: '', id: '', fingerprint: '', tier: '', limits: {}, other: {}, firstMs: null, totalMs: 0 };
-  res.headers.forEach((v, k) => {
-    if (/^x-ratelimit-/i.test(k)) out.limits[k.toLowerCase().replace('x-ratelimit-', '')] = v;
-  });
+  const out = { text: '', reasoning: '', usage: null, finish: '', model: '', id: '', fingerprint: '', tier: '', limits, other: {}, firstMs: null, totalMs: 0 };
   let raw = '';
   let rawReasoning = '';
   const view = () => {
@@ -385,6 +415,7 @@ export {
   REASONING_FORMATS,
   SERVICE_TIERS,
   DEFAULT_RETRIEVAL,
+  DEFAULT_RULES,
   providerInfo,
   providerSettings,
   retrievalSettings,
