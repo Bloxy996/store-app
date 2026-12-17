@@ -17,7 +17,8 @@ import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/a
 import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
-import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
+import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
+import { mergeLocalTypes, schemaWithNoteTypes } from './lib/frontmatterSchema.js';
 import { applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
 import { ProxyFolderBrowser } from './features/onboarding/ProxyFolderBrowser.jsx';
@@ -61,7 +62,7 @@ import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem,
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { todayIso } from './features/editor/slashCommands.js';
-import { extractTags } from './lib/markdownParse.js';
+import { extractTags, setFrontmatterProperty } from './lib/markdownParse.js';
 import { moveTabInTree, moveTabToSplit, restorePaneTree, sortPinnedFirst, collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
 import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
@@ -620,6 +621,34 @@ export default function App() {
       if (!(await saveNow(fileId, text))) throw new Error('not saved to Drive (sync conflict or failed write); open the note to resolve it');
     },
     [saveNow]
+  );
+  // What frontmatter autocomplete offers: this device's property list plus
+  // the store's note types for the current scope.
+  const noteTypes = useMemo(() => codexKindsFor(workspaceStore.workspace, scope.id), [workspaceStore.workspace, scope.id]);
+  const editorSchema = useMemo(() => schemaWithNoteTypes(frontmatterSchema, noteTypes), [frontmatterSchema, noteTypes]);
+  // Once per device: a `type` row from the older frontmatter settings moves
+  // into the store's shared note types and leaves the device's list.
+  useEffect(() => {
+    if (!token || !folder || !workspaceStore.loaded) return;
+    if (!frontmatterSchema.properties?.some((p) => p.key === 'type')) return;
+    const merged = mergeLocalTypes(frontmatterSchema, workspaceStore.workspace.codex.kinds);
+    if (merged) workspaceStore.update((w) => ({ ...w, codex: { ...w.codex, kinds: cleanKinds(merged) } }));
+    setFrontmatterSchema({ ...frontmatterSchema, properties: frontmatterSchema.properties.filter((p) => p.key !== 'type') });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, folder, workspaceStore.loaded]);
+  // Sets one frontmatter property of a note from outside the editor (the
+  // Codex table). Throws when the note has unsaved edits or the save fails.
+  const setNoteProperty = useCallback(
+    async (fileId, key, value) => {
+      const buf = buffersRef.current[fileId];
+      if (buf?.dirty) throw new Error('the note has unsaved changes open in the editor; save it first');
+      const current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
+      const next = setFrontmatterProperty(current, key, value);
+      if (next === current) return;
+      await writeNoteText(fileId, next);
+      vaultIndex.updateBody(fileId, next);
+    },
+    [token, writeNoteText, vaultIndex]
   );
   const applyCompiledChanges = useCallback(
     async (xmlTextOrParsed) => {
@@ -1817,9 +1846,10 @@ export default function App() {
       allTags,
       tagsByFileId,
       linksByFileId: sync.linksByFileId,
-      frontmatterSchema,
+      frontmatterSchema: editorSchema,
       getGraphCenterFileId: () => lastNoteFileIdRef.current,
       pagesIndex,
+      setNoteProperty,
       workspace: workspaceApi,
       scopedLinkIndex,
       assetLibraryDir,
@@ -1851,7 +1881,8 @@ export default function App() {
       folder,
       allTags,
       tagsByFileId,
-      frontmatterSchema,
+      editorSchema,
+      setNoteProperty,
       pagesIndex,
       sync.linksByFileId,
       vaultIndex.ensureIndexed,

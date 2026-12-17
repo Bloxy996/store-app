@@ -128,7 +128,9 @@ not a rule to route around.
 | File-kind classification | `lib/vaultConfig.js` |
 | Offline root expansion / conflict-copy names | `lib/offlineRules.js` |
 | DB row group-by/aggregate | `dbState.js`'s `aggregateDbRows` |
-| Frontmatter schema | `lib/frontmatterSchema.js` |
+| Frontmatter schema (device-local properties) | `lib/frontmatterSchema.js` |
+| Note types (one list for Codex and `type:` autocomplete, in `.store/workspace.json`) | `lib/workspace.js` kinds; folded into the schema by `schemaWithNoteTypes` |
+| Writing one frontmatter property | `lib/markdownParse.js`'s `setFrontmatterProperty` |
 | Three-way text merge for sync conflicts | `lib/merge3.js` (used by `lib/conflict.js`) |
 | Projects / General scope | `lib/workspace.js` + `hooks/useWorkspace.js` |
 | Spark line format, categories | `lib/sparkStore.js` |
@@ -478,7 +480,7 @@ src/
     flowchart/      flowState.js (.flow schema, edge geometry), FlowchartView
     projects/       workspacePaneFiles.js, projectIcons.jsx, HomeView, ProjectForm, ScopeSwitcher,
                      workspace.css (3.11)
-    codex/          CodexView (3.11)
+    codex/          CodexView: typed notes as a DbTableView or cards (3.11)
     timeline/       timelineState.js (.timeline schema + layout), TimelineView
     song/           songState.js (.song schema: patterns of notes, clips placing a
                      pattern on a lane with repeat/volume/reverb/transpose; note

@@ -81,7 +81,8 @@ function FrontmatterSchemaSettings({ schema, onChange }) {
       <p className="muted fm-schema-intro">
         These properties show as autocomplete suggestions when your cursor is inside a note's frontmatter. Give a
         property a list of values to autocomplete them too, and optionally have picking one of those values add
-        more properties automatically.
+        more properties automatically. Note types (the "type" property and the properties each type adds) are edited in
+        Codex → Note types, and are saved in the store.
       </p>
       <div className="fm-schema-list">
         {properties.map((p, i) => (

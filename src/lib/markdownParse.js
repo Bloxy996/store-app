@@ -54,6 +54,30 @@ function parseFrontmatter(content) {
 }
 
 
+// `content` with frontmatter property `key` set to the one-line `value`
+// (added at the end of the block, or a block is created, when missing).
+// An indented list under the old value is replaced with it. An empty value
+// keeps the key with nothing after it.
+function setFrontmatterProperty(content, key, value) {
+  const text = content || '';
+  const line = `${key}: ${String(value ?? '').replace(/\r?\n/g, ' ').trim()}`.trimEnd();
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text);
+  if (!m) return `---\n${line}\n---\n${text}`;
+  const lines = m[1].split('\n');
+  const at = lines.findIndex((l) => {
+    const kv = /^([^:#\s][^:]*):/.exec(l);
+    return kv && kv[1].trim().toLowerCase() === key.toLowerCase();
+  });
+  if (at === -1) lines.push(line);
+  else {
+    let end = at + 1;
+    while (end < lines.length && /^\s+\S/.test(lines[end])) end++;
+    lines.splice(at, end - at, line);
+  }
+  return `---\n${lines.join('\n')}\n---${m[2]}${text.slice(m[0].length)}`;
+}
+
+
 function splitListValue(value) {
   const trimmed = value.trim().replace(/^\[/, '').replace(/\]$/, '');
   return trimmed
@@ -149,4 +173,4 @@ function coercePropertyValue(raw) {
   return value;
 }
 
-export { parseWikilinks, parseFrontmatter, splitListValue, extractTags, extractInlineFields, coercePropertyValue };
+export { parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue };

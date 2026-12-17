@@ -17,12 +17,13 @@
 const PROJECTS_FOLDER_NAME = '.projects';
 const WORKSPACE_FILE_NAME = 'workspace.json';
 const GENERAL_SCOPE = 'general';
-const CODEX_PROPERTY = 'codex'; // frontmatter key that marks a note as a Codex entry
+const CODEX_PROPERTY = 'codex'; // older frontmatter key for a note's type; still read
+const TYPE_PROPERTY = 'type'; // frontmatter key that names a note's type
 const CODEX_FOLDER_NAME = 'Codex';
 
 const DEFAULT_CODEX_KINDS = [
   { id: 'character', name: 'Character', plural: 'Characters', properties: ['role', 'species', 'affiliation', 'status'], headings: ['Appearance', 'Personality', 'Background', 'Abilities', 'Relationships'] },
-  { id: 'location', name: 'Location', plural: 'Locations', properties: ['region', 'type', 'ruler'], headings: ['Description', 'History', 'Points of interest', 'Inhabitants'] },
+  { id: 'location', name: 'Location', plural: 'Locations', properties: ['region', 'kind', 'ruler'], headings: ['Description', 'History', 'Points of interest', 'Inhabitants'] },
   { id: 'faction', name: 'Faction', plural: 'Factions', properties: ['leader', 'base', 'alignment'], headings: ['Goals', 'History', 'Members', 'Relations'] },
   { id: 'creature', name: 'Creature', plural: 'Creatures', properties: ['habitat', 'threat', 'drops'], headings: ['Description', 'Behavior', 'Abilities'] },
   { id: 'item', name: 'Item', plural: 'Items', properties: ['type', 'rarity', 'owner'], headings: ['Description', 'Effects', 'How to get it'] },
@@ -30,6 +31,19 @@ const DEFAULT_CODEX_KINDS = [
   { id: 'ability', name: 'Ability', plural: 'Abilities', properties: ['type', 'cost', 'cooldown'], headings: ['Effect', 'Scaling', 'Notes'] },
   { id: 'lore', name: 'Lore', plural: 'Lore', properties: ['era', 'source'], headings: ['Summary', 'Details'] }
 ];
+
+// The note types that used to be `type` values in the frontmatter settings.
+// Added once to a store whose list predates them (parseWorkspace).
+const FRONTMATTER_TYPES = [
+  { id: 'info', name: 'Info', plural: 'Info', properties: [], headings: [] },
+  { id: 'entity', name: 'Entity', plural: 'Entities', properties: ['aliases'], headings: [], inserts: { aliases: '[ALIAS]' } },
+  { id: 'event', name: 'Event', plural: 'Events', properties: ['after'], headings: [], inserts: { after: '\n  - "[[]]"' } },
+  { id: 'game', name: 'Game', plural: 'Games', properties: ['aliases'], headings: [], inserts: { aliases: '[ALIAS]' } },
+  { id: 'concept', name: 'Concept', plural: 'Concepts', properties: ['category', 'scale'], headings: [] },
+  { id: 'reference', name: 'Reference', plural: 'References', properties: ['kind', 'genre'], headings: [], inserts: { genre: '[]' } }
+];
+const NOTE_TYPES_VERSION = 2;
+const withFrontmatterTypes = (kinds) => [...kinds, ...FRONTMATTER_TYPES.filter((t) => !kinds.some((k) => k.id === t.id))];
 
 const slug = (text) => String(text || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const cleanList = (list) => Array.from(new Set((Array.isArray(list) ? list : []).map((v) => String(v).trim()).filter(Boolean)));
@@ -42,7 +56,22 @@ function cleanKinds(list) {
       const id = slug(k?.id || name);
       if (!id || !name || seen.has(id)) return null;
       seen.add(id);
-      return { id, name, plural: String(k.plural || '').trim() || `${name}s`, properties: cleanList(k.properties).filter((p) => p.toLowerCase() !== CODEX_PROPERTY), headings: cleanList(k.headings) };
+      // `type` now names the note's type, so a property called that (the
+      // old Location list had one) becomes `kind`.
+      const properties = cleanList(cleanList(k.properties).map((p) => (p.toLowerCase() === TYPE_PROPERTY ? 'kind' : p))).filter((p) => p.toLowerCase() !== CODEX_PROPERTY);
+      const kind = { id, name, plural: String(k.plural || '').trim() || `${name}s`, properties, headings: cleanList(k.headings) };
+      // Optional per property: `values` (suggested values) and `inserts`
+      // (text put after "key: " in a new note).
+      const values = {};
+      const inserts = {};
+      properties.forEach((p) => {
+        const v = cleanList(k.values?.[p]);
+        if (v.length) values[p] = v;
+        if (typeof k.inserts?.[p] === 'string' && k.inserts[p]) inserts[p] = k.inserts[p];
+      });
+      if (Object.keys(values).length) kind.values = values;
+      if (Object.keys(inserts).length) kind.inserts = inserts;
+      return kind;
     })
     .filter(Boolean);
 }
@@ -62,7 +91,14 @@ function parseWorkspace(text) {
   Object.entries(raw.codex?.byProject || {}).forEach(([id, kinds]) => {
     byProject[id] = cleanKinds(kinds);
   });
-  return { version: 1, projects, codex: { kinds: Array.isArray(raw.codex?.kinds) ? cleanKinds(raw.codex.kinds) : DEFAULT_CODEX_KINDS, byProject } };
+  let kinds = Array.isArray(raw.codex?.kinds) ? cleanKinds(raw.codex.kinds) : DEFAULT_CODEX_KINDS;
+  // A list saved before note types and Codex kinds became one list gains
+  // the former frontmatter types once; `v` records that it has them.
+  if (raw.codex?.v !== NOTE_TYPES_VERSION) {
+    kinds = withFrontmatterTypes(kinds);
+    Object.keys(byProject).forEach((id) => (byProject[id] = withFrontmatterTypes(byProject[id])));
+  }
+  return { version: 1, projects, codex: { v: NOTE_TYPES_VERSION, kinds, byProject } };
 }
 
 // The kinds in effect for a scope: a project's own list if it has one.
@@ -116,11 +152,18 @@ function buildScope(scopeId, vaultRoot, folders, files) {
   };
 }
 
-// Frontmatter + headings for a new Codex entry of the given kind.
-function codexEntryTemplate(kind, name) {
-  const props = kind.properties.map((p) => `${p}: `).join('\n');
-  const headings = kind.headings.map((h) => `## ${h}\n\n`).join('');
-  return `---\n${CODEX_PROPERTY}: ${kind.id}\n${props ? `${props}\n` : ''}---\n# ${name}\n\n${headings}`;
+// The id of a page's note type ('' when it has none): its `type:`
+// property, or the older `codex:` one. `page` is a pagesIndex row.
+function noteTypeId(page) {
+  const text = (v) => (v == null ? '' : Array.isArray(v) ? text(v[0]) : typeof v === 'object' ? v.display || v.raw || v.target || '' : String(v));
+  return slug(text(page[CODEX_PROPERTY]) || text(page[TYPE_PROPERTY]));
 }
 
-export { PROJECTS_FOLDER_NAME, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, CODEX_FOLDER_NAME, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };
+// Frontmatter + headings for a new note of the given type.
+function codexEntryTemplate(kind, name) {
+  const props = kind.properties.map((p) => `${p}: ${kind.inserts?.[p] || ''}`).join('\n');
+  const headings = kind.headings.map((h) => `## ${h}\n\n`).join('');
+  return `---\n${TYPE_PROPERTY}: ${kind.id}\n${props ? `${props}\n` : ''}---\n# ${name}\n\n${headings}`;
+}
+
+export { PROJECTS_FOLDER_NAME, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };

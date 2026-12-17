@@ -47,14 +47,19 @@ function DbCardPropPreview({ column, value }) {
 // Column-header sort cycles unsorted -> ascending -> descending -> unsorted.
 // `view.sortColumnId`/`view.sortDir` persist to the .base file like any
 // other view setting, so the sort sticks around after reopening the vault.
-function DbTableView({ state, view, onSort, updateRowValue, addRow, deleteRow, onOpenRow, onCreateOption, dbFile, handlers, linkIndex, onManageColumns }) {
+// Also the table behind Codex (features/codex/CodexView.jsx), whose rows are
+// notes: there `addRow`, `deleteRow` and `onManageColumns` are left out (their
+// buttons are not drawn), a column with `readOnly` shows its value as a link
+// that calls `onOpenRow`, and `limit` caps the rows drawn after sorting.
+function DbTableView({ state, view, onSort, updateRowValue, addRow, deleteRow, onOpenRow, onCreateOption, dbFile, handlers, linkIndex, onManageColumns, limit }) {
   const sortCol = view.sortColumnId ? state.columns.find((c) => c.id === view.sortColumnId) : null;
-  const rows = sortCol
+  const sorted = sortCol
     ? state.rows.slice().sort((a, b) => {
         const cmp = compareDbValues(sortCol, a.values[sortCol.id], b.values[sortCol.id]);
         return view.sortDir === 'desc' ? -cmp : cmp;
       })
     : state.rows;
+  const rows = limit ? sorted.slice(0, limit) : sorted;
 
   const cycleSort = (col) => {
     if (!DB_SORTABLE_TYPES.has(col.type)) return;
@@ -89,9 +94,11 @@ function DbTableView({ state, view, onSort, updateRowValue, addRow, deleteRow, o
               );
             })}
             <th className="db-th-add">
-              <button className="db-add-col-btn" onClick={onManageColumns} title="Add property">
-                <IconPlus size={14} />
-              </button>
+              {onManageColumns && (
+                <button className="db-add-col-btn" onClick={onManageColumns} title="Add property">
+                  <IconPlus size={14} />
+                </button>
+              )}
             </th>
           </tr>
         </thead>
@@ -105,31 +112,41 @@ function DbTableView({ state, view, onSort, updateRowValue, addRow, deleteRow, o
               </td>
               {state.columns.map((col) => (
                 <td key={col.id} className="db-td">
-                  <DbCell
-                    column={col}
-                    value={row.values[col.id]}
-                    onChange={(v) => updateRowValue(row.id, col.id, v)}
-                    dbFile={dbFile}
-                    handlers={handlers}
-                    linkIndex={linkIndex}
-                    dense
-                    onCreateOption={(label) => onCreateOption(col.id, row.id, label, col.type === 'multi_select')}
-                  />
+                  {col.readOnly ? (
+                    <button className="db-cell-link" onClick={() => onOpenRow(row.id)}>
+                      {row.values[col.id]}
+                    </button>
+                  ) : (
+                    <DbCell
+                      column={col}
+                      value={row.values[col.id]}
+                      onChange={(v) => updateRowValue(row.id, col.id, v)}
+                      dbFile={dbFile}
+                      handlers={handlers}
+                      linkIndex={linkIndex}
+                      dense
+                      onCreateOption={(label) => onCreateOption(col.id, row.id, label, col.type === 'multi_select')}
+                    />
+                  )}
                 </td>
               ))}
               <td className="db-td-actions">
-                <button className="db-row-delete" onClick={() => deleteRow(row.id)} title="Delete row">
-                  <IconTrash size={12} />
-                </button>
+                {deleteRow && (
+                  <button className="db-row-delete" onClick={() => deleteRow(row.id)} title="Delete row">
+                    <IconTrash size={12} />
+                  </button>
+                )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button className="db-add-row-btn" onClick={addRow}>
-        <IconPlus size={13} /> New
-      </button>
-      {state.rows.length === 0 && <p className="muted small db-empty-hint">No rows yet.</p>}
+      {addRow && (
+        <button className="db-add-row-btn" onClick={addRow}>
+          <IconPlus size={13} /> New
+        </button>
+      )}
+      {addRow && state.rows.length === 0 && <p className="muted small db-empty-hint">No rows yet.</p>}
     </div>
   );
 }
