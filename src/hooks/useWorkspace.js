@@ -78,22 +78,28 @@ function useWorkspace(token, folder, sync) {
             // A failed read stops the save: writing blind could drop another tab's change.
             const saved = await driveGetFileContent(token, ids.current.fileId);
             if (saved !== known.current.text) {
-              latest.current = mergeWorkspaces(known.current.workspace, latest.current, parseWorkspace(saved));
+              const theirs = parseWorkspace(saved);
+              latest.current = mergeWorkspaces(known.current.workspace, latest.current, theirs);
+              // Their changes are in now; only this tab's count as changes from here on.
+              known.current = { text: saved, workspace: theirs };
               setWorkspace(latest.current);
             }
-            const text = JSON.stringify(latest.current, null, 1);
+            // `latest` may move on while this is uploading; `known` is what was sent.
+            const sent = latest.current;
+            const text = JSON.stringify(sent, null, 1);
             await driveUpdateFileContent(token, ids.current.fileId, text);
-            known.current = { text, workspace: latest.current };
+            known.current = { text, workspace: sent };
             return;
           }
-          const text = JSON.stringify(latest.current, null, 1);
+          const sent = latest.current;
+          const text = JSON.stringify(sent, null, 1);
           let createdFolder = false;
           if (!ids.current.folderId) {
             ids.current.folderId = (await driveCreateFolder(token, folder.id, SPARK_FOLDER_NAME)).id;
             createdFolder = true;
           }
           ids.current.fileId = (await driveCreateFile(token, ids.current.folderId, WORKSPACE_FILE_NAME, text, 'json', 'application/json')).id;
-          known.current = { text, workspace: latest.current };
+          known.current = { text, workspace: sent };
           // Let the sync (and useSparks) learn about the new `.store` folder.
           if (createdFolder) sync.syncNow();
         });
