@@ -97,13 +97,20 @@ function TimelineView({ content, onChange, loading, handlers, allFiles, getBody 
     commit({ ...doc, events: [...doc.events, { id, track: trackId, title: 'New event', when: '', note: '', link: '', after }] });
     setSel({ type: 'event', id });
   };
+  // A note picked with + Note is opened by its id while that file exists and
+  // the link still names it; a link typed by hand is opened by name.
+  const openLink = (e) => {
+    const picked = e.file && notes.find((f) => f.id === e.file);
+    if (picked && picked.name.replace(/\.[^.]+$/, '') === e.link) handlers.onOpenById?.(picked.id);
+    else handlers.onCreateOrOpenByName?.(e.link);
+  };
   // Any note can sit on the timeline: an event named after it and linked to it.
   const addNoteEvent = (file) => {
     setPickingNote(false);
-    const name = file.name.replace(/\.md$/i, '');
+    const name = file.name.replace(/\.[^.]+$/, '');
     const id = newId('ev');
     const trackId = event?.track || track?.id || doc.tracks[0].id;
-    commit({ ...doc, events: [...doc.events, { id, track: trackId, title: name, when: noteWhen(getBody?.(file.id)), note: '', link: name, after: [] }] });
+    commit({ ...doc, events: [...doc.events, { id, track: trackId, title: name, when: noteWhen(getBody?.(file.id)), note: '', link: name, file: file.id, after: [] }] });
     setSel({ type: 'event', id });
   };
   const addTrack = (from = '') => {
@@ -228,7 +235,7 @@ function TimelineView({ content, onChange, loading, handlers, allFiles, getBody 
                       ev.stopPropagation();
                       setSel({ type: 'event', id: e.id });
                     }}
-                    onDoubleClick={() => e.link && handlers.onCreateOrOpenByName?.(e.link)}
+                    onDoubleClick={() => e.link && openLink(e)}
                     title={e.link ? `Linked to ${e.link} (double-click to open)` : undefined}
                   >
                     <span className="tl-card-when">{e.when || (e.after.length ? 'Undated' : 'Unplaced')}</span>
@@ -301,7 +308,7 @@ function TimelineView({ content, onChange, loading, handlers, allFiles, getBody 
                   Linked note
                   <span className="tl-link-row">
                     <Field value={event.link} onCommit={(v) => patchEvent(event.id, { link: v.trim().replace(/^\[\[|\]\]$/g, '') })} placeholder="Note name" />
-                    <button type="button" className="icon-btn" title="Open linked note" aria-label="Open linked note" disabled={!event.link} onClick={() => handlers.onCreateOrOpenByName?.(event.link)}>
+                    <button type="button" className="icon-btn" title="Open linked note" aria-label="Open linked note" disabled={!event.link} onClick={() => openLink(event)}>
                       <IconExternalLink size={14} />
                     </button>
                   </span>
