@@ -144,7 +144,8 @@ Drive.
 
 ## Download from the PWA
 
-`.github/workflows/deploy.yml` builds a **debug** APK on every deploy
+`.github/workflows/deploy.yml` builds a **debug** APK when a push to `main` changed
+`android/` or the workflow file, and on a manual run of the workflow
 (best-effort: a failed Android build doesn't block the site) and publishes
 it as `store-sparks.apk` beside the site. The Sparks panel shows a "Get the
 Android app" link when that file exists. CI signs it with a fixed key

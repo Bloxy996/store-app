@@ -42,13 +42,38 @@ jobs:
       # asset (tag android-latest) so every host of the PWA can link to one
       # stable URL. A failing Android build must never block the website
       # deploy, hence continue-on-error.
+      #
+      # The APK is only rebuilt when a file under android/ or this file changed
+      # since the commit the published APK was built from (recorded in the
+      # release notes below, so a cancelled or failed build is retried by the
+      # next push), on a manual run, or when no APK has been published yet.
+      # Anything unclear (no recorded commit, history rewritten, API error)
+      # builds.
+      - name: Check whether the Android app changed
+        id: android
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = push ] \
+            && gh release view android-latest --json assets --jq '.assets[].name' | grep -qx store-sparks.apk \
+            && built=$(gh release view android-latest --json body --jq .body | grep -oE 'Built from [0-9a-f]{40}' | cut -d' ' -f3) \
+            && [ -n "$built" ] \
+            && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$built...$GITHUB_SHA" --jq 'if (.status != "ahead" and .status != "identical") or (.files | length) >= 300 then error("unclear") else .files[].filename end') \
+            && ! echo "$files" | grep -qE '^(android/|\.github/workflows/deploy\.yml$)'; then
+            changed=false
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
       - name: Setup Java (Android build)
+        if: steps.android.outputs.changed == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
       - name: Prepare signing key
+        if: steps.android.outputs.changed == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
@@ -56,6 +81,7 @@ jobs:
 
       - name: Build Android APK
         id: apk
+        if: steps.android.outputs.changed == 'true'
         continue-on-error: true
         working-directory: android
         env:
@@ -75,7 +101,11 @@ jobs:
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "Android app (latest)" \
               --notes "Latest Sparks Android build, updated on every deploy." --latest=false
+          # The recorded commit is dropped before the upload and written after
+          # it, so a half-finished publish leaves none and the next push builds.
+          gh release edit android-latest --notes "Latest Sparks Android build."
           gh release upload android-latest "$RUNNER_TEMP/store-sparks.apk" --clobber
+          gh release edit android-latest --notes "Latest Sparks Android build. Built from $GITHUB_SHA"
 
       - name: Upload build artifact
         uses: actions/upload-pages-artifact@v3

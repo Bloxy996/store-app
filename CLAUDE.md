@@ -73,7 +73,8 @@ caching, or anything else that's a better fit there than in the browser.
   Find, edit and image sparks. `deploy.yml` (builds `dist` on every push to `main` and publishes it to
   GitHub Pages, alongside the Vercel deploy; Pages' source must be
   "GitHub Actions") builds a debug APK best-effort
-  (never blocks the site deploy) and publishes it as `store-sparks.apk`;
+  (never blocks the site deploy; only when the push touched `android/`
+  or the workflow file, or on a manual run) and publishes it as `store-sparks.apk`;
   `SparksPanel.jsx` links to it when present.
 
 ## 3. Architecture notes
