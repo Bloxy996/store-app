@@ -1,4 +1,4 @@
-name: Build site and Android APK
+name: Deploy to GitHub Pages
 
 on:
   push:
@@ -7,9 +7,11 @@ on:
 
 permissions:
   contents: write   # publish the APK as a release asset
+  pages: write
+  id-token: write
 
 concurrency:
-  group: build
+  group: pages
   cancel-in-progress: true
 
 jobs:
@@ -38,9 +40,8 @@ jobs:
 
       # Best-effort: the Android app (android/) is published as a GitHub Release
       # asset (tag android-latest) so every host of the PWA can link to one
-      # stable URL. The site itself is deployed by Vercel, not from here; a
-      # failing Android build must not fail the site build check, hence
-      # continue-on-error.
+      # stable URL. A failing Android build must never block the website
+      # deploy, hence continue-on-error.
       - name: Setup Java (Android build)
         uses: actions/setup-java@v4
         with:
@@ -75,3 +76,19 @@ jobs:
             gh release create android-latest --title "Android app (latest)" \
               --notes "Latest Sparks Android build, updated on every deploy." --latest=false
           gh release upload android-latest "$RUNNER_TEMP/store-sparks.apk" --clobber
+
+      - name: Upload build artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
