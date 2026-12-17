@@ -294,14 +294,14 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
           <PropertiesPanel properties={properties} handlers={handlers} linkIndex={linkIndex} />
           {renderMarkdownBlocks(body, readingHandlers, linkIndex, '', foldState)}
           <SparkFileMentions fileId={file.id} sparksByFileId={handlers.sparksByFileId} onOpenSparksForFile={handlers.onOpenSparksForFile} />
-          <InlineMentions
+          {handlers.showInlineMentions && <InlineMentions
             file={linkIndex.records.find((r) => r.id === file.id) || file}
             linkIndex={linkIndex}
             getBody={getBody}
             backlinkFileIds={Array.from(backlinkIndex.get(file.id) || [])}
             allFiles={allFiles}
             onOpenNote={handlers.onOpenById}
-          />
+          />}
         </div>
       )}
     </div>

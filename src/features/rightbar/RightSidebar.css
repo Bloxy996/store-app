@@ -137,3 +137,7 @@
     display: none;
   }
 }
+
+.rs-graph-full {
+  margin: 8px 10px;
+}

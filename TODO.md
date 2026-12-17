@@ -41,6 +41,13 @@ _(none)_
 
 ## Verify
 
+- **Outline, links and graph each in one place.** Checked in Chrome with Drive stubbed at 1280px and 390px.
+  1. The sidebar has four tabs (Files, Search, Tags, Bookmarks); the outline is in Details, also from the palette ("Show outline").
+  2. Click the backlink count in the status bar: Details opens on Links.
+  3. Reading view no longer lists mentions under the note until Settings → Appearance → "List mentions under a note" is ticked.
+  4. Details → Graph → Open in Graph view: the Graph view opens showing only that note's neighbourhood.
+  Not checked: real Drive, a real phone.
+
 - **Chat: date and time on prompts and answers.** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. Ask a question: the prompt shows the date and time next to its Copy button, the answer shows when it finished arriving.
   2. Reopen the chat from the saved list: the same times show. A chat saved before this change shows none.

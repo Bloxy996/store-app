@@ -2,7 +2,7 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT } from './accentColor.js';
 import { THEME_MODES } from '../theme/themeMode.js';
 
 // Settings -> Appearance: theme mode and accent color.
-function AppearanceSettings({ accent, onChange, themeMode, onThemeMode }) {
+function AppearanceSettings({ accent, onChange, themeMode, onThemeMode, showMentions, onShowMentions }) {
   return (
     <div className="appearance-settings">
       <div className="ui-label">Theme</div>
@@ -35,6 +35,11 @@ function AppearanceSettings({ accent, onChange, themeMode, onThemeMode }) {
           Reset to default
         </button>
       )}
+      <div className="ui-label">Notes</div>
+      <label className="appearance-check">
+        <input type="checkbox" checked={!!showMentions} onChange={(e) => onShowMentions(e.target.checked)} />
+        List mentions under a note in reading view (linked and unlinked). The Details sidebar's Links tab always lists backlinks.
+      </label>
     </div>
   );
 }

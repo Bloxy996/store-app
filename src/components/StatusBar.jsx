@@ -7,7 +7,7 @@ import { parseFrontmatter } from '../lib/markdownParse.js';
 // word count, character count, backlink count, property count, plus a
 // small live sync indicator on the far right.
 // ---------------------------------------------------------------------------
-function StatusBar({ file, content, backlinkCount, syncing, syncError, dirty, saving, selectionText, appVersion, updateAvailable, onApplyUpdate, offlineChanges, onSyncOffline }) {
+function StatusBar({ file, content, backlinkCount, onOpenLinks, syncing, syncError, dirty, saving, selectionText, appVersion, updateAvailable, onApplyUpdate, offlineChanges, onSyncOffline }) {
   const { properties, body } = parseFrontmatter(content || '');
   const hasSelection = !!selectionText && selectionText.trim().length > 0;
   const countSource = hasSelection ? selectionText : body;
@@ -19,7 +19,9 @@ function StatusBar({ file, content, backlinkCount, syncing, syncError, dirty, sa
       <div className="status-bar-left">
         {file && (
           <>
-            <span>{backlinkCount} backlink{backlinkCount === 1 ? '' : 's'}</span>
+            <button className="status-link-btn" onClick={onOpenLinks} title="Show what links here (Details sidebar, Links tab)">
+              {backlinkCount} backlink{backlinkCount === 1 ? '' : 's'}
+            </button>
             <span>{properties.length} propert{properties.length === 1 ? 'y' : 'ies'}</span>
             <span>{hasSelection ? 'Selected: ' : ''}{words} word{words === 1 ? '' : 's'}</span>
             <span>{chars} character{chars === 1 ? '' : 's'}</span>
