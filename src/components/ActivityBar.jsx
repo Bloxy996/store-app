@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { IconMessage, IconBook, IconHome, IconLibrary, IconBraces, IconCommand, IconFilePlus, IconFolder, IconGraph, IconListTree, IconLoader, IconLogOut, IconRefresh, IconSearch, IconStar, IconTag, IconWrench, IconZap } from './icons.jsx';
+import { IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus, IconFolder, IconGraph, IconListTree, IconLoader, IconLogOut, IconRefresh, IconSearch, IconStar, IconTag, IconWrench, IconZap } from './icons.jsx';
 
 
 // ---------------------------------------------------------------------------
@@ -30,8 +30,7 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         {item('toc', IconListTree, 'Outline')}
         {item('tags', IconTag, 'Tags')}
         {item('bookmarks', IconStar, 'Bookmarks')}
-        {item('compile', IconBraces, 'Compile to XML')}
-        {item('tools', IconWrench, 'Tools')}
+        {item('tools', IconWrench, 'Import / Export')}
         <button className="activity-btn" onClick={onOpenSparks} title="Sparks" aria-label="Sparks">
           <IconZap size={19} />
         </button>

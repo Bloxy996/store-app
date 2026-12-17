@@ -75,7 +75,8 @@ function PathChipInput({ label, placeholder, values, onChange, options }) {
 // LLM conversation, and apply an LLM's XML reply (search/replace per file)
 // back to the store. See CLAUDE.md's changelog entry for the exact format
 // and the safety rule around dirty open buffers.
-function CompilePanel({ tree, getBody, ensureIndexed, indexReady, onApplyChanges }) {
+// The store's Compile and Apply sections; shown inside the Import / Export panel.
+function CompileSections({ tree, getBody, ensureIndexed, indexReady, onApplyChanges }) {
   const [includes, setIncludes] = useState([]);
   const [excludes, setExcludes] = useState([]);
   const [compiled, setCompiled] = useState(null); // { xml, count }
@@ -139,7 +140,7 @@ function CompilePanel({ tree, getBody, ensureIndexed, indexReady, onApplyChanges
   };
 
   return (
-    <div className="compile-panel">
+    <>
       <div className="compile-panel-section">
         <div className="compile-panel-title">
           <IconBraces size={14} /> Compile to XML
@@ -201,8 +202,8 @@ function CompilePanel({ tree, getBody, ensureIndexed, indexReady, onApplyChanges
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
-export { CompilePanel };
+export { CompileSections };
