@@ -44,6 +44,9 @@ _(none)_
   2. Set reasoning to be returned: it streams under Reasoning before the answer.
   3. Open the line under the answer: tokens, times and the model are filled in.
   4. Press Stop mid-answer: the partial text stays and is marked stopped.
+- **Chat: editable instructions, all passages listed.** Checked in a browser against a stub backend and stub model service, desktop width.
+  1. Chat → Model panel → Instructions to the model: change the text, ask a question, press Copy for Claude: the copied prompt starts with your text. Reset instructions brings back the default.
+  2. Ask a question: the line under the answer reads "N passages read, M cited"; opened, it lists all N with the cited numbers in the accent colour.
 - **One meaning model for Chat and Sparks (arctic-embed-s).** Checked with scripts on an export of the real store (246 notes, 4,814 sparks, 58 reworded questions): see the PR for the numbers. Not checked on a phone.
   1. Ask Chat a question in your own words about something in a note: the note is in Sources. The first question scores every passage once (a progress count), later ones are immediate.
   2. Sparks → Sort, Place, Similar and Lookup on a category: neighbours and matches still read as related.

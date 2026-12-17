@@ -167,6 +167,14 @@
   text-align: right;
   color: var(--text-faint);
 }
+/* A passage the answer cites: its number in the accent, as in the answer. */
+.chat-source.cited .chat-source-n {
+  color: var(--accent);
+  font-weight: 600;
+}
+.chat-source:not(.cited) .chat-source-label {
+  color: var(--text-muted);
+}
 .chat-source-body {
   display: flex;
   flex-direction: column;
@@ -609,4 +617,8 @@
   font-size: 11px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.chat-rules {
+  font-family: inherit;
+  resize: vertical;
 }

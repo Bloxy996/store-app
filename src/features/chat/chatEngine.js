@@ -97,7 +97,8 @@ const retrievalSettings = (settings) => ({
   historyTurns: clampInt(settings.retrieval?.historyTurns, 0, 50, DEFAULT_RETRIEVAL.historyTurns)
 });
 
-// { provider, providers: { [id]: {...} }, retrieval }. Kept in this browser
+// { provider, providers: { [id]: {...} }, retrieval, rules }. `rules` is the
+// user's own text in place of RULES ('' = the default). Kept in this browser
 // only; keys go nowhere but to their own provider.
 function loadChatSettings() {
   let saved = null;
@@ -107,13 +108,13 @@ function loadChatSettings() {
     saved = null;
   }
   if (saved && typeof saved === 'object' && saved.providers) {
-    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {} };
+    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {}, rules: typeof saved.rules === 'string' ? saved.rules : '' };
   }
   // Before there were settings there was one Groq key and model.
   const groq = {};
   if (readSetting(OLD_KEY_STORAGE)) groq.key = readSetting(OLD_KEY_STORAGE);
   if (readSetting(OLD_MODEL_STORAGE)) groq.model = readSetting(OLD_MODEL_STORAGE);
-  return { provider: 'groq', providers: { groq }, retrieval: {} };
+  return { provider: 'groq', providers: { groq }, retrieval: {}, rules: '' };
 }
 function saveChatSettings(settings) {
   writeSetting(SETTINGS_STORAGE, JSON.stringify(settings));
@@ -191,7 +192,7 @@ async function retrieve(question, passages, onProgress, { pinned = () => false, 
   return picked;
 }
 
-const RULES = `You are the assistant built into "store", a personal notes app for game development. You answer from the user's own store and can change it.
+const DEFAULT_RULES = `You are the assistant built into "store", a personal notes app for game development. You answer from the user's own store and can change it.
 
 Answering:
 - Use only the numbered sources given with the question. They are passages from the user's notes and sparks (one-line ideas).
@@ -207,12 +208,14 @@ Changing the store:
 
 // The whole prompt as [{ role, content }]. `history` is earlier turns
 // ({ role, text }), `folders` the folder paths a note can be created in.
-function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns }) {
+// `rules` replaces DEFAULT_RULES when the user has written their own; the
+// command format and folder list are always added after it.
+function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = '' }) {
   const sources = passages.length
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
     : '(nothing in the part of the store the user selected matches)';
   const folderList = ['vault', ...folders].slice(0, 80).join('\n');
-  const system = `${RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
+  const system = `${rules.trim() || DEFAULT_RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
   const past = (historyTurns > 0 ? history.slice(-historyTurns) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
   return [
     { role: 'system', content: system },
@@ -431,6 +434,7 @@ export {
   REASONING_FORMATS,
   SERVICE_TIERS,
   DEFAULT_RETRIEVAL,
+  DEFAULT_RULES,
   providerInfo,
   providerSettings,
   retrievalSettings,
