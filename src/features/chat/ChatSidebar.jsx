@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconChevronDown, IconChevronRight, IconEdit, IconFile, IconFolder, IconRefresh, IconTrash, IconX, IconZap } from '../../components/icons.jsx';
-import { DEFAULT_RETRIEVAL, PROVIDERS, REASONING_FORMATS, REASONING_LEVELS, SERVICE_TIERS, listModels, parseExtra, providerInfo, providerSettings } from './chatEngine.js';
+import { DEFAULT_RETRIEVAL, DEFAULT_RULES, PROVIDERS, REASONING_FORMATS, REASONING_LEVELS, SERVICE_TIERS, listModels, parseExtra, providerInfo, providerSettings } from './chatEngine.js';
 import { resolveScope, setTick } from './chatScope.js';
 
 // One row of the scope tree and, when open, the rows under it.
@@ -166,6 +166,14 @@ function ModelTab({ settings, onSettings }) {
           <input className="ui-input" inputMode="numeric" placeholder={String(DEFAULT_RETRIEVAL.historyTurns)} value={settings.retrieval?.historyTurns ?? ''} onChange={(e) => setRetrieval({ historyTurns: e.target.value })} />
         </Field>
       </div>
+      <Field label="Instructions to the model" hint="How the model is told to answer and when to propose changes. The command format and your folder list are added after this by the app, so Apply keeps working whatever is written here. Left empty, the default is used.">
+        <textarea className="ui-input chat-extra chat-rules" rows={10} value={settings.rules ?? DEFAULT_RULES} onChange={(e) => onSettings({ ...settings, rules: e.target.value === DEFAULT_RULES ? null : e.target.value })} />
+      </Field>
+      {settings.rules != null ? (
+        <button className="ui-btn ghost" onClick={() => onSettings({ ...settings, rules: null })}>
+          Reset instructions to the default
+        </button>
+      ) : null}
       <p className="muted chat-hint">More passages and characters give the model more of the store per question and use more of the service's limit. About 4 characters make one token.</p>
       <button className="ui-btn ghost" onClick={() => onSettings({ ...settings, providers: { ...settings.providers, [id]: { key: cfg.key } }, retrieval: {} })}>
         Reset these settings

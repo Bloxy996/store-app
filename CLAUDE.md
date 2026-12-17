@@ -334,7 +334,10 @@ key, base URL, model, cached model list (`listModels`, `GET /models`)
 and request settings, plus the retrieval limits. `buildRequestBody`
 sends only the settings the user filled in, then the user's extra JSON
 fields; `parseExtra` refuses `messages`, `model` and `stream`, which the
-app owns. The system prompt is not user-editable.
+app owns. The answering rules (`DEFAULT_RULES`) can be replaced by the
+user's own text (`settings.rules`, Model panel); the command format and
+folder list are always appended by `buildMessages`. Sources under an
+answer lists every passage sent, the cited ones marked.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
 and spark categories, ticks stored per store and project in

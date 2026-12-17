@@ -232,22 +232,18 @@ function ReplyInfo({ info }) {
 }
 
 function Sources({ text, sources, onOpenSource }) {
-  // Only the sources the answer cites; all of them when it cites none.
-  const cited = useMemo(() => {
-    const nums = new Set((text.match(/\[(\d+)\]/g) || []).map((c) => Number(c.slice(1, -1))));
-    const rows = sources.map((s, i) => ({ s, n: i + 1 }));
-    const used = rows.filter((r) => nums.has(r.n));
-    return { rows: used.length ? used : rows, anyCited: used.length > 0 };
-  }, [text, sources]);
+  // Every passage the model was given, numbered as in the answer; the ones it cited are marked.
+  const nums = useMemo(() => new Set((text.match(/\[(\d+)\]/g) || []).map((c) => Number(c.slice(1, -1)))), [text]);
   if (!sources.length) return null;
+  const cited = sources.filter((_, i) => nums.has(i + 1)).length;
   return (
     <details className="chat-sources">
       <summary>
-        {cited.anyCited ? `${cited.rows.length} source${cited.rows.length === 1 ? '' : 's'}` : `${cited.rows.length} passages read, none cited`}
+        {sources.length} passage{sources.length === 1 ? '' : 's'} read, {cited || 'none'} cited
       </summary>
-      {cited.rows.map(({ s, n }) => (
-        <button key={n} className="chat-source" title={s.kind === 'note' ? 'Open this note' : s.kind === 'chat' ? 'Open this chat' : 'Open Sparks'} onClick={() => onOpenSource(s)}>
-          <span className="chat-source-n">{n}</span>
+      {sources.map((s, i) => (
+        <button key={i} className={`chat-source ${nums.has(i + 1) ? 'cited' : ''}`} title={`${nums.has(i + 1) ? 'Cited in the answer. ' : 'Read, not cited. '}${s.kind === 'note' ? 'Open this note' : s.kind === 'chat' ? 'Open this chat' : 'Open Sparks'}`} onClick={() => onOpenSource(s)}>
+          <span className="chat-source-n">{i + 1}</span>
           {s.kind === 'note' ? <IconFile size={12} /> : s.kind === 'chat' ? <IconMessage size={12} /> : <IconZap size={12} />}
           <span className="chat-source-body">
             <span className="chat-source-label">{s.kind === 'note' ? s.label.replace(/^vault\//, '') : s.label}</span>
@@ -551,7 +547,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
       }
     );
     const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns });
+    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: settings.rules });
     return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
   };
 
