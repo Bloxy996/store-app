@@ -784,7 +784,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
                       </details>
                     )}
                     {m.text && <Answer text={m.text} pending={m.pending} sources={m.sources} onOpenSource={openSource} md={markdown} />}
-                    {m.text && !m.pending && <div className="chat-msg-actions"><CopyButton text={m.text} label="Copy this answer (the answer only)" /><MessageTime at={m.at} /></div>}
+                    {!m.pending && (m.text || m.at) && <div className="chat-msg-actions">{m.text && <CopyButton text={m.text} label="Copy this answer (the answer only)" />}<MessageTime at={m.at} /></div>}
                     {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
                     {!m.pending && <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />}
                     {m.info && <ReplyInfo info={m.info} />}
