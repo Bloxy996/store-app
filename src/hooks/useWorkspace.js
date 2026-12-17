@@ -76,7 +76,7 @@ function useWorkspace(token, folder, sync) {
       saveChain.current = saveChain.current
         .catch(() => {})
         .then(async () => {
-          const vault = folder.id; // a save that outlives a store switch must not touch the new store's `known`
+          const vault = vaultId.current; // a save that outlives a store switch must not touch the new store's `known`
           if (ids.current.fileId) {
             // A failed read stops the save: writing blind could drop another tab's change.
             const saved = await driveGetFileContent(token, ids.current.fileId);
