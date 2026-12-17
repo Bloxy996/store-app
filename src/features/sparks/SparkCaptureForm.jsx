@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconImage, IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
+import { IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
 import { allSparkCategoryPaths, allSparkTags, cleanSparkTags } from '../../lib/sparkStore.js';
 import { searchNotesForLink } from '../../lib/search.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
+import { SparkImagePicker, imagesFromPaste } from './SparkImages.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // ---------------------------------------------------------------------------
@@ -114,7 +115,7 @@ function NoteLinker({ filesMeta, getBody, linkedIds, onChange }) {
 
 // `sparks` (existing spark list, for category autocomplete), `filesMeta` +
 // `getBody` (for the note linker), `onSubmit({ category, textLines,
-// linkedFileIds, screenshotFile })`, `busy` (disables the Add button).
+// linkedFileIds, imageFiles, tags })`, `busy` (disables the Add button).
 // What happened to each captured line that was not simply added.
 function CaptureReport({ report }) {
   const dupes = (report || []).filter((r) => r.action !== 'added');
@@ -140,22 +141,24 @@ function CaptureReport({ report }) {
 
 // `suggestSimilar(text)` (optional) -> [{ spark, score }] or null: the
 // existing sparks most like the line being typed, shown live so a duplicate
-// is noticed before it is added. `initialScreenshot` attaches a picture
-// handed in from outside (the Android share sheet).
+// is noticed before it is added. `initialImage` attaches a picture
+// handed in from outside (the Android share sheet). With one or more
+// pictures attached the capture is one image spark and the text its caption.
 const SIMILAR_MIN_CHARS = 4;
 const SIMILAR_DELAY_MS = 450;
 
-function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachScreenshot = true, suggestSimilar, initialScreenshot }) {
+function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachImages = true, suggestSimilar, initialImage }) {
   const [report, setReport] = useState(null);
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState([]);
   const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
   const [textLines, setTextLines] = useState('');
   const [linkedFileIds, setLinkedFileIds] = useState([]);
-  const [screenshotFile, setScreenshotFile] = useState(null);
+  const [imageFiles, setImageFiles] = useState([]);
   useEffect(() => {
-    if (initialScreenshot) setScreenshotFile(initialScreenshot);
-  }, [initialScreenshot]);
+    if (initialImage) setImageFiles([initialImage]);
+  }, [initialImage]);
+  const hasImages = imageFiles.length > 0;
 
   // The line the caret is on is the spark being written.
   const [caretLine, setCaretLine] = useState('');
@@ -188,24 +191,22 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     const end = el.value.indexOf('\n', el.selectionStart);
     setCaretLine(el.value.slice(start, end === -1 ? el.value.length : end));
   };
-  const fileInputRef = useRef(null);
 
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
-  const canSubmit = category.trim() && (textLines.trim() || screenshotFile) && !busy;
+  const canSubmit = category.trim() && (textLines.trim() || hasImages) && !busy;
 
   const reset = () => {
     setCategory('');
     setTags([]);
     setTextLines('');
     setLinkedFileIds([]);
-    setScreenshotFile(null);
+    setImageFiles([]);
     setCaretLine('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    const result = await onSubmit({ category, textLines, linkedFileIds, screenshotFile, tags });
+    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, tags });
     setReport(result?.report || null);
     reset();
   };
@@ -216,22 +217,13 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       <div className="spark-capture-tags">
         <SparkTagEditor tags={tags} known={knownTags} onAdd={(more) => setTags((t) => cleanSparkTags([...t, ...more]))} onRemove={(tag) => setTags((t) => t.filter((x) => x !== tag))} />
       </div>
-      {screenshotFile ? (
-        <div className="spark-screenshot-preview">
-          <IconImage size={13} />
-          <span className="spark-screenshot-name">{screenshotFile.name}</span>
-          <button onClick={() => setScreenshotFile(null)} aria-label="Remove screenshot">
-            <IconX size={12} />
-          </button>
-        </div>
-      ) : null}
       <textarea
         className="spark-textarea"
-        rows={screenshotFile ? 2 : 4}
+        rows={hasImages ? 2 : 4}
         autoFocus={autoFocus}
         placeholder={
-          screenshotFile
-            ? 'Caption for this screenshot (optional)…'
+          hasImages
+            ? 'Caption (optional)…'
             : 'Type a spark. One per line — each line becomes its own spark in this category.'
         }
         value={textLines}
@@ -240,6 +232,12 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
           trackCaret(e.target);
         }}
         onSelect={(e) => trackCaret(e.target)}
+        onPaste={(e) => {
+          const pasted = canAttachImages ? imagesFromPaste(e) : [];
+          if (!pasted.length) return;
+          e.preventDefault();
+          setImageFiles((f) => [...f, ...pasted]);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) handleSubmit();
         }}
@@ -259,16 +257,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
       <div className="spark-capture-actions">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          className="spark-file-input-hidden"
-          onChange={(e) => setScreenshotFile(e.target.files?.[0] || null)}
-        />
-        <button className="btn-secondary" onClick={() => fileInputRef.current?.click()} disabled={!canAttachScreenshot} title={canAttachScreenshot ? undefined : 'Screenshots require direct Google sign-in'}>
-          <IconImage size={14} /> Screenshot
-        </button>
+        <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {busy ? <IconLoader size={14} /> : null} Add
         </button>

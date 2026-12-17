@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { IconSearch, IconTrash } from '../../components/icons.jsx';
-import { allSparkCategoryPaths, sanitizeSparkField } from '../../lib/sparkStore.js';
+import { allSparkCategoryPaths, isImageSpark, sanitizeSparkField } from '../../lib/sparkStore.js';
 import { CategoryField } from './SparkCaptureForm.jsx';
 
 const MAX_RESULTS = 40;
@@ -58,12 +58,12 @@ function SparkFinder({ sparks, busy, saveSparks, deleteSpark }) {
                   <IconTrash size={14} /> Delete
                 </button>
                 <button className="btn-secondary spark-add-btn" onClick={() => setEditing(null)}>Cancel</button>
-                <button className="btn-primary" onClick={save} disabled={busy || !editing.category.trim() || (!editing.text.trim() && !s.screenshotFileId)}>Save</button>
+                <button className="btn-primary" onClick={save} disabled={busy || !editing.category.trim() || (!editing.text.trim() && !isImageSpark(s))}>Save</button>
               </div>
             </div>
           ) : (
             <button className="spark-finder-row" key={s.id} onClick={() => setEditing({ id: s.id, text: s.text, category: s.category })}>
-              <span className="spark-finder-text">{s.text || '(screenshot)'}</span>
+              <span className="spark-finder-text">{s.text || `(${s.imageFileIds.length} image${s.imageFileIds.length === 1 ? '' : 's'})`}</span>
               <span className="spark-finder-cat">{s.category}</span>
             </button>
           )

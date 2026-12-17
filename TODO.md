@@ -14,6 +14,10 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
+- **Spark tools for image sparks.** Similar, Lookup, Sort, Place, Dedupe
+  and Spelling only work on text sparks; image sparks are left out. Needs
+  the user's design for how tools should treat images (not just their
+  captions) before any work starts.
 - **Chat reads images, songs and audio.** Chat should be able to process
   images: vector art (`.vec`), the pictures of image sparks, and ordinary
   image files in the store. Also song editor files (`.song`), MIDI files
@@ -129,9 +133,9 @@ _(none)_
   2. Type in Filter: the list and the count narrow. Tick one row, Shift-click another: the rows between are ticked.
   4. On a phone: category rows, tab bar, icon buttons and menu items are still easy to tap; nothing scrolls sideways.
   5. Walk the rest of the app (file tree, tabs, database table, Codex, Home, modals, menus) in both themes for anything cramped or clipped.
-- **Sparks import and triage.** Checked in a browser against a stub backend with a real 23-heading Word file: import (text only), Inbox, mark as, merge, Make note, Send to game. Image import, the topic image board and real Drive are unverified (uploads need Google sign-in).
+- **Sparks import and triage.** Checked in a browser against a stub backend with a real 23-heading Word file: import (text only), Inbox, mark as, merge, Make note, Send to game. Image import and real Drive are unverified (uploads need Google sign-in).
   1. Sparks page → Import → choose a .docx. Each heading shows as an editable category with its line and image counts. Import: the lines appear under Inbox and under their categories.
-  2. With Google sign-in, leave "Import images" on: images land in `Spark images/<category>/` in General, and a category's list shows "N images", which opens the asset library on that folder.
+  2. With Google sign-in, leave "Import images" on: each heading's images become one image spark in its category (Images view).
   3. In Inbox, tick sparks: "Mark as" sets a kind badge and removes them from Inbox; Move changes the category; Merge combines them into the first.
   4. Make note creates `Ideas/<text>.md` in General (frontmatter kind/status/topics) plus `Ideas/Ideas index.md` on first use; the spark gets a chip that opens the note.
   5. Send to game → pick a project and Codex kind: a Codex entry appears in that project with the spark text.
@@ -235,3 +239,11 @@ _(none)_
   1. Open Tools and pick a folder on your drive (File System Access API: Chromium browsers only).
   2. It produces the XML export like Compile does, and applying edited XML writes back to that folder.
   3. Confirm `/temp/processing` no longer exists in the repo.
+- **Image sparks.** Checked in a browser against a stub backend at desktop and phone widths. Not checked: real Drive uploads, a real phone, sharing a picture from Android.
+  1. Sparks page → New spark → Images: pick two or more pictures (or paste one into the text box), type a caption, choose a category, Add. One spark is added.
+  2. Open that category: Text and Images above the list show a count each. Images shows the new spark as a card with the first picture, a count badge and the caption.
+  3. Click a picture: it opens full size; arrows or the arrow keys step through, Escape closes.
+  4. Pencil on a card: remove a picture, add another, change the caption, category and links, Save.
+  5. A spark that had a screenshot before this change shows under Images with its one picture.
+  6. If "Bring in N imported pictures" shows in Images, click it: one image spark per picture from the old "Spark images" folders, in the Inbox.
+  7. Tick cards: move, tag, merge (pictures are combined) and delete work as for text sparks.

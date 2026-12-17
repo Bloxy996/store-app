@@ -238,22 +238,28 @@ function useSparks(token, folder, sync) {
     return `intent://link?key=${encodeURIComponent(key)}&api=${encodeURIComponent(api)}&state=${encodeURIComponent(state)}#Intent;scheme=storesparks;package=com.bloxy996.storesparks;end`;
   }, [token, ensureSparkFile]);
 
-  // { category, textLines, linkedFileIds, screenshotFile } -> saves one or
+  // Uploads pictures to `.store/spark-attachments/`; resolves to their ids.
+  const uploadSparkImages = useCallback(
+    async (files) => {
+      const { folderId } = await ensureSparkFile();
+      const attachmentsFolderId = await ensureAttachmentsFolder(folderId);
+      const ids = [];
+      for (const file of files) ids.push((await driveUploadBinary(token, attachmentsFolderId, file)).id);
+      return ids;
+    },
+    [ensureSparkFile, ensureAttachmentsFolder, token]
+  );
+
+  // { category, textLines, linkedFileIds, imageFiles } -> saves one or
   // more new sparks (see buildSparksFromCapture for the split-vs-single
-  // rule) and uploads the screenshot, if any, first.
+  // rule) and uploads the images, if any, first.
   const addSparkCapture = useCallback(
-    async ({ category, textLines, linkedFileIds, screenshotFile, tags }) => {
+    async ({ category, textLines, linkedFileIds, imageFiles, tags }) => {
       setBusy(true);
       setError('');
       try {
-        let screenshotFileId = '';
-        if (screenshotFile) {
-          const { folderId } = await ensureSparkFile();
-          const attachmentsFolderId = await ensureAttachmentsFolder(folderId);
-          const uploaded = await driveUploadBinary(token, attachmentsFolderId, screenshotFile);
-          screenshotFileId = uploaded.id;
-        }
-        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, screenshotFileId, tags });
+        const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles) : [];
+        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, tags });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
@@ -267,7 +273,7 @@ function useSparks(token, folder, sync) {
         setBusy(false);
       }
     },
-    [sparks, persist, ensureSparkFile, ensureAttachmentsFolder, token]
+    [sparks, persist, uploadSparkImages]
   );
 
   const deleteSpark = useCallback(
@@ -347,6 +353,7 @@ function useSparks(token, folder, sync) {
     busy,
     error,
     addSparkCapture,
+    uploadSparkImages,
     deleteSpark,
     saveSparks,
     linkPhone,

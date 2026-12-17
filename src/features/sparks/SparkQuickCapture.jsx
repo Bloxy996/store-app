@@ -61,9 +61,9 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             getBody={getBody}
             busy={busy || !loaded}
             autoFocus
-            canAttachScreenshot={!isProxy(token)}
+            canAttachImages={!isProxy(token)}
             suggestSimilar={suggestSimilar}
-            initialScreenshot={isProxy(token) ? null : shared}
+            initialImage={isProxy(token) ? null : shared}
             onSubmit={async (payload) => {
               const result = await onSubmit(payload);
               setReport(result?.report || null);
@@ -73,7 +73,7 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             }}
           />
           {!loaded && <div className="muted small">Loading your sparks…</div>}
-          {shared && isProxy(token) && <div className="muted small">The shared picture was not attached: screenshots require direct Google sign-in.</div>}
+          {shared && isProxy(token) && <div className="muted small">The shared picture was not attached: images require direct Google sign-in.</div>}
         </>
       )}
       {error && <div className="small" style={{ color: 'var(--danger)' }}>{error}</div>}
