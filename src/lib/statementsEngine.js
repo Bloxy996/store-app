@@ -300,7 +300,7 @@ async function similarityScores(query, texts, weights, onProgress = () => {}) {
 // where the word-level scoring above doesn't apply.
 async function semanticScores(query, texts, onProgress = () => {}) {
   const phrases = texts.map((t) => t || '');
-  const embs = await embed(phrases, (done, total) => onProgress('Reading the store', done, total));
+  const embs = await embed(phrases, (done, total) => onProgress('Scoring passages by meaning', done, total));
   const [qEmb] = await embed([query]);
   const scores = new Float32Array(phrases.length);
   for (let i = 0; i < phrases.length; i++) scores[i] = Math.max(0, cosineSimilarity(qEmb, embs[i]));
