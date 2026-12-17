@@ -97,7 +97,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, selectable, sel
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, autoOpenCapture, page, triage, similarity, renameCategory, saveCategoryOrder }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, onTagRequestHandled, autoOpenCapture, page, triage, similarity, renameCategory, saveCategoryOrder }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
@@ -114,12 +114,6 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   useEffect(() => {
     if (loaded && tagFilter && !activeTag) setTagFilter('');
   }, [loaded, tagFilter, activeTag]);
-  // The Tags panel asked for a tag: show every spark carrying it.
-  useEffect(() => {
-    if (!tagRequest) return;
-    setTagFilter(tagRequest.tag);
-    setActiveCategory(ALL);
-  }, [tagRequest]);
   const sparksRef = useRef(sparks);
   sparksRef.current = sparks;
   const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
@@ -148,6 +142,21 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [spelling, setSpelling] = useState(null);
   const [selected, setSelected] = useState(() => new Set());
   const [query, setQuery] = useState('');
+  // The Tags panel asked for a tag: show every spark carrying it, so drop
+  // the other filters and pick the view (Text / Images) that has matches.
+  // The request is handed back once applied, so a later remount of this
+  // page does not apply it again.
+  useEffect(() => {
+    if (!tagRequest || !loaded) return;
+    const tagged = sparksRef.current.filter((s) => hasSparkTag(s, tagRequest.tag));
+    setTagFilter(tagRequest.tag);
+    setActiveCategory(ALL);
+    setKindFilter('all');
+    setQuery('');
+    if (tagged.length) setView(tagged.some((s) => !isImageSpark(s)) ? 'text' : 'images');
+    onTagRequestHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tagRequest, loaded]);
   const [shown, setShown] = useState(PAGE_SIZE);
   const inboxCount = useMemo(() => sparks.filter((s) => s.untriaged).length, [sparks]);
   useEffect(() => {

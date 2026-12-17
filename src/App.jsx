@@ -1712,6 +1712,7 @@ export default function App() {
       focusFileId: sparkFocusFileId,
       onClearFocusFile: () => setSparkFocusFileId(null),
       tagRequest: sparkTagRequest,
+      onTagRequestHandled: () => setSparkTagRequest(null),
       autoOpenCapture: quickSparkRequested
     }),
     [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, sparkTagRequest, quickSparkRequested]
@@ -1830,6 +1831,7 @@ export default function App() {
       sparksByFileId: sparks.sparksByFileId,
       onOpenSparksForFile: (fileId) => {
         setSparkFocusFileId(fileId);
+        setSparkTagRequest(null);
         openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
       sparksPage,
