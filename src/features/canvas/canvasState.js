@@ -71,14 +71,20 @@ function flowToCanvas(p) {
       ...(FLOW_TONE_COLORS[n.tone] ? { color: FLOW_TONE_COLORS[n.tone] } : {})
     }));
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const seen = new Set();
   const edges = (Array.isArray(p.edges) ? p.edges : [])
     .filter((e) => e && e.id && byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
     .map((e) => {
       const a = canvasNodeRect(byId.get(e.from));
       const b = canvasNodeRect(byId.get(e.to));
       const across = Math.abs(b.cx - a.cx) >= Math.abs(b.cy - a.cy);
-      const fromSide = across ? (b.cx >= a.cx ? 'right' : 'left') : b.cy >= a.cy ? 'bottom' : 'top';
-      return { id: String(e.id), fromNode: e.from, fromSide, toNode: e.to, toSide: canvasOppositeSide(fromSide), ...(e.label ? { label: String(e.label) } : {}) };
+      let fromSide = across ? (b.cx >= a.cx ? 'right' : 'left') : b.cy >= a.cy ? 'bottom' : 'top';
+      let toSide = canvasOppositeSide(fromSide);
+      // The return arrow of a pair that point at each other takes the other axis, so the two don't lie on one path.
+      const key = `${e.from}>${e.to}`;
+      if (seen.has(`${e.to}>${e.from}`) || seen.has(key)) fromSide = toSide = across ? 'bottom' : 'right';
+      seen.add(key);
+      return { id: String(e.id), fromNode: e.from, fromSide, toNode: e.to, toSide, ...(e.label ? { label: String(e.label) } : {}) };
     });
   return { nodes, edges };
 }
