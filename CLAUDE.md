@@ -396,10 +396,14 @@ through the same parser, so the command format has one definition
 ## 4. Mobile performance
 
 Priority, not just a desktop app: code-split anything outside the
-note-editing hot path (graph, help modal, palette, database, canvas, and
-vector are already `React.lazy`, but `vite.config.js` sets
-`codeSplitting: false` for a Rolldown init-order bug, so today they still
-ship in the one main bundle; only the similarity worker is its own chunk);
+note-editing hot path (each view in `EditorContent.jsx`, the help modal,
+palette, Compile and Tools panels are `React.lazy` and build to their own
+chunks; KaTeX is fetched the first time a note shows math, see
+`components/RichBlocks.jsx`; the service worker precaches every chunk, so
+they still work offline). Code splitting was off until Dec 2026 for a
+Rolldown init-order bug that blanked the login screen; if a "Cannot
+access before initialization" error shows up in a built app, that is the
+first suspect;
 CodeMirror already virtualizes; prefer CSS
 transforms over layout-triggering properties in hot UI (status bar, pane
 header, query blocks); keep large lists virtualized/paginated as vaults
