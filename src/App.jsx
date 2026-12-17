@@ -122,6 +122,9 @@ export default function App() {
   const scope = useMemo(() => buildScope(scopeId, folder, sync.foldersMeta, sync.filesMeta), [scopeId, folder, sync.foldersMeta, sync.filesMeta]);
   const scopedLinkIndex = useMemo(() => ({ ...sync.linkIndex, records: sync.linkIndex.records.filter((r) => scope.fileIds.has(r.id)) }), [sync.linkIndex, scope.fileIds]);
   const [sparkFocusFileId, setSparkFocusFileId] = useState(null);
+  // Set by the Tags panel: { tag } is a new object each click, so picking
+  // the same tag twice still re-applies the filter.
+  const [sparkTagRequest, setSparkTagRequest] = useState(null);
 
   // buffers: fileId -> { content, dirty, saving, loading, loadError,
   // modifiedTime }. modifiedTime is the Drive modifiedTime this buffer's
@@ -1708,9 +1711,10 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       focusFileId: sparkFocusFileId,
       onClearFocusFile: () => setSparkFocusFileId(null),
+      tagRequest: sparkTagRequest,
       autoOpenCapture: quickSparkRequested
     }),
-    [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, quickSparkRequested]
+    [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, sparkTagRequest, quickSparkRequested]
   );
   // Props for the Chat page (a pseudo-file tab, CLAUDE.md 3.6).
   // What the chat needs to draw an answer as Markdown, with working [[links]].
@@ -2106,6 +2110,13 @@ export default function App() {
               <TagsPanel
                 filesMeta={scope.files}
                 getBody={vaultIndex.getBody}
+                sparks={sparks.sparks}
+                onOpenSparkTag={(tag) => {
+                  setSparkFocusFileId(null);
+                  setSparkTagRequest({ tag });
+                  openFileInPane(activePaneId, SPARKS_FILE_ID);
+                  setMobileDockOpen(false);
+                }}
                 onOpenTag={(tag) => {
                   setActiveSideView('search');
                   setSearchQuery(`tag:${tag}`);

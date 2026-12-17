@@ -54,6 +54,9 @@ _(none)_
   1. The activity bar has one wrench icon, Import / Export, and no braces icon.
   2. In it, Compile to XML compiles the store and Apply changes applies a pasted reply, as before.
   3. Export as ZIP, Local folder, Images to PDF and Extract embedded images still work.
+- **Tags panel: spark tags.** Checked in a browser with Drive stubbed, desktop and 390px widths: spark-only tags are listed with a lightning count, and clicking it opens Sparks on All with that tag selected.
+  1. A tag used by both a note and a spark shows both counts on one row; the name searches notes, the lightning count opens Sparks.
+  2. With Sparks already open on a category, click a spark tag: the list switches to All with the tag filter set.
 - **Settings: one page.** Checked in a browser with Drive stubbed, desktop and 390px widths: the gear opens Settings; Appearance changes theme and accent; Note properties edits the frontmatter list; Chat model changes are used by an open Chat; the Chat header's model button opens Settings on Chat model.
   1. Store → Change folder opens the folder picker.
   2. With Chat open in two panes, change the model in Settings: both headers show the new model.

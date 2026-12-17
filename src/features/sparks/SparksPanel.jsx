@@ -97,7 +97,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, selectable, sel
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, autoOpenCapture, page, triage, similarity, renameCategory, saveCategoryOrder }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, autoOpenCapture, page, triage, similarity, renameCategory, saveCategoryOrder }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
@@ -105,7 +105,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   // Triage (page only): a kind filter and the ticked sparks.
   const [kindFilter, setKindFilter] = useState('all');
   // '' = any; otherwise only sparks carrying this tag.
-  const [tagFilter, setTagFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState(tagRequest?.tag || '');
   const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
   // The filtered tag may lose its last spark (removed, deleted, renamed).
   // The tag as the dropdown spells it, so a click on `boss` selects `Boss`.
@@ -114,6 +114,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   useEffect(() => {
     if (loaded && tagFilter && !activeTag) setTagFilter('');
   }, [loaded, tagFilter, activeTag]);
+  // The Tags panel asked for a tag: show every spark carrying it.
+  useEffect(() => {
+    if (!tagRequest) return;
+    setTagFilter(tagRequest.tag);
+    setActiveCategory(ALL);
+  }, [tagRequest]);
   const sparksRef = useRef(sparks);
   sparksRef.current = sparks;
   const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);

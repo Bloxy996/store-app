@@ -8,10 +8,38 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: var(--row-py) 8px;
+  gap: 4px;
+  padding-right: 4px;
   border-radius: var(--radius-sm);
   font-size: 13px;
+  color: var(--text-normal);
+}
+.tag-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--row-py) 4px var(--row-py) 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+}
+.tag-row-sparks {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
+}
+.tag-row-sparks:hover {
+  background: var(--bg-3);
   color: var(--text-normal);
 }
 .tag-row:hover {
