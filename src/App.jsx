@@ -658,8 +658,10 @@ export default function App() {
     if (!token || !folder || !workspaceStore.loaded || workspaceStore.readFailed) return;
     if (!frontmatterSchema.properties?.some((p) => p.key === 'type')) return;
     const merged = mergeLocalTypes(frontmatterSchema, workspaceStore.workspace.codex.kinds);
-    if (merged) workspaceStore.update((w) => ({ ...w, codex: { ...w.codex, kinds: cleanKinds(merged) } }));
-    setFrontmatterSchema({ ...frontmatterSchema, properties: frontmatterSchema.properties.filter((p) => p.key !== 'type') });
+    // The device's list is only cleared once the store has them; a failed save tries again on the next load.
+    Promise.resolve(merged && workspaceStore.update((w) => ({ ...w, codex: { ...w.codex, kinds: cleanKinds(merged) } })))
+      .then(() => setFrontmatterSchema({ ...frontmatterSchema, properties: frontmatterSchema.properties.filter((p) => p.key !== 'type') }))
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, folder, workspaceStore.loaded]);
   // Sets one frontmatter property of a note from outside the editor (the
