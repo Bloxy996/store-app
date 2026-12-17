@@ -273,7 +273,13 @@ Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
 `hooks/useSparkSimilarity.js` (owned by `App.jsx`, so a job outlives the
 Sparks tab) exposes `{ job, sortSparks, findSimilar, cancel }` and the
 page draws `job` as a progress bar. Embeddings are cached per phrase in
-the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). `lib/sortedCategories.js`
+the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). The
+model runs in up to four helper workers (`lib/embedWorker.js` →
+`lib/embedModel.js`) started by the similarity worker, fed groups of
+similar-length texts; `hooks/useEmbeddingWarmup.js` sends every note
+passage (`lib/passages.js`, the same cut Chat uses) and spark through a
+quiet `warm` job once the store is loaded, which yields to any job the
+user starts. `lib/sortedCategories.js`
 is migration only: it reads the old per-category toggle set from
 `localStorage` so `useSparks.js` can flag those categories' sparks as
 sorted on load.
@@ -388,7 +394,8 @@ src/
     workspace.js, conflict.js, merge3.js, localFiles.js,
     sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
-    statementsEngine.js, statementsEmbeddings.js, spellcheck.js, phraseText.js
+    statementsEngine.js, statementsEmbeddings.js, embedWorker.js, embedModel.js,
+    passages.js, spellcheck.js, phraseText.js
 
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,

@@ -18,44 +18,35 @@
 // by @xenova/transformers in the browser's Cache Storage, so first use
 // needs network once.
 //
+// The model itself runs in helper workers (lib/embedWorker.js), up to
+// MAX_HELPERS copies side by side, each on its own processor core: one copy
+// reads a store of thousands several times slower. Texts waiting to be read
+// are grouped by length (the model pads a group to its longest text, so a
+// long passage in a group of short ones wastes most of the work).
+//
 // Caching: a Map for this session, backed by an IndexedDB store keyed by
 // the exact text, so a store of thousands is only run through the model
 // once per device. The database is named after the model; the one left by
 // the previous model is deleted.
 // ---------------------------------------------------------------------------
 
-import { pipeline, env } from '@xenova/transformers';
-
-// Fetch models from the default remote host rather than expecting local
-// model files bundled into the app; let the library manage its own
-// browser-cache of the downloaded weights.
-env.allowLocalModels = false;
-env.useBrowserCache = true;
-
 const MODEL_ID = 'Snowflake/snowflake-arctic-embed-s';
 const QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
 // Cosine below which two phrases count as unrelated (see the header).
 const PHRASE_FLOOR = 0.75;
-const MAX_CACHE_ENTRIES = 20000;
+const MAX_CACHE_ENTRIES = 40000;
 
-let extractorPromise = null;
 const embeddingCache = new Map();
 
-function loadExtractor() {
-  if (!extractorPromise) {
-    extractorPromise = pipeline('feature-extraction', MODEL_ID);
-  }
-  return extractorPromise;
-}
-
+let embedding = 0; // embed() calls in progress
+// Only between jobs: a job in progress still needs what it found cached.
 function maybeTrimCache() {
-  if (embeddingCache.size > MAX_CACHE_ENTRIES) embeddingCache.clear();
+  if (!embedding && embeddingCache.size > MAX_CACHE_ENTRIES) embeddingCache.clear();
 }
 
 const DB_NAME = 'store-embeddings-arctic-s';
 const OLD_DB_NAME = 'store-spark-embeddings';
 const DB_STORE = 'vectors';
-const BATCH = 16;
 let dbPromise = null;
 
 // Resolves to null when IndexedDB is unavailable; embeddings are then just
@@ -105,29 +96,162 @@ async function writeStored(phrases) {
   });
 }
 
+// --- Reading texts with the model ----------------------------------------
+// Texts waiting for the model, as groups; a helper takes the next group
+// when it is free. `inflight` holds a promise per text being read or
+// waiting, so two jobs wanting the same text share one reading.
+const groups = [];
+const inflight = new Map();
+const helpers = [];
+let idleTimer = null;
+// Set once one copy has read something, so the model is downloaded: the
+// other copies wait for that instead of each downloading it at once.
+let modelLoaded = false;
+// Copies of the model: one per spare core, fewer on a device short of memory.
+const MAX_HELPERS = Math.max(1, Math.min(4, (self.navigator?.hardwareConcurrency || 2) - 1, (self.navigator?.deviceMemory || 8) <= 4 ? 2 : 4));
+const GROUP_CHARS = 800;
+const MAX_GROUP = 16;
+
+// Shortest first, in groups of up to MAX_GROUP texts whose padded size
+// stays near GROUP_CHARS: a long passage goes alone.
+function groupByLength(texts) {
+  const sorted = texts.slice().sort((a, b) => a.length - b.length);
+  const out = [];
+  let cur = [];
+  sorted.forEach((t) => {
+    if (cur.length && (cur.length >= MAX_GROUP || (cur.length + 1) * t.length > GROUP_CHARS)) {
+      out.push(cur);
+      cur = [];
+    }
+    cur.push(t);
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+// A helper is one copy of the model in a worker of its own:
+// `run(texts)` resolves to { data } or { error }.
+function startHelper() {
+  if (typeof Worker === 'undefined') throw new Error('This browser is too old to run the language model');
+  const worker = new Worker(new URL('./embedWorker.js', import.meta.url), { type: 'module' });
+  let waiting = null;
+  worker.onmessage = ({ data }) => waiting?.(data);
+  worker.onerror = (e) => waiting?.({ error: e.message || 'The language model failed to start' });
+  const helper = {
+    busy: false,
+    run: (texts) =>
+      new Promise((resolve) => {
+        waiting = resolve;
+        worker.postMessage({ model: MODEL_ID, texts });
+      }),
+    stop: () => worker.terminate()
+  };
+  helpers.push(helper);
+  return helper;
+}
+
+// Starts as many copies as the waiting work justifies and sets them going.
+function staff() {
+  const wanted = modelLoaded ? Math.min(MAX_HELPERS, Math.max(1, Math.ceil(groups.length / 4))) : 1;
+  while (helpers.length < wanted) startHelper();
+  helpers.forEach((h) => work(h));
+}
+
+async function work(helper) {
+  if (helper.busy) return;
+  helper.busy = true;
+  while (groups.length) {
+    const group = groups.shift();
+    const reply = await helper.run(group.texts);
+    if (reply.error) {
+      group.texts.forEach((t) => {
+        inflight.get(t)?.reject(new Error(reply.error));
+        inflight.delete(t);
+      });
+      continue;
+    }
+    const width = reply.data.length / group.texts.length;
+    group.texts.forEach((t, k) => embeddingCache.set(t, reply.data.slice(k * width, (k + 1) * width)));
+    await writeStored(group.texts);
+    if (!modelLoaded) {
+      modelLoaded = true;
+      staff();
+    }
+    group.texts.forEach((t) => {
+      inflight.get(t)?.resolve();
+      inflight.delete(t);
+    });
+  }
+  helper.busy = false;
+  // Keep one copy of the model for the next question; let the others go.
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (groups.length || helpers.some((h) => h.busy)) return;
+    helpers.splice(1).forEach((h) => h.stop());
+  }, 30000);
+}
+
+// Queues `texts` for the model and resolves when all are in the cache.
+// `urgent` groups go ahead of what is already waiting (a question the user
+// is waiting on, ahead of background reading).
+function readWithModel(texts, urgent, onDone) {
+  const waits = [];
+  const fresh = [];
+  const hurry = new Set(); // groups already waiting that this job needs now
+  texts.forEach((t) => {
+    let entry = inflight.get(t);
+    if (!entry) {
+      entry = {};
+      entry.promise = new Promise((resolve, reject) => Object.assign(entry, { resolve, reject }));
+      inflight.set(t, entry);
+      fresh.push(t);
+    } else if (urgent && entry.group) hurry.add(entry.group);
+    waits.push(entry.promise.then(onDone));
+  });
+  const added = groupByLength(fresh).map((g) => {
+    const group = { texts: g };
+    g.forEach((t) => (inflight.get(t).group = group));
+    return group;
+  });
+  if (urgent) {
+    const rest = groups.filter((g) => !hurry.has(g));
+    const moved = groups.filter((g) => hurry.has(g));
+    groups.length = 0;
+    groups.push(...added, ...moved, ...rest);
+  } else groups.push(...added);
+  staff();
+  return Promise.all(waits);
+}
+
 // Encodes phrases to embeddings (Float32Array per phrase, CLS-pooled +
 // L2-normalized), in input order. Only phrases not already cached (this
-// session or stored on this device) hit the model, a batch at a time;
-// `onProgress(done, total)` counts those.
-async function embed(phrases, onProgress = () => {}) {
+// session or stored on this device) hit the model; `onProgress(done,
+// total)` counts those. `background` reading gives way to other jobs.
+async function embed(phrases, onProgress = () => {}, { background = false } = {}) {
   phrases = Array.from(phrases);
+  maybeTrimCache();
+  embedding += 1;
+  try {
+    return await embedNow(phrases, onProgress, background);
+  } finally {
+    embedding -= 1;
+  }
+}
+
+async function embedNow(phrases, onProgress, background) {
   let missing = Array.from(new Set(phrases.filter((p) => !embeddingCache.has(p))));
   if (missing.length) {
     await readStored(missing);
     missing = missing.filter((p) => !embeddingCache.has(p));
   }
   if (missing.length) {
-    maybeTrimCache();
-    onProgress(0, missing.length);
-    const extractor = await loadExtractor();
-    for (let i = 0; i < missing.length; i += BATCH) {
-      const batch = missing.slice(i, i + BATCH);
-      const output = await extractor(batch, { pooling: 'cls', normalize: true });
-      const width = output.data.length / batch.length;
-      batch.forEach((p, k) => embeddingCache.set(p, Float32Array.from(output.data.subarray(k * width, (k + 1) * width))));
-      await writeStored(batch);
-      onProgress(Math.min(i + BATCH, missing.length), missing.length);
-    }
+    const total = missing.length;
+    let done = 0;
+    onProgress(0, total);
+    await readWithModel(missing, !background, () => {
+      done += 1;
+      if (done % 8 === 0 || done === total) onProgress(done, total);
+    });
   }
   return phrases.map((p) => embeddingCache.get(p));
 }

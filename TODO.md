@@ -44,6 +44,9 @@ _(none)_
   2. Set reasoning to be returned: it streams under Reasoning before the answer.
   3. Open the line under the answer: tokens, times and the model are filled in.
   4. Press Stop mid-answer: the partial text stays and is marked stopped.
+- **Faster first reading of the store by the meaning model.** Timed in desktop Chrome on an export of the real store (see the PR). Not checked on a phone.
+  1. On a device that has never used Chat or Sparks tools, open the app and wait about a minute without opening Chat. The first question then starts without a long "Scoring passages by meaning" count.
+  2. While that background reading runs, the app stays responsive, and a Sparks Similar or a Chat question asked meanwhile still answers.
 - **One meaning model for Chat and Sparks (arctic-embed-s).** Checked with scripts on an export of the real store (246 notes, 4,814 sparks, 58 reworded questions): see the PR for the numbers. Not checked on a phone.
   1. Ask Chat a question in your own words about something in a note: the note is in Sources. The first question scores every passage once (a progress count), later ones are immediate.
   2. Sparks → Sort, Place, Similar and Lookup on a category: neighbours and matches still read as related.

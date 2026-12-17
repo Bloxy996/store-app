@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import { APPLY_FORMAT_PROMPT } from '../compile/compileVault.js';
 import { runSimilarityJob } from '../../lib/similarity.js';
+import { buildPassages } from '../../lib/passages.js';
 
 const OLD_KEY_STORAGE = 'store-chat-groq-key';
 const OLD_MODEL_STORAGE = 'store-chat-model';
@@ -63,7 +64,6 @@ const BLANK_PROVIDER = { key: '', model: '', baseUrl: '', temperature: '', topP:
 // How much of the store and the conversation goes with each question.
 // The defaults keep a question near 5,000 tokens (Groq's free plan allows 8,000 a minute).
 const DEFAULT_RETRIEVAL = { maxPassages: 14, contextChars: 9000, historyTurns: 4 };
-const PASSAGE_CHARS = 700;
 
 const readSetting = (k) => {
   try {
@@ -117,52 +117,6 @@ function loadChatSettings() {
 }
 function saveChatSettings(settings) {
   writeSetting(SETTINGS_STORAGE, JSON.stringify(settings));
-}
-
-// Cuts a note into passages of whole paragraphs, each an exact slice of
-// the note so an <update> can quote it. A heading starts a new passage.
-function splitNote(content) {
-  const out = [];
-  let cur = '';
-  const flush = () => {
-    if (cur.trim()) out.push(cur.replace(/^\n+|\s+$/g, ''));
-    cur = '';
-  };
-  content.split(/(\n\s*\n)/).forEach((part) => {
-    if (cur && (cur.length + part.length > PASSAGE_CHARS || /^#{1,6}\s/.test(part))) flush();
-    // A single paragraph longer than a passage is cut at line ends.
-    if (part.length > PASSAGE_CHARS) {
-      part.split(/(?<=\n)/).forEach((line) => {
-        if (cur && cur.length + line.length > PASSAGE_CHARS) flush();
-        cur += line.length > PASSAGE_CHARS * 2 ? line.slice(0, PASSAGE_CHARS * 2) : line;
-      });
-    } else cur += part;
-  });
-  flush();
-  return out;
-}
-
-// `notes`: [{ id, path, content }]; `sparks`: the spark list.
-// -> [{ kind, id, label, text, embedText }]
-function buildPassages(notes, sparks) {
-  const passages = [];
-  notes.forEach((n) => {
-    const name = n.path.slice(n.path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
-    splitNote(n.content || '').forEach((text) => {
-      passages.push({ kind: 'note', id: n.id, label: n.path, text, embedText: `${name}: ${text}`.slice(0, 1000) });
-    });
-  });
-  sparks.forEach((s) => {
-    if (!s.text) return;
-    passages.push({
-      kind: 'spark',
-      id: s.id,
-      label: `spark${s.category ? ` in ${s.category}` : ''}${s.tags?.length ? ` [${s.tags.join(', ')}]` : ''}`,
-      text: s.text,
-      embedText: s.text
-    });
-  });
-  return passages;
 }
 
 // The passages closest to `question`, best first, within the prompt budget.
@@ -440,7 +394,6 @@ export {
   buildRequestBody,
   listModels,
   normalizeCitations,
-  splitNote,
   buildPassages,
   retrieve,
   buildMessages,
