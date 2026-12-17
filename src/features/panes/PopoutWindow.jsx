@@ -50,6 +50,15 @@ function PopoutWindow({ title, onClose, children }) {
     document.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
       doc.head.appendChild(node.cloneNode(true));
     });
+    // Lazy chunks (a view's CSS, KaTeX) add their stylesheets to the main
+    // window later; copy those over as they arrive.
+    const isSheet = (n) => n.nodeName === 'STYLE' || (n.nodeName === 'LINK' && n.rel === 'stylesheet');
+    const styleWatch = new MutationObserver((records) => {
+      for (const rec of records) {
+        rec.addedNodes.forEach((n) => isSheet(n) && doc.head.appendChild(n.cloneNode(true)));
+      }
+    });
+    styleWatch.observe(document.head, { childList: true });
     doc.documentElement.setAttribute('style', document.documentElement.getAttribute('style') || '');
     doc.documentElement.className = document.documentElement.className;
     doc.body.className = document.body.className;
@@ -80,6 +89,7 @@ function PopoutWindow({ title, onClose, children }) {
 
     return () => {
       clearInterval(poll);
+      styleWatch.disconnect();
       if (!win.closed) win.close();
     };
     // Mount-once by design: `onClose`/`title` here only need their
