@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo } from 'react';
 
 import { resolveLinkTarget } from '../../lib/linkGraph.js';
 import { getFieldValue, runVaultQuery } from '../../lib/queryEngine.js';
+
+// The database table (sortable, editable cells); the plain table below shows until it has loaded.
+const QueryTable = lazy(() => import('./QueryTable.jsx'));
 
 
 // Renders one resolved field value — links become clickable (and reuse the
@@ -79,7 +82,7 @@ function QueryBlock({ raw, handlers, linkIndex }) {
 
   if (query.type === 'TABLE') {
     const cols = query.columns.length ? query.columns : [{ field: 'file.name', label: 'File' }];
-    return (
+    const plainTable = (
       <table className="md-table query-table">
         <thead>
           <tr>
@@ -105,6 +108,11 @@ function QueryBlock({ raw, handlers, linkIndex }) {
           ))}
         </tbody>
       </table>
+    );
+    return (
+      <Suspense fallback={plainTable}>
+        <QueryTable cols={cols} rows={rows} handlers={handlers} />
+      </Suspense>
     );
   }
 

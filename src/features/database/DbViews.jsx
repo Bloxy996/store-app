@@ -112,7 +112,9 @@ function DbTableView({ state, view, onSort, updateRowValue, addRow, deleteRow, o
               </td>
               {state.columns.map((col) => (
                 <td key={col.id} className="db-td">
-                  {col.readOnly ? (
+                  {col.plain ? (
+                    <span className="db-cell-plain">{row.values[col.id]}</span>
+                  ) : col.readOnly ? (
                     <button className="db-cell-link" onClick={() => onOpenRow(row.id)}>
                       {row.values[col.id]}
                     </button>

@@ -1515,3 +1515,40 @@
     opacity: 1;
   }
 }
+
+/* Rows from notes (dbNotes.js): notes are added and deleted as files, not here. */
+.db-view.from-notes .db-board-add-card,
+.db-view.from-notes .db-board-card-delete,
+.db-view.from-notes .db-gallery-add,
+.db-view.from-notes .db-cal-cell-add {
+  display: none;
+}
+.db-view-panel-row .db-source-input {
+  width: 220px;
+  flex: 1 1 180px;
+  max-width: 320px;
+}
+.db-source-hint {
+  margin: 6px 2px 0;
+}
+.db-note-error {
+  margin: 6px 10px 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.db-cell-plain {
+  display: block;
+  padding: 0 8px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A TABLE query block inside a note. */
+.query-db-table {
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}

@@ -128,6 +128,7 @@ not a rule to route around.
 | File-kind classification | `lib/vaultConfig.js` |
 | Offline root expansion / conflict-copy names | `lib/offlineRules.js` |
 | DB row group-by/aggregate | `dbState.js`'s `aggregateDbRows` |
+| Notes as database rows (a `.base` with `source`), and writing a cell back as a note property | `features/database/dbNotes.js` (also behind `features/query/QueryTable.jsx`, the table a `TABLE` query draws) |
 | Frontmatter schema (device-local properties) | `lib/frontmatterSchema.js` |
 | Note types (one list for Codex and `type:` autocomplete, in `.store/workspace.json`) | `lib/workspace.js` kinds; folded into the schema by `schemaWithNoteTypes` |
 | Writing one frontmatter property | `lib/markdownParse.js`'s `setFrontmatterProperty` |

@@ -41,6 +41,10 @@ _(none)_
 
 ## Verify
 
+- **Databases over notes; TABLE queries use the database table.** Checked in Chrome with Drive stubbed at 1280px (390px for overflow only): Notes rows, a select edit written to the note, a Where filter, board view, a TABLE query sorted and edited.
+  1. In a database: Rows → Notes, leave both boxes empty: every note is a row. Add a column named after a property and edit a cell; the note's frontmatter changes. Switch back to Own rows: the old rows are there.
+  2. In a note, a `TABLE status` query block: click the header to sort, edit a cell.
+  3. Not checked: gallery, calendar, chart and timeline views over notes, a folder or #tag source, multi-select and date columns, real Drive.
 - **Compile's Apply moved into Chat ("Paste a reply").** Checked in Chrome with Drive stubbed at 1280px and 390px: a pasted `<create>` is listed, applied and offers Undo.
   1. Import / Export → Paste the reply in Chat: Chat opens with the paste box; paste a reply with `<update>` blocks, Use reply, check the listed changes, Apply, then Undo.
   2. Not checked: Upload file, `<update>`/`<delete>`/`<spark>` blocks through this path, real Drive.

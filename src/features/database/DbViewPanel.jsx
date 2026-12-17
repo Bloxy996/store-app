@@ -169,4 +169,50 @@ function DbViewPanel({
   return null;
 }
 
-export { DbViewPanel };
+// Where the rows come from: the database's own, or the notes matching a
+// filter (dbNotes.js). Shown inline under the tabs like DbViewPanel.
+function DbSourcePanel({ source, error, firstColumn, ownRows, onChange, onClose }) {
+  const [from, setFrom] = useState(source?.from || '');
+  const [where, setWhere] = useState(source?.where || '');
+  const save = (patch) => onChange({ from, where, ...patch });
+  const field = (value, set, key, placeholder, label) => (
+    <input
+      className="db-popover-filter db-source-input"
+      value={value}
+      placeholder={placeholder}
+      aria-label={label}
+      onChange={(e) => set(e.target.value)}
+      onBlur={() => source && save({ [key]: value })}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') save({ [key]: value });
+        if (e.key === 'Escape') onClose();
+      }}
+    />
+  );
+  return (
+    <div className="db-view-panel-inline">
+      <div className="db-view-panel-row">
+        <button className="db-popover-item" onClick={() => onChange(null)}>
+          {!source && <IconCheck size={12} />} Own rows
+        </button>
+        <button className="db-popover-item" onClick={() => save({})}>
+          {source && <IconCheck size={12} />} Notes
+        </button>
+        {source && (
+          <>
+            {field(from, setFrom, 'from', 'In: "Folder" or #tag', 'Folder or tag the notes are in')}
+            {field(where, setWhere, 'where', 'Where: type = "character"', 'Condition on the notes\' properties')}
+          </>
+        )}
+      </div>
+      {error && <p className="db-note-error">{error}</p>}
+      <p className="muted small db-source-hint">
+        {source
+          ? `Each matching note is a row. "${firstColumn || 'The first column'}" is the note's name; every other column shows the note property with the same name, and editing a cell changes the note. Leave both boxes empty for every note.${ownRows ? ` This database's ${ownRows} own row${ownRows === 1 ? ' is' : 's are'} kept and come back under Own rows.` : ''}`
+          : 'This database keeps its own rows. Choose Notes to list notes as rows instead.'}
+      </p>
+    </div>
+  );
+}
+
+export { DbSourcePanel, DbViewPanel };
