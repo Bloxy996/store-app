@@ -151,11 +151,14 @@ const CanvasNode = React.memo(function CanvasNode({
   // `overflow: hidden` (needed to clip note/image content to the rounded
   // corners) never also clips the half-outside-the-edge dots/handle.
   const style = { left: node.x, top: node.y, width: node.width, height: node.height };
-  const innerStyle = node.color ? { borderColor: node.color } : undefined;
+  // Diamond and note outlines can't be drawn with a border, so an SVG behind the text draws them.
+  const shape = node.type === 'text' && node.shape ? node.shape : '';
+  const outline = shape === 'diamond' ? '50,0 100,50 50,100 0,50' : shape === 'note' ? '0,0 88,0 100,16 100,100 0,100' : '';
+  const innerStyle = node.color && !outline ? { borderColor: node.color } : undefined;
   const showDots = !isGroup && (selected || hovered || connectHighlight) && !editing;
   return (
     <div
-      className={`canvas-node canvas-node-${node.type} ${isGroup ? 'canvas-group' : ''} ${selected ? 'selected' : ''} ${connectTarget ? 'connect-target' : ''}`}
+      className={`canvas-node canvas-node-${node.type} ${shape ? `canvas-shape canvas-shape-${shape}` : ''} ${isGroup ? 'canvas-group' : ''} ${selected ? 'selected' : ''} ${connectTarget ? 'connect-target' : ''}`}
       style={style}
       onPointerEnter={() => onHoverChange(node.id)}
       onPointerLeave={() => onHoverChange(null)}
@@ -170,6 +173,11 @@ const CanvasNode = React.memo(function CanvasNode({
         </>
       ) : (
         <div className="canvas-node-inner" style={innerStyle}>
+          {outline && (
+            <svg className="canvas-shape-outline" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polygon points={outline} vectorEffect="non-scaling-stroke" style={node.color ? { stroke: node.color } : undefined} />
+            </svg>
+          )}
           <div className="canvas-node-body" onPointerDown={(e) => onPointerDownBody(e, node)}>
             {node.type === 'text' &&
               (editing ? (

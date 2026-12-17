@@ -33,7 +33,7 @@ const ROOT_OPEN = (id) => new Set([id]);
 
 function AddMenuButton({ active, onToggle }) {
   return (
-    <button className={`icon-btn ${active ? 'active' : ''}`} onClick={onToggle} title="New note, canvas, flowchart, timeline, song, vector art, database, folder, or upload" aria-label="Add">
+    <button className={`icon-btn ${active ? 'active' : ''}`} onClick={onToggle} title="New note, canvas, timeline, song, vector art, database, folder, or upload" aria-label="Add">
       <IconPlus size={16} />
     </button>
   );
@@ -59,10 +59,6 @@ function AddMenuPanel({ onNewNote, onNewDatabase, onNewCanvas, onNewDiagram, onN
       <button className="menu-item" onClick={() => run(onNewCanvas)}>
         <IconCanvasKind size={15} />
         <span>New canvas</span>
-      </button>
-      <button className="menu-item" onClick={() => run(() => onNewDiagram('flowchart'))}>
-        <IconFlowKind size={15} />
-        <span>New flowchart</span>
       </button>
       <button className="menu-item" onClick={() => run(() => onNewDiagram('timeline'))}>
         <IconTimeline size={15} />
@@ -127,12 +123,6 @@ function TreeItemMenuPanel({ isFolder, isRoot, isSelected, onToggleSelect, onOpe
         <button className="menu-item" onClick={() => run(onNewCanvas)}>
           <IconCanvasKind size={14} />
           <span>New canvas</span>
-        </button>
-      )}
-      {isFolder && (
-        <button className="menu-item" onClick={() => run(() => onNewDiagram('flowchart'))}>
-          <IconFlowKind size={14} />
-          <span>New flowchart</span>
         </button>
       )}
       {isFolder && (

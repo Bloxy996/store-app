@@ -5,7 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
-import { IconAudio, IconBook, IconHome, IconTimeline, IconFlowKind, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
 import { BookmarksPanel } from './features/bookmarks/BookmarksPanel.jsx';
@@ -84,7 +84,6 @@ const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
 const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID]);
 const DIAGRAM_SKELETONS = {
-  flowchart: { version: 1, nodes: [], edges: [] },
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
   song: { version: 1, bpm: 110, lanes: 4, patterns: [], clips: [], recordings: [] }
 };
@@ -1285,7 +1284,7 @@ export default function App() {
     [token, sync, activePaneId, openFileInPane]
   );
 
-  // Flowcharts and timelines start as an empty JSON document.
+  // Timelines and songs start as an empty JSON document.
   const handleCreateDiagramIn = useCallback(
     (parentId, kind) => {
       const label = kind;
@@ -1923,7 +1922,6 @@ export default function App() {
       { id: 'daily-note', label: "Open today's daily note", icon: <IconFilePlus size={15} />, hint: 'Alt D', run: openDailyNote },
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
-      { id: 'new-flowchart', label: 'Create new flowchart', icon: <IconFlowKind size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'flowchart') },
       { id: 'new-timeline', label: 'Create new timeline', icon: <IconTimeline size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'timeline') },
       { id: 'new-song', label: 'Create new song (MIDI editor)', icon: <IconAudio size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'song') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },

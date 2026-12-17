@@ -7,8 +7,8 @@ Task tracking lives in `TODO.md` (workflow: section 9), not here.
 ## 1. What this project is
 
 **store** (lowercase) — a note/file app that reads and writes `.md` notes
-(and `.base` database, `.canvas` board, `.vec` vector art, `.flow`
-flowchart, `.timeline`, `.song` MIDI song files) to the
+(and `.base` database, `.canvas` board, `.vec` vector art,
+`.timeline`, `.song` MIDI song files) to the
 user's Google Drive. React SPA + PWA, backed by a real Node/Express
 server (`server/`) — see section 2's "Hosting" bullet for where it
 deploys. The backend is not limited to being an OAuth relay — it's a
@@ -476,8 +476,9 @@ src/
                      DbCalendarView/DbChartView/DbTimelineView, dbDateUtils,
                      DbViewPanel, DbModals, DatabaseView
     diagram/        useDiagram.js (JSON doc + undo, pan/zoom/pinch), exportSvg.js,
-                     diagram.css — shared by flowchart/ and timeline/
-    flowchart/      flowState.js (.flow schema, edge geometry), FlowchartView
+                     diagram.css — shared by timeline/ and song/. Flowcharts are
+                     boards now: a `.flow` file opens in CanvasView and
+                     canvasState.js's flowToCanvas converts it on read
     projects/       workspacePaneFiles.js, projectIcons.jsx, HomeView, ProjectForm, ScopeSwitcher,
                      workspace.css (3.11)
     codex/          CodexView: typed notes as a DbTableView or cards (3.11)

@@ -366,8 +366,11 @@
   padding: 5px;
   box-shadow: var(--shadow-pop);
   z-index: 6;
+  max-width: calc(100% - 8px);
+  overflow-x: auto;
 }
 .canvas-color-swatch {
+  flex: none;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -466,4 +469,86 @@
     position: absolute;
     inset: -11px;
   }
+}
+
+/* Shaped text cards (flowchart shapes). */
+.canvas-shape .canvas-node-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.canvas-shape .canvas-text-render > :first-child {
+  margin-top: 0;
+}
+.canvas-shape .canvas-text-render > :last-child {
+  margin-bottom: 0;
+}
+.canvas-shape-round .canvas-node-inner {
+  border-radius: 999px;
+}
+.canvas-shape-ellipse .canvas-node-inner {
+  border-radius: 50%;
+}
+.canvas-shape-ellipse .canvas-node-body {
+  padding: 8px 14%;
+}
+.canvas-shape-diamond .canvas-node-inner,
+.canvas-shape-note .canvas-node-inner,
+.canvas-node.selected.canvas-shape-diamond .canvas-node-inner,
+.canvas-node.selected.canvas-shape-note .canvas-node-inner,
+.canvas-node.connect-target.canvas-shape-diamond .canvas-node-inner,
+.canvas-node.connect-target.canvas-shape-note .canvas-node-inner {
+  position: relative;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.canvas-shape-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.canvas-shape-outline polygon {
+  fill: var(--bg-2);
+  stroke: var(--border);
+  stroke-width: 1.5px;
+}
+.canvas-node.selected .canvas-shape-outline polygon,
+.canvas-node.connect-target .canvas-shape-outline polygon {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+.canvas-shape-diamond .canvas-node-body,
+.canvas-shape-note .canvas-node-body {
+  position: relative;
+}
+.canvas-shape-diamond .canvas-node-body {
+  padding: 6px 22%;
+}
+.canvas-shape-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.canvas-shape-btn:hover,
+.canvas-shape-btn.active {
+  background: var(--bg-3);
+  color: var(--text-normal);
+}
+.canvas-selection-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 3px;
+  background: var(--border);
 }

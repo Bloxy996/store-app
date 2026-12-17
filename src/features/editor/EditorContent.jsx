@@ -17,7 +17,6 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 // bundle. See CLAUDE.md "Mobile performance & bundle size".
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
 const SongEditorView = lazy(() => import('../song/SongEditorView.jsx').then((m) => ({ default: m.SongEditorView })));
-const FlowchartView = lazy(() => import('../flowchart/FlowchartView.jsx').then((m) => ({ default: m.FlowchartView })));
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
 const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
@@ -155,7 +154,8 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     );
   }
 
-  if (file.kind === 'canvas') {
+  // A .flow file (older flowchart) opens as a board; parseCanvasContent converts it.
+  if (file.kind === 'canvas' || file.kind === 'flowchart') {
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <CanvasView
@@ -179,13 +179,6 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     );
   }
 
-  if (file.kind === 'flowchart') {
-    return (
-      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
-        <FlowchartView key={file.id} file={file} content={content} onChange={(value) => onChange(value)} loading={loadingNote} />
-      </Suspense>
-    );
-  }
 
   if (file.kind === 'song') {
     return (
