@@ -280,7 +280,12 @@ and wired to it by a MessagePort, fed groups of
 similar-length texts; `hooks/useEmbeddingWarmup.js` sends every note
 passage (`lib/passages.js`, the same cut Chat uses) and spark through a
 quiet `warm` job once the store is loaded, which yields to any job the
-user starts. `lib/sortedCategories.js`
+user starts. Devices share those vectors through Drive: write-once
+`.store/embeddings-arctic-s-*.bin` files (vectors under a hash of their
+text; format in `statementsEmbeddings.js`, rules in
+`useEmbeddingWarmup.js`), downloaded by a device that is missing many,
+so only the first device runs the model over the whole store. Not in
+proxy mode. `lib/sortedCategories.js`
 is migration only: it reads the old per-category toggle set from
 `localStorage` so `useSparks.js` can flag those categories' sparks as
 sorted on load.
