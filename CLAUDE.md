@@ -275,7 +275,19 @@ Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
 `hooks/useSparkSimilarity.js` (owned by `App.jsx`, so a job outlives the
 Sparks tab) exposes `{ job, sortSparks, findSimilar, cancel }` and the
 page draws `job` as a progress bar. Embeddings are cached per phrase in
-the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). `lib/sortedCategories.js`
+the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). The
+model runs in up to four helper workers (`lib/embedWorker.js` →
+`lib/embedModel.js`) started by the page (`lib/similarity.js`) when the similarity worker asks
+and wired to it by a MessagePort, fed groups of
+similar-length texts; `hooks/useEmbeddingWarmup.js` sends every note
+passage (`lib/passages.js`, the same cut Chat uses) and spark through a
+quiet `warm` job once the store is loaded, which yields to any job the
+user starts. Devices share those vectors through Drive: write-once
+`.store/embeddings-arctic-s-*.bin` files (vectors under a hash of their
+text; format in `statementsEmbeddings.js`, rules in
+`useEmbeddingWarmup.js`), downloaded by a device that is missing many,
+so only the first device runs the model over the whole store. Not in
+proxy mode. `lib/sortedCategories.js`
 is migration only: it reads the old per-category toggle set from
 `localStorage` so `useSparks.js` can flag those categories' sparks as
 sorted on load.
@@ -301,8 +313,32 @@ model, no word score) and builds one prompt with numbered sources,
 capped by default at 14 passages / ~9,000 characters because Groq's free
 plan allows about 8,000 tokens a minute. `ChatView.jsx` sends it straight
 from the browser to an OpenAI-compatible `/chat/completions` endpoint
-with the user's own key; there is no shared key and nothing goes through
-`server/`. Never add a key to the repo or the build.
+with the user's own key; there is no shared key. Never add a key to the
+repo or the build. One exception to "straight from the browser": Groq
+does not let a web page read its `x-ratelimit-*` headers, so Groq
+requests go through `server/src/routes/chat.js`
+(`POST /api/chat/relay/groq`, cookie-authed, fixed target list), which
+forwards the user's key without storing or logging it, streams the
+reply back and exposes those headers; `askModel` falls back to the
+direct request when the relay is unreachable. `chatLimits.js` parses
+the headers into the limit bars under the Chat header (kept per service
+in `localStorage`, `store-chat-limits`) and holds `foldRepeats`, which
+collapses back-to-back repeated lines for display only; the Copy
+buttons under a prompt and an answer copy the raw text.
+
+Conversations are saved: `lib/chatStore.js` defines the format (one
+`<title>.chat.json` per conversation, directly in `.store/`, so the list
+is just file names from `sync.internalFiles`), `hooks/useChats.js`
+(owned by `App.jsx`, passed as `chatPage.chats`) lists, saves, loads,
+renames and trashes them, and `ChatView.jsx` saves after each finished
+reply. `@[[chat:Title]]` references one: its transcript is downloaded
+for that question and added as pinned passages of kind `chat`.
+
+Chat also reads `.base`, `.canvas`, `.flow` and `.timeline` files:
+`lib/fileText.js` turns each into plain text, `chatScope.js` lists them
+as note nodes carrying `doc: <kind>`, and `ChatView.jsx`'s `prepare`
+downloads the ones in scope (kept in memory by `modifiedTime`) and adds
+them as note passages labelled read-only. Apply never matches them.
 
 Services are the `PROVIDERS` list in `chatEngine.js` (Groq, OpenRouter,
 Gemini, a custom base URL); a new one is a row there, not a new code
@@ -312,7 +348,10 @@ key, base URL, model, cached model list (`listModels`, `GET /models`)
 and request settings, plus the retrieval limits. `buildRequestBody`
 sends only the settings the user filled in, then the user's extra JSON
 fields; `parseExtra` refuses `messages`, `model` and `stream`, which the
-app owns. The system prompt is not user-editable.
+app owns. The answering rules (`DEFAULT_RULES`) can be replaced by the
+user's own text (`settings.rules`, Model panel); the command format and
+folder list are always appended by `buildMessages`. Sources under an
+answer lists every passage sent, the cited ones marked.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
 and spark categories, ticks stored per store and project in
@@ -390,7 +429,8 @@ src/
     workspace.js, conflict.js, merge3.js, localFiles.js,
     sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
-    statementsEngine.js, statementsEmbeddings.js, spellcheck.js, phraseText.js
+    statementsEngine.js, statementsEmbeddings.js, embedWorker.js, embedModel.js,
+    passages.js, spellcheck.js, phraseText.js
 
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
@@ -462,7 +502,7 @@ server/                              — Node/Express backend (2)
   src/index.js                       — long-running entrypoint (Render/plain Node host)
   api/index.js                       — Vercel serverless entrypoint (no .listen())
   src/config.js, session.js, googleAuth.js, driveClient.js
-  src/routes/auth.js, drive.js
+  src/routes/auth.js, drive.js, chat.js (Groq relay for Chat's limit bars)
   README.md                          — setup/deploy
 
 vercel.json                          — Vercel build+rewrite config for hosting frontend + the Node
