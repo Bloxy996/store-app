@@ -150,6 +150,8 @@ function parseDatabaseContent(content) {
       title: p.title || 'Untitled database',
       columns: p.columns,
       rows: Array.isArray(p.rows) ? p.rows : [],
+      // Set when the rows are notes instead (dbNotes.js); `rows` is kept either way.
+      ...(p.source && typeof p.source === 'object' ? { source: { from: String(p.source.from || ''), where: String(p.source.where || '') } } : {}),
       views,
       activeViewId: p.activeViewId && views.some((v) => v.id === p.activeViewId) ? p.activeViewId : views[0].id
     };

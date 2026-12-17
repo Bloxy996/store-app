@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { IconCalendar, IconChartBar, IconChevronDown, IconDatabase, IconKanban, IconLayoutGrid, IconLoader, IconPlus, IconSliders, IconTable, IconTimeline } from '../../components/icons.jsx';
+import { IconCalendar, IconChartBar, IconChevronDown, IconDatabase, IconFile, IconKanban, IconLayoutGrid, IconLoader, IconPlus, IconSliders, IconTable, IconTimeline } from '../../components/icons.jsx';
 import { DbCalendarView } from './DbCalendarView.jsx';
 import { DbChartView } from './DbChartView.jsx';
 import { DbManageColumnsModal, DbRowDetailModal } from './DbModals.jsx';
 import { DbTimelineView } from './DbTimelineView.jsx';
 import { DbBoardView, DbGalleryView, DbTableView } from './DbViews.jsx';
-import { DbViewPanel } from './DbViewPanel.jsx';
-import { DB_OPTION_COLORS, dbId, dbMakeRow, parseDatabaseContent, serializeDatabaseState } from './dbState.js';
+import { DbSourcePanel, DbViewPanel } from './DbViewPanel.jsx';
+import { cellAsProperty, notesAsRows, sourcePages } from './dbNotes.js';
+import { DB_ATTACHMENT_TYPES, DB_OPTION_COLORS, dbId, dbMakeRow, parseDatabaseContent, serializeDatabaseState } from './dbState.js';
 
 
 // Shared by the wikilink-target effect (runs before hooks are conditionally
@@ -109,6 +110,22 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
   // Which inline view panel (see DbViewPanel above) is open, if any:
   // { mode: 'settings', viewId } | { mode: 'add' } | null.
   const [viewPanel, setViewPanel] = useState(null);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [noteError, setNoteError] = useState('');
+
+  // Rows from notes (dbNotes.js): derived here, never saved in the file.
+  const source = state.source || null;
+  const ensureVaultIndexed = handlers?.ensureVaultIndexed;
+  useEffect(() => {
+    if (source) ensureVaultIndexed?.();
+  }, [source, ensureVaultIndexed]);
+  const pagesIndex = handlers?.pagesIndex;
+  const scopeIds = handlers?.workspace?.fileIds;
+  const found = useMemo(
+    () => (source && pagesIndex ? sourcePages(source, pagesIndex, scopeIds) : null),
+    [source, pagesIndex, scopeIds]
+  );
+  const live = useMemo(() => (found ? { ...state, ...notesAsRows(state.columns, found.pages) } : state), [state, found]);
 
   const commit = useCallback(
     (updater) => {
@@ -200,13 +217,41 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     commit((s) => ({ ...s, rows: [...s.rows, row] }));
     return row.id;
   };
+  const writeNoteCell = (fileId, colId, value) => {
+    const col = live.columns.find((c) => c.id === colId);
+    if (!col || col.readOnly || DB_ATTACHMENT_TYPES.has(col.type)) return;
+    setNoteError('');
+    Promise.resolve(handlers.setNoteProperty(fileId, col.name.trim(), cellAsProperty(col, value))).catch((err) =>
+      setNoteError(`Couldn't save "${col.name}": ${err.message}`)
+    );
+  };
+  const setSource = (next) =>
+    commit((s) => {
+      const { source: _old, ...rest } = s;
+      return next ? { ...rest, source: next } : rest;
+    });
   const updateRowValue = (rowId, colId, value) =>
-    commit((s) => ({
+    source
+      ? writeNoteCell(rowId, colId, value)
+      : commit((s) => ({
       ...s,
       rows: s.rows.map((r) => (r.id === rowId ? { ...r, values: { ...r.values, [colId]: value }, updatedAt: Date.now() } : r))
     }));
   const deleteRow = (rowId) => commit((s) => ({ ...s, rows: s.rows.filter((r) => r.id !== rowId) }));
-  const addOptionAndSetValue = (colId, rowId, label, multi) =>
+  const addOptionAndSetValue = (colId, rowId, label, multi) => {
+    if (source) {
+      // The option is added to the column; the note gets its label.
+      const col = live.columns.find((c) => c.id === colId);
+      const opt = { id: dbId('opt'), label, color: DB_OPTION_COLORS[(col?.options || []).length % DB_OPTION_COLORS.length] };
+      commit((s) => ({ ...s, columns: s.columns.map((c) => (c.id === colId ? { ...c, options: [...(c.options || []), opt] } : c)) }));
+      const prev = live.rows.find((r) => r.id === rowId)?.values[colId];
+      const withNew = { ...col, options: [...(col?.options || []), opt] };
+      setNoteError('');
+      Promise.resolve(handlers.setNoteProperty(rowId, col.name.trim(), cellAsProperty(withNew, multi ? [...(prev || []), opt.id] : opt.id))).catch((err) =>
+        setNoteError(`Couldn't save "${col.name}": ${err.message}`)
+      );
+      return;
+    }
     commit((s) => {
       const col = s.columns.find((c) => c.id === colId);
       if (!col) return s;
@@ -220,6 +265,7 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
       });
       return { ...s, columns, rows };
     });
+  };
 
   const addView = (type, name) =>
     commit((s) => {
@@ -250,12 +296,14 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
   const setActiveView = (viewId) => commit((s) => ({ ...s, activeViewId: viewId }));
   const renameTitle = (title) => commit((s) => ({ ...s, title }));
 
-  const rowTitle = (row) => rowTitleFallback(state.columns, row);
+  const rowTitle = (row) => rowTitleFallback(live.columns, row);
+  // A note row opens the note; an own row opens its detail window.
+  const openRowOrNote = source ? (id) => id && handlers.onOpenById?.(id) : setOpenRowId;
 
-  const openRow = state.rows.find((r) => r.id === openRowId) || null;
+  const openRow = (!source && state.rows.find((r) => r.id === openRowId)) || null;
 
   return (
-    <div className="db-view">
+    <div className={`db-view ${source ? 'from-notes' : ''}`}>
       <div className="db-header">
         <IconDatabase size={20} className="db-header-icon" />
         <DbTitleField title={state.title} onRename={renameTitle} />
@@ -275,13 +323,23 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
         ))}
         <DbAddViewButton panelOpen={viewPanel?.mode === 'add'} onToggle={() => setViewPanel((p) => (p?.mode === 'add' ? null : { mode: 'add' }))} />
         <div className="db-toolbar-spacer" />
+        <button className="db-manage-btn" onClick={() => setSourceOpen((v) => !v)} title="Where this database's rows come from" aria-expanded={sourceOpen}>
+          <IconFile size={13} /> {source ? `Notes (${found?.pages.length ?? 0})` : 'Rows'}
+        </button>
         <button className="db-manage-btn" onClick={() => setManagePropsOpen(true)}>
           <IconSliders size={13} /> Properties
         </button>
-        <button className="db-new-row-btn" onClick={() => setOpenRowId(addRow())}>
-          <IconPlus size={14} /> New
-        </button>
+        {!source && (
+          <button className="db-new-row-btn" onClick={() => setOpenRowId(addRow())}>
+            <IconPlus size={14} /> New
+          </button>
+        )}
       </div>
+
+      {sourceOpen && <DbSourcePanel source={source} error={found?.error} firstColumn={state.columns[0]?.name} ownRows={state.rows.length} onChange={setSource} onClose={() => setSourceOpen(false)} />}
+      {noteError && <p className="db-note-error">{noteError}</p>}
+      {source && !handlers?.vaultIndexReady && <p className="muted small db-empty-hint">Reading notes… rows appear as they load.</p>}
+      {source && handlers?.vaultIndexReady && !found?.error && found?.pages.length === 0 && <p className="muted small db-empty-hint">No notes match.</p>}
 
       {viewPanel && (
         <DbViewPanel
@@ -304,13 +362,13 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
 
       {activeView.type === 'table' && (
         <DbTableView
-          state={state}
+          state={live}
           view={activeView}
           onSort={(colId, dir) => updateView(activeView.id, { sortColumnId: colId, sortDir: dir })}
           updateRowValue={updateRowValue}
-          addRow={() => addRow()}
-          deleteRow={deleteRow}
-          onOpenRow={setOpenRowId}
+          addRow={source ? undefined : () => addRow()}
+          deleteRow={source ? undefined : deleteRow}
+          onOpenRow={openRowOrNote}
           onCreateOption={addOptionAndSetValue}
           dbFile={file}
           handlers={handlers}
@@ -320,11 +378,11 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
       )}
       {activeView.type === 'board' && (
         <DbBoardView
-          state={state}
+          state={live}
           view={activeView}
           updateRowValue={updateRowValue}
           addRow={addRow}
-          onOpenRow={setOpenRowId}
+          onOpenRow={openRowOrNote}
           rowTitle={rowTitle}
           deleteRow={deleteRow}
           onChangeGroupBy={(colId) => updateView(activeView.id, { groupByColumnId: colId })}
@@ -332,13 +390,13 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
         />
       )}
       {activeView.type === 'gallery' && (
-        <DbGalleryView state={state} view={activeView} onOpenRow={setOpenRowId} rowTitle={rowTitle} addRow={() => addRow()} handlers={handlers} />
+        <DbGalleryView state={live} view={activeView} onOpenRow={openRowOrNote} rowTitle={rowTitle} addRow={() => addRow()} handlers={handlers} />
       )}
       {activeView.type === 'calendar' && (
         <DbCalendarView
-          state={state}
+          state={live}
           view={activeView}
-          onOpenRow={setOpenRowId}
+          onOpenRow={openRowOrNote}
           rowTitle={rowTitle}
           addRow={addRow}
           onChangeDateColumn={(colId) => updateView(activeView.id, { dateColumnId: colId })}
@@ -346,7 +404,7 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
       )}
       {activeView.type === 'chart' && (
         <DbChartView
-          state={state}
+          state={live}
           view={activeView}
           onChangeGroupBy={(colId) => updateView(activeView.id, { groupByColumnId: colId })}
           onChangeChartStyle={(chartStyle) => updateView(activeView.id, { chartStyle })}
@@ -354,9 +412,9 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
       )}
       {activeView.type === 'timeline' && (
         <DbTimelineView
-          state={state}
+          state={live}
           view={activeView}
-          onOpenRow={setOpenRowId}
+          onOpenRow={openRowOrNote}
           rowTitle={rowTitle}
           onChangeStartColumn={(colId) => updateView(activeView.id, { startColumnId: colId })}
           onChangeEndColumn={(colId) => updateView(activeView.id, { endColumnId: colId })}
