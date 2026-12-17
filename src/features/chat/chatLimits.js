@@ -70,7 +70,7 @@ const INLINE_REPEAT_RE = /(.{12,240}?)(?:\s*\1){2,}/g;
 // sentences written `count` times back to back. Display only. `inline`
 // (off while text is still arriving, it is the slow part) also looks
 // inside long lines.
-function foldRepeats(text, inline = true) {
+function foldRepeats(text, inline = true, markdown = false) {
   const out = [];
   const plain = (t) => {
     const last = out[out.length - 1];
@@ -78,8 +78,25 @@ function foldRepeats(text, inline = true) {
     else out.push({ text: t, count: 1 });
   };
   const lines = String(text || '').split('\n');
+  // In Markdown a fenced code block stays whole: folding inside it would
+  // cut the block in two and leave its closing fence opening a new one.
+  let fence = '';
   for (let i = 0; i < lines.length; ) {
     const key = lines[i].trim();
+    if (markdown) {
+      const mark = /^(```+|~~~+)/.exec(key)?.[1];
+      if (fence ? mark && mark[0] === fence[0] && mark.length >= fence.length && key === mark : mark) {
+        fence = fence ? '' : mark;
+        plain(lines[i]);
+        i++;
+        continue;
+      }
+      if (fence) {
+        plain(lines[i]);
+        i++;
+        continue;
+      }
+    }
     let j = i + 1;
     if (key) while (j < lines.length && lines[j].trim() === key) j++;
     if (j - i >= MIN_REPEATS) {

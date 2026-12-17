@@ -99,7 +99,7 @@ function ReasoningText({ text, pending }) {
 
 // An answer, repeats folded; without any it is one Markdown block as before.
 function Answer({ text, pending, ...rest }) {
-  const segs = useMemo(() => foldRepeats(text, !pending), [text, pending]);
+  const segs = useMemo(() => foldRepeats(text, !pending, true), [text, pending]);
   if (!hasRepeats(segs)) return <AnswerText text={text} {...rest} />;
   return segs.map((seg, i) => (seg.count > 1 ? <Repeat key={i} seg={seg} /> : <AnswerText key={i} text={seg.text} {...rest} />));
 }
