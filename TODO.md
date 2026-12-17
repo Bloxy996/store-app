@@ -33,6 +33,17 @@ A task lives in exactly one section; verified tasks are deleted.
   reading view, with the text in them still editable as markdown and
   their own syntax still shown greyed. Today they are boxed one under
   the other.
+- **Chat works in steps, like an agent.** Instead of one prompt and one
+  answer, Chat should be able to run commands while it works, to get more
+  information and to do more: for example search the store again (words
+  or meaning), open a whole note or file, list a folder, a tag or a
+  note's links, look up sparks, then decide what to do next from what
+  came back, several rounds per question. Its changes keep today's
+  preview and approval. Today Chat picks its passages once, before the
+  model is asked, and the model cannot ask for anything more. Needs the
+  user's decisions before design starts: which commands, whether any may
+  run without approval, and a cap on rounds (Groq's free plan allows
+  about 8,000 tokens a minute).
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
 
@@ -51,6 +62,12 @@ _(none)_
   2. Type a `:::tabs` block with two `:::tab Name` lines: each tab's lines are boxed under its name line.
   3. Type a `:::columns-3` block with three `:::column` lines: each column is boxed, about a third of the width, labelled "column 1 of 3" and so on, one under the other.
   4. Not checked: a phone-width screen (a wide table does not wrap, it scrolls sideways), Safari and Firefox, a non-fixed-width editor font.
+
+- **Vector text follows its four corners.** Run in Chrome on the local app: a text box with two corners dragged draws inside its outline (before the fix it drew as a smear elsewhere), and Right / Bottom alignment moves the words.
+  1. In a `.vec` file, press T, drag a box, type a sentence. Press V and drag one corner: the words stay inside the four corners and lean with the shape.
+  2. Make the box wider or narrower: the words re-wrap to the new width and the letters keep their size.
+  3. Click the text, then use the two dropdowns in the toolbar's Text group (Left / Center / Right and Top / Middle / Bottom): the words move inside the box.
+  4. Not checked: SVG and PNG export of a warped text, Safari and Firefox.
 
 - **The meaning model is served by the site, with huggingface.co as the fallback.** Run in Chrome against a local build with huggingface.co and jsDelivr blocked (model loads from the site), with the site's model file removed (falls back to huggingface.co), and with the build's download failing (build still succeeds). Not run: the Vercel and GitHub Pages builds.
   1. On the network that blocks huggingface.co, open the deployed site, Search → Meaning, and search for something: results appear and the console has no huggingface.co errors.
