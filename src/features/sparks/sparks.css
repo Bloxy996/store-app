@@ -282,6 +282,7 @@
   opacity: 0;
 }
 .spark-row:hover .spark-delete-btn,
+.spark-audio-card:hover .spark-delete-btn,
 .spark-delete-btn:focus-visible {
   opacity: 1;
 }
