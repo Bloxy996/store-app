@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconAudio, IconFile, IconUpload, IconVideo, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { formatFileSize } from '../assets/AssetPane.jsx';
-import { isImageSpark } from '../../lib/sparkStore.js';
 import { SparkLightbox } from '../sparks/SparkImages.jsx';
 import '../sparks/sparks.css';
 import './AssetLibraryView.css';
@@ -91,7 +90,7 @@ function AssetLibraryView({ linkIndex, handlers }) {
     // A picture that is also a store file (an adopted "Spark images" one) is listed once, as the file.
     const fileIds = new Set(files.map((f) => f.id));
     const pictures = [];
-    (sparks || []).filter(isImageSpark).forEach((s) =>
+    (sparks || []).forEach((s) =>
       s.imageFileIds.forEach((id, i) => {
         if (fileIds.has(id)) return;
         pictures.push({ id, kind: 'spark', name: s.text || 'Untitled picture', dir: '', category: s.category, modifiedTime: s.createdAt ? new Date(s.createdAt).toISOString() : '', spark: s, at: i });

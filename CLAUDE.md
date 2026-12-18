@@ -226,8 +226,13 @@ caption. Both are stored tab-separated in `.store/spark.txt`
 one screenshot id, so old screenshot sparks are image sparks); pictures
 go to `.store/spark-attachments/` as normal Drive image uploads
 (`useSparks.js`'s `uploadSparkImages`). The Sparks list has a Text /
-Images switch for the current selection; image sparks render as a card
-grid with a full-size viewer (`features/sparks/SparkImages.jsx`). The
+Images / Audio switch for the current selection; image sparks render as a card
+grid with a full-size viewer (`features/sparks/SparkImages.jsx`). An
+**audio spark** has one or more clips (`audioFileIds`, kept in the `~meta`
+field as `a=id,id`; `isAudioSpark`), recorded in the capture form or
+picked as files, uploaded to the same attachments folder and shown as
+rows with a player per clip, fetched on Play
+(`features/sparks/SparkAudio.jsx`). A spark has pictures or clips, not both. The
 similarity tools, Dedupe and Spelling only see text sparks. A spark's tags (any number, `spark.tags`)
 live in the line's optional `~meta` field as `t=a,b`, never in its text;
 `features/sparks/SparkTags.jsx` is the one chip editor used by rows, the

@@ -21,7 +21,9 @@
 //   id \t createdAt \t category \t linkedFileIds(comma) \t imageFileIds(comma) [\t ~meta] \t text
 //
 // `~meta` is an optional extra field, written only when a spark has triage
-// data: `~u=1;n=<noteFileId>;t=<tag>,<tag>` (an old `k=<kind>` is read as a
+// data: `~u=1;n=<noteFileId>;t=<tag>,<tag>;a=<audioFileId>,<audioFileId>`
+// (a: the clips of an audio spark, kept in spark-attachments like pictures;
+// an old `k=<kind>` is read as a
 // tag, see SPARK_KINDS, and not written back;
 // u: waiting in the triage inbox; n: the note this spark was promoted to;
 // t: the spark's tags, kept here and never in its text). Lines without it
@@ -100,7 +102,11 @@ function allSparkTags(sparks) {
 }
 
 // An image spark's main content is its images; its text is their caption.
-const isImageSpark = (s) => (s?.imageFileIds?.length || 0) > 0;
+// An audio spark's main content is its clips (`audioFileIds`); it is listed
+// under Audio even if it also has pictures.
+const isAudioSpark = (s) => (s?.audioFileIds?.length || 0) > 0;
+const isImageSpark = (s) => !isAudioSpark(s) && (s?.imageFileIds?.length || 0) > 0;
+const isTextSpark = (s) => !isAudioSpark(s) && !isImageSpark(s);
 
 function parseSparkFile(raw) {
   if (!raw) return [];
@@ -134,6 +140,7 @@ function parseSparkFile(raw) {
         category: category || '',
         linkedFileIds: (linkedIds || '').split(',').map((s) => s.trim()).filter(Boolean),
         imageFileIds: (imageIds || '').split(',').map((s) => s.trim()).filter(Boolean),
+        audioFileIds: String(meta.a || '').split(',').map((s) => s.trim()).filter(Boolean),
         // The text itself may legitimately contain the field separator if a
         // very old/foreign line ever had one — rejoin defensively.
         text: rest.join(FIELD_SEP)
@@ -148,6 +155,7 @@ function sparkMetaField(s) {
   if (s.sorted) parts.push('s=1');
   const tags = cleanSparkTags(s.tags);
   if (tags.length) parts.push(`t=${tags.join(',')}`);
+  if (s.audioFileIds?.length) parts.push(`a=${s.audioFileIds.join(',')}`);
   return parts.length ? [`~${parts.join(';')}`] : [];
 }
 
@@ -185,14 +193,14 @@ function dedupeCapture(existing, fresh) {
   const sparks = existing.slice();
   const byKey = new Map();
   sparks.forEach((s, i) => {
-    const key = s.text && !isImageSpark(s) ? duplicateKey(s.text) : '';
+    const key = s.text && isTextSpark(s) ? duplicateKey(s.text) : '';
     if (key && !byKey.has(key)) byKey.set(key, i);
   });
   const added = [];
   const addedKeys = new Map();
   const report = [];
   fresh.forEach((s) => {
-    const key = s.text && !isImageSpark(s) ? duplicateKey(s.text) : '';
+    const key = s.text && isTextSpark(s) ? duplicateKey(s.text) : '';
     if (key && byKey.has(key)) {
       const at = byKey.get(key);
       const old = sparks[at];
@@ -246,7 +254,7 @@ function dedupeSparks(sparks, scopeIds) {
   const groups = new Map();
   scopeIds.forEach((id) => {
     const s = byId.get(id);
-    if (!s || !s.text || isImageSpark(s)) return;
+    if (!s || !s.text || !isTextSpark(s)) return;
     const key = duplicateKey(s.text);
     if (!key) return;
     if (!groups.has(key)) groups.set(key, []);
@@ -272,18 +280,19 @@ function dedupeSparks(sparks, scopeIds) {
   return { sparks: sparks.filter((s) => !drop.has(s.id)).map((s) => kept.get(s.id) || s), removed: drop.size };
 }
 
-function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, tags }) {
+function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, tags }) {
   const cleanCategory = sanitizeSparkField(category);
   const cleanTags = cleanSparkTags(tags);
   const now = Date.now();
-  if (imageFileIds?.length) {
+  if (imageFileIds?.length || audioFileIds?.length) {
     return [
       {
         id: makeSparkId(),
         createdAt: now,
         category: cleanCategory,
         linkedFileIds: linkedFileIds || [],
-        imageFileIds,
+        imageFileIds: imageFileIds || [],
+        audioFileIds: audioFileIds || [],
         untriaged: true,
         tags: cleanTags,
         text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
@@ -321,6 +330,7 @@ function mergeSparks(sparks, ids) {
     text: texts.join(' / '),
     noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
     imageFileIds: Array.from(new Set(picked.flatMap((s) => s.imageFileIds || []))),
+    audioFileIds: Array.from(new Set(picked.flatMap((s) => s.audioFileIds || []))),
     tags: cleanSparkTags(picked.flatMap((s) => s.tags || [])),
     linkedFileIds: Array.from(new Set(picked.flatMap((s) => s.linkedFileIds || [])))
   };
@@ -505,7 +515,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { isImageSpark, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { isImageSpark, isAudioSpark, isTextSpark, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

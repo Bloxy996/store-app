@@ -238,7 +238,7 @@ function useSparks(token, folder, sync) {
     return `intent://link?key=${encodeURIComponent(key)}&api=${encodeURIComponent(api)}&state=${encodeURIComponent(state)}#Intent;scheme=storesparks;package=com.bloxy996.storesparks;end`;
   }, [token, ensureSparkFile]);
 
-  // Uploads pictures to `.store/spark-attachments/`; resolves to their ids.
+  // Uploads pictures or audio clips to `.store/spark-attachments/`; resolves to their ids.
   const uploadSparkImages = useCallback(
     async (files) => {
       const { folderId } = await ensureSparkFile();
@@ -254,12 +254,13 @@ function useSparks(token, folder, sync) {
   // more new sparks (see buildSparksFromCapture for the split-vs-single
   // rule) and uploads the images, if any, first.
   const addSparkCapture = useCallback(
-    async ({ category, textLines, linkedFileIds, imageFiles, tags }) => {
+    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, tags }) => {
       setBusy(true);
       setError('');
       try {
         const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles) : [];
-        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, tags });
+        const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles) : [];
+        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, tags });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.

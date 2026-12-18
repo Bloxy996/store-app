@@ -57,6 +57,11 @@ _(none)_
 
 ## Verify
 
+- **Audio sparks.** Run in Chrome on the local app with the upload replaced by a stand-in (no Google sign-in there): picked an audio file in New spark, saved, and played it from the Audio tab; the microphone recording was not run.
+  1. Signed in with Google, New spark, Record, speak, Stop, type a caption, Add: the spark is under the Audio tab and Play plays it back.
+  2. New spark, Audio, pick an audio file: same result. The pencil on an audio spark adds and removes clips.
+  3. Not checked: recording on a phone and in Safari.
+
 - **A PDF opens in a viewer inside its tab.** Run in Chrome on the local app with a 5-page PDF: the tab showed the browser's PDF viewer with page thumbnails, page number and zoom, filling the tab.
   1. Click a PDF in the file tree: it opens in the tab with the browser's PDF toolbar; scroll, zoom and download work.
   2. Not checked: a phone (it should show Open and Download buttons instead of the viewer), Safari and Firefox, a PDF of 50 MB or more.
