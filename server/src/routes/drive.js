@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 
+import { config } from '../config.js';
 import * as drive from '../driveClient.js';
 import { ensureFreshAccessToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
@@ -71,6 +72,8 @@ router.get('/api/drive/file/:id/metadata', requireAuth, async (req, res) => {
   }
 });
 
+const BLOB_PART_BYTES = 4 * 1024 * 1024;
+
 // Streamed straight through with the original content-type — used for
 // images/video/audio, which can be arbitrarily large; buffering the whole
 // thing into a JS string/base64 (like the Apps-Script proxy mode has to)
@@ -80,8 +83,21 @@ router.get('/api/drive/file/:id/metadata', requireAuth, async (req, res) => {
 // a full re-download + re-decode on the frontend.
 router.get('/api/drive/file/:id/blob', requireAuth, async (req, res) => {
   try {
-    const upstream = await drive.getFileRaw(req.accessToken, req.params.id, req.get('If-None-Match'));
+    const range = req.get('Range');
+    const upstream = await drive.getFileRaw(req.accessToken, req.params.id, range ? undefined : req.get('If-None-Match'), range);
+    // The host (Vercel) refuses response bodies over about 4.5 MB. A file
+    // larger than BLOB_PART_BYTES is answered with its size instead, and
+    // the frontend then asks for it in Range parts (driveApi.js's
+    // driveGetFileBlob).
+    const length = Number(upstream.headers.get('content-length'));
+    if (!range && upstream.status === 200 && length > BLOB_PART_BYTES) {
+      await upstream.body?.cancel();
+      res.status(413).json({ error: 'File too large for one response', size: length, partBytes: BLOB_PART_BYTES });
+      return;
+    }
     res.status(upstream.status);
+    const contentRange = upstream.headers.get('content-range');
+    if (contentRange) res.set('Content-Range', contentRange);
     const etag = upstream.headers.get('etag');
     if (etag) res.set('ETag', etag);
     res.set('Cache-Control', 'private, no-cache');
@@ -119,6 +135,25 @@ router.post('/api/drive/file', requireAuth, express.json(), async (req, res) => 
     res.json(result);
   } catch (err) {
     handleDriveError(res, err, 'Drive create failed');
+  }
+});
+
+// For files too large to send through this server: returns a one-time
+// Drive upload URL the browser sends the bytes to (driveClient.js's
+// startUpload). The Origin is one the CORS list already allows.
+router.post('/api/drive/file/upload-session', requireAuth, express.json(), async (req, res) => {
+  try {
+    const { folderId, name, mimeType, size } = req.body || {};
+    if (!folderId || !name || !Number.isFinite(size)) {
+      res.status(400).json({ error: 'Missing folderId, name or size' });
+      return;
+    }
+    const asked = req.get('Origin');
+    const origin = config.frontendUrls.includes(asked) ? asked : config.frontendUrls[0];
+    const url = await drive.startUpload(req.accessToken, folderId, name, mimeType, size, origin);
+    res.json({ url });
+  } catch (err) {
+    handleDriveError(res, err, 'Drive upload failed');
   }
 });
 

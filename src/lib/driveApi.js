@@ -199,6 +199,20 @@ async function driveGetFileMetadata(token, fileId) {
 }
 
 
+// Runs fn over items, `limit` at a time, and returns the results in order.
+async function mapInOrder(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 // Same request as above, but returns a Blob — used for images, which are
 // fetched on demand only (see the constant comment on FETCH_CONCURRENCY).
 async function driveGetFileBlob(token, fileId) {
@@ -210,7 +224,38 @@ async function driveGetFileBlob(token, fileId) {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return new Blob([bytes], { type: data.mimeType });
   }
-  const res = await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/blob`, { credentials: 'include' });
+  const blobUrl = `${BACKEND_DRIVE_URL}/file/${fileId}/blob`;
+  const res = await fetch(blobUrl, { credentials: 'include' });
+  // A large file comes back as 413 with its size (the host refuses big
+  // responses); it is then fetched in Range parts and put back together.
+  if (res.status === 413) {
+    const { size, partBytes } = await res.json().catch(() => ({}));
+    if (!size || !partBytes) throw driveError(res, 'Drive fetch failed');
+    const starts = [];
+    for (let at = 0; at < size; at += partBytes) starts.push(at);
+    let type = '';
+    let revision = null;
+    const changed = () => new Error('Drive fetch failed (file changed while downloading)');
+    const parts = await mapInOrder(starts, 3, async (at) => {
+      const part = await fetch(blobUrl, {
+        credentials: 'include',
+        headers: { Range: `bytes=${at}-${Math.min(at + partBytes, size) - 1}` }
+      });
+      if (part.status !== 206) throw driveError(part, 'Drive fetch failed');
+      // Every part must belong to the same file: same total size, and the
+      // same ETag when Drive sends one. Otherwise the file was replaced on
+      // Drive mid-download and the parts would not fit together.
+      const total = Number((part.headers.get('Content-Range') || '').split('/')[1]);
+      if (total !== size) throw changed();
+      const etag = part.headers.get('ETag') || '';
+      if (revision === null) revision = etag;
+      else if (etag !== revision) throw changed();
+      const blob = await part.blob();
+      type = type || blob.type;
+      return blob;
+    });
+    return new Blob(parts, { type });
+  }
   if (!res.ok) throw driveError(res, 'Drive fetch failed');
   return res.blob();
 }
@@ -259,6 +304,8 @@ async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md
 // driveCreateFile above, which always writes UTF-8 markdown text. Direct
 // OAuth only: the Apps Script proxy's createFile action always writes
 // text/markdown, so binary uploads aren't safe to route through it.
+const DIRECT_UPLOAD_MIN_BYTES = 4 * 1024 * 1024;
+
 async function driveUploadBinary(token, folderId, file) {
   if (isProxy(token)) {
     const err = new Error('Uploading files requires direct Google sign-in (not supported via the Apps Script proxy).');
@@ -266,6 +313,22 @@ async function driveUploadBinary(token, folderId, file) {
     throw err;
   }
   const mimeType = file.type || 'application/octet-stream';
+  // Large files skip the backend: it hands back a one-time Drive upload
+  // URL and the bytes go straight to Google. The host (Vercel) refuses
+  // request bodies over about 4.5 MB.
+  if (file.size > DIRECT_UPLOAD_MIN_BYTES) {
+    const session = await fetch(`${BACKEND_DRIVE_URL}/file/upload-session`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderId, name: file.name, mimeType, size: file.size })
+    });
+    if (!session.ok) throw driveError(session, 'Drive upload failed');
+    const { url } = await session.json();
+    const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file });
+    if (!put.ok) throw driveError(put, 'Drive upload failed');
+    return put.json();
+  }
   // Metadata rides in headers (URI-encoded — header values can't carry
   // arbitrary Unicode directly) rather than a multipart body; the backend
   // assembles the actual multipart Drive request from these plus the raw
