@@ -234,20 +234,27 @@ async function driveGetFileBlob(token, fileId) {
     const starts = [];
     for (let at = 0; at < size; at += partBytes) starts.push(at);
     let type = '';
+    let revision = null;
+    const changed = () => new Error('Drive fetch failed (file changed while downloading)');
     const parts = await mapInOrder(starts, 3, async (at) => {
       const part = await fetch(blobUrl, {
         credentials: 'include',
         headers: { Range: `bytes=${at}-${Math.min(at + partBytes, size) - 1}` }
       });
       if (part.status !== 206) throw driveError(part, 'Drive fetch failed');
+      // Every part must belong to the same file: same total size, and the
+      // same ETag when Drive sends one. Otherwise the file was replaced on
+      // Drive mid-download and the parts would not fit together.
+      const total = Number((part.headers.get('Content-Range') || '').split('/')[1]);
+      if (total !== size) throw changed();
+      const etag = part.headers.get('ETag') || '';
+      if (revision === null) revision = etag;
+      else if (etag !== revision) throw changed();
       const blob = await part.blob();
       type = type || blob.type;
       return blob;
     });
-    const whole = new Blob(parts, { type });
-    // The file changed on Drive while its parts were being read.
-    if (whole.size !== size) throw new Error('Drive fetch failed (file changed while downloading)');
-    return whole;
+    return new Blob(parts, { type });
   }
   if (!res.ok) throw driveError(res, 'Drive fetch failed');
   return res.blob();
