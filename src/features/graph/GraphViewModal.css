@@ -671,6 +671,30 @@
   gap: 10px;
   color: var(--text-faint);
 }
+.asset-pane-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pdf-pane {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.pdf-pane-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: var(--bg-2);
+}
+.pdf-pane-frame.is-shielded {
+  pointer-events: none;
+}
+.pdf-pane-note {
+  padding: 40px;
+}
 .asset-download-btn {
   display: inline-flex;
   align-items: center;

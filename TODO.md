@@ -57,6 +57,10 @@ _(none)_
 
 ## Verify
 
+- **A PDF opens in a viewer inside its tab.** Run in Chrome on the local app with a 5-page PDF: the tab showed the browser's PDF viewer with page thumbnails, page number and zoom, filling the tab.
+  1. Click a PDF in the file tree: it opens in the tab with the browser's PDF toolbar; scroll, zoom and download work.
+  2. Not checked: a phone (it should show Open and Download buttons instead of the viewer), Safari and Firefox, a PDF of 50 MB or more.
+
 - **Files over 4 MB upload (they failed on Vercel, which refuses request bodies over about 4.5 MB).** Not run: it needs a real Google sign-in. Checked only that the site and server build, and that the live site answered a 6 MB upload request with Vercel's "payload too large".
   1. Signed in with Google on the Vercel site, drop or "Upload files" a PDF larger than 5 MB: it appears in the tree and opens.
   2. The same from the GitHub Pages site.
