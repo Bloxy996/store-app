@@ -57,7 +57,7 @@ _(none)_
 
 ## Verify
 
-- **Audio sparks.** Run in Chrome on the local app with the upload replaced by a stand-in (no Google sign-in there): picked an audio file in New spark, saved, and played it from the Audio tab; the microphone recording was not run.
+- **Audio sparks.** Run in Chrome on the local app with the upload replaced by a stand-in (no Google sign-in there): picked an audio file in New spark, saved, and played it from the Audio tab; the pencil added a second clip, and both were still there after a reload. The microphone recording was not run.
   1. Signed in with Google, New spark, Record, speak, Stop, type a caption, Add: the spark is under the Audio tab and Play plays it back.
   2. New spark, Audio, pick an audio file: same result. The pencil on an audio spark adds and removes clips.
   3. Not checked: recording on a phone and in Safari.

@@ -1299,3 +1299,7 @@ button.spark-tag-name:hover {
   border-radius: 50%;
   background: var(--danger, #c0392b);
 }
+.spark-image-pick .btn-secondary,
+.spark-audio-pick .btn-secondary {
+  white-space: nowrap;
+}
