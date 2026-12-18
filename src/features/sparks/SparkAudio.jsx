@@ -89,11 +89,18 @@ const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.medi
 
 // The clips of a spark being written or edited: `ids` already saved,
 // `files` still to upload. Add by recording or by picking audio files.
-function SparkAudioPicker({ token, ids = [], files, onIds, onFiles, disabled, disabledWhy }) {
+// `onRecording(bool)` lets the form hold its save while a take is running,
+// since the take only becomes a file on Stop.
+function SparkAudioPicker({ token, ids = [], files, onIds, onFiles, onRecording, disabled, disabledWhy }) {
   const inputRef = useRef(null);
   const filesRef = useRef(files);
   filesRef.current = files;
   const recorder = useRecorder((file) => onFiles([...filesRef.current, file]));
+  const { recording } = recorder;
+  useEffect(() => {
+    onRecording?.(recording);
+    return () => onRecording?.(false);
+  }, [recording]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = (list) => {
     const more = Array.from(list || []).filter((f) => f.type.startsWith('audio/'));
     if (more.length) onFiles([...files, ...more]);

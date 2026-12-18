@@ -162,6 +162,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   }, [initialImage]);
   const [audioFiles, setAudioFiles] = useState([]);
   const hasAudio = audioFiles.length > 0;
+  const [recording, setRecording] = useState(false);
   // Pictures or clips: the capture is one spark and the text its caption.
   const hasImages = imageFiles.length > 0 || hasAudio;
 
@@ -198,7 +199,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   };
 
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
-  const canSubmit = category.trim() && (textLines.trim() || hasImages) && !busy;
+  const canSubmit = category.trim() && (textLines.trim() || hasImages) && !busy && !recording;
 
   const reset = () => {
     setCategory('');
@@ -265,7 +266,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       <div className="spark-capture-actions">
         {/* A spark holds pictures or clips, not both. */}
         {!hasAudio && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
-        {!imageFiles.length && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
+        {!imageFiles.length && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {busy ? <IconLoader size={14} /> : null} Add
         </button>

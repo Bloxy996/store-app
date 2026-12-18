@@ -23,13 +23,14 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
   const [imageIds, setImageIds] = useState(images0);
   const [imageFiles, setImageFiles] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [text, setText] = useState(spark.text);
   const [category, setCategory] = useState(spark.category);
   const [linkedFileIds, setLinkedFileIds] = useState(links0);
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
   const cleanText = sanitizeSparkField(text);
   const cleanCategory = cleanCategoryPath(category);
-  const canSave = !busy && !saving && cleanCategory && (isAudio ? audioIds.length + audioFiles.length > 0 : isImage ? imageIds.length + imageFiles.length > 0 : cleanText);
+  const canSave = !busy && !saving && !recording && cleanCategory && (isAudio ? audioIds.length + audioFiles.length > 0 : isImage ? imageIds.length + imageFiles.length > 0 : cleanText);
   // Only what was changed here, so a save made elsewhere meanwhile (a
   // spelling fix, a move) is not undone by this one.
   const save = async () => {
@@ -51,7 +52,7 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
   return (
     <div className="spark-edit-row">
       {isImage && <SparkImagePicker token={token} ids={imageIds} files={imageFiles} onIds={setImageIds} onFiles={setImageFiles} disabled={!canAddImages} disabledWhy="Adding images requires direct Google sign-in" />}
-      {isAudio && <SparkAudioPicker token={token} ids={audioIds} files={audioFiles} onIds={setAudioIds} onFiles={setAudioFiles} disabled={!canAddImages} disabledWhy="Adding audio requires direct Google sign-in" />}
+      {isAudio && <SparkAudioPicker token={token} ids={audioIds} files={audioFiles} onIds={setAudioIds} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAddImages} disabledWhy="Adding audio requires direct Google sign-in" />}
       <textarea
         className="spark-textarea"
         rows={2}
