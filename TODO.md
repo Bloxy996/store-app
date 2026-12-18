@@ -57,6 +57,7 @@ _(none)_
 
 ## Verify
 
+- **Drop files and folders on the file tree to upload them.** Run in Chrome on the local app: a folder with folders three deep (one empty) and a loose file dragged from a file manager onto a folder, and onto a file at the top level; all folders and files appeared in place and the bar counted 13 of 13. The upload request itself was replaced by a stand-in (the test backend has no Google sign-in), so try one real drop while signed in with Google.
 - **Tables, tabs and columns are laid out while editing.** Run in Chrome on the local app with one note holding a table, a tabs block and a 3-column block: pipes of every table row measured at the same positions, tabs and columns boxed, note text unchanged.
   1. In a note's editing view, type a table with cells of different lengths: the pipes line up in every row, the pipes and the `---` row stay grey, and the text in the file has no added spaces (check in reading view or on Drive).
   2. Type a `:::tabs` block with two `:::tab Name` lines: each tab's lines are boxed under its name line.

@@ -215,3 +215,39 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Upload progress (Upload files, or files and folders dropped from the computer). */
+.explorer-upload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.explorer-upload-label {
+  flex-shrink: 0;
+}
+.explorer-upload-bar {
+  flex: 1;
+  min-width: 40px;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-4);
+  overflow: hidden;
+}
+.explorer-upload-bar::-webkit-progress-bar {
+  background: var(--bg-4);
+}
+.explorer-upload-bar::-webkit-progress-value {
+  background: var(--text-muted);
+  transition: width 0.15s linear;
+}
+.explorer-upload-bar::-moz-progress-bar {
+  background: var(--text-muted);
+}
