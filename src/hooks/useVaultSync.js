@@ -324,7 +324,9 @@ function useVaultSync(token, folder) {
       if (folders.length) setFoldersMeta(nextFolders);
       setFilesMeta(nextFiles);
       folders.forEach((f) => idbPut(STORE_FOLDERS, f));
-      files.forEach((f) => idbPut(STORE_FILES, f));
+      // Notes are left out of the cache so the next sync reads them and
+      // indexes their links; a cached note with the same modifiedTime is skipped.
+      files.forEach((f) => f.kind !== 'note' && idbPut(STORE_FILES, f));
       recomputeBacklinks(nextFiles, linksByFileId, buildLinkIndex(nextFiles, nextFolders, folder?.id));
     },
     [filesMeta, foldersMeta, folder, linksByFileId, recomputeBacklinks]
