@@ -106,8 +106,13 @@ async function getFileMetadata(accessToken, fileId) {
 // body, so an unchanged asset (image/audio/video, see the route comment)
 // never gets re-transferred OR re-decoded by the browser on a revisit,
 // without this server needing to fetch/compare anything itself.
-async function getFileRaw(accessToken, fileId, ifNoneMatch) {
-  const headers = authHeaders(accessToken, ifNoneMatch ? { 'If-None-Match': ifNoneMatch } : {});
+// `range` (a Range header value) asks Drive for part of the file; the reply
+// is then a 206 with Content-Range.
+async function getFileRaw(accessToken, fileId, ifNoneMatch, range) {
+  const headers = authHeaders(accessToken, {
+    ...(ifNoneMatch ? { 'If-None-Match': ifNoneMatch } : {}),
+    ...(range ? { Range: range } : {})
+  });
   const res = await fetch(`${DRIVE_FILES_URL}/${fileId}?alt=media&${DRIVE_ALL_DRIVES}`, { headers });
   if (!res.ok && res.status !== 304) throw driveError(res, 'Drive fetch failed');
   return res;

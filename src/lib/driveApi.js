@@ -199,6 +199,20 @@ async function driveGetFileMetadata(token, fileId) {
 }
 
 
+// Runs fn over items, `limit` at a time, and returns the results in order.
+async function mapInOrder(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 // Same request as above, but returns a Blob — used for images, which are
 // fetched on demand only (see the constant comment on FETCH_CONCURRENCY).
 async function driveGetFileBlob(token, fileId) {
@@ -210,7 +224,28 @@ async function driveGetFileBlob(token, fileId) {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return new Blob([bytes], { type: data.mimeType });
   }
-  const res = await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/blob`, { credentials: 'include' });
+  const blobUrl = `${BACKEND_DRIVE_URL}/file/${fileId}/blob`;
+  const res = await fetch(blobUrl, { credentials: 'include' });
+  // A large file comes back as 413 with its size (the host refuses big
+  // responses); it is then fetched in Range parts and put back together.
+  if (res.status === 413) {
+    const { size, partBytes } = await res.json().catch(() => ({}));
+    if (!size || !partBytes) throw driveError(res, 'Drive fetch failed');
+    const starts = [];
+    for (let at = 0; at < size; at += partBytes) starts.push(at);
+    let type = '';
+    const parts = await mapInOrder(starts, 3, async (at) => {
+      const part = await fetch(blobUrl, {
+        credentials: 'include',
+        headers: { Range: `bytes=${at}-${Math.min(at + partBytes, size) - 1}` }
+      });
+      if (part.status !== 206) throw driveError(part, 'Drive fetch failed');
+      const blob = await part.blob();
+      type = type || blob.type;
+      return blob;
+    });
+    return new Blob(parts, { type });
+  }
   if (!res.ok) throw driveError(res, 'Drive fetch failed');
   return res.blob();
 }
