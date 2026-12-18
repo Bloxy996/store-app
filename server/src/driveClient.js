@@ -106,8 +106,13 @@ async function getFileMetadata(accessToken, fileId) {
 // body, so an unchanged asset (image/audio/video, see the route comment)
 // never gets re-transferred OR re-decoded by the browser on a revisit,
 // without this server needing to fetch/compare anything itself.
-async function getFileRaw(accessToken, fileId, ifNoneMatch) {
-  const headers = authHeaders(accessToken, ifNoneMatch ? { 'If-None-Match': ifNoneMatch } : {});
+// `range` (a Range header value) asks Drive for part of the file; the reply
+// is then a 206 with Content-Range.
+async function getFileRaw(accessToken, fileId, ifNoneMatch, range) {
+  const headers = authHeaders(accessToken, {
+    ...(ifNoneMatch ? { 'If-None-Match': ifNoneMatch } : {}),
+    ...(range ? { Range: range } : {})
+  });
   const res = await fetch(`${DRIVE_FILES_URL}/${fileId}?alt=media&${DRIVE_ALL_DRIVES}`, { headers });
   if (!res.ok && res.status !== 304) throw driveError(res, 'Drive fetch failed');
   return res;
@@ -141,6 +146,29 @@ async function createFile(accessToken, folderId, name, content, mimeType) {
   });
   if (!res.ok) throw driveError(res, 'Drive create failed');
   return res.json();
+}
+
+// Opens a Drive resumable upload and returns its one-time URL. The browser
+// then PUTs the bytes straight to that URL, so a large file never passes
+// through this server (Vercel refuses request bodies over about 4.5 MB).
+// `origin` is the page's origin: Drive allows cross-origin PUTs to the
+// session only from the Origin the session was opened with.
+async function startUpload(accessToken, folderId, name, mimeType, size, origin) {
+  const type = mimeType || 'application/octet-stream';
+  const res = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=resumable&fields=id,name,modifiedTime,parents,mimeType&${DRIVE_ALL_DRIVES}`, {
+    method: 'POST',
+    headers: authHeaders(accessToken, {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': type,
+      'X-Upload-Content-Length': String(size),
+      Origin: origin
+    }),
+    body: JSON.stringify({ name, parents: [folderId], mimeType: type })
+  });
+  if (!res.ok) throw driveError(res, 'Drive upload failed');
+  const url = res.headers.get('location');
+  if (!url) throw new Error('Drive returned no upload URL');
+  return url;
 }
 
 // bytes: a Buffer/Uint8Array of the raw file contents.
@@ -216,6 +244,7 @@ export {
   updateFileContent,
   createFile,
   uploadBinary,
+  startUpload,
   createFolder,
   renameItem,
   moveItem,

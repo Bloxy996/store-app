@@ -61,6 +61,11 @@ _(none)_
   1. Click a PDF in the file tree: it opens in the tab with the browser's PDF toolbar; scroll, zoom and download work.
   2. Not checked: a phone (it should show Open and Download buttons instead of the viewer), Safari and Firefox, a PDF of 50 MB or more.
 
+- **Files over 4 MB upload (they failed on Vercel, which refuses request bodies over about 4.5 MB).** Not run: it needs a real Google sign-in. Checked only that the site and server build, and that the live site answered a 6 MB upload request with Vercel's "payload too large".
+  1. Signed in with Google on the Vercel site, drop or "Upload files" a PDF larger than 5 MB: it appears in the tree and opens.
+  2. The same from the GitHub Pages site.
+  3. A small file (under 4 MB) still uploads.
+
 - **Drop files and folders on the file tree to upload them.** Run in Chrome on the local app: a folder with folders three deep (one empty) and a loose file dragged from a file manager onto a folder, and onto a file at the top level; all folders and files appeared in place and the bar counted 13 of 13. The upload request itself was replaced by a stand-in (the test backend has no Google sign-in), so try one real drop while signed in with Google.
 - **Tables, tabs and columns are laid out while editing.** Run in Chrome on the local app with one note holding a table, a tabs block and a 3-column block: pipes of every table row measured at the same positions, tabs and columns boxed, note text unchanged.
   1. In a note's editing view, type a table with cells of different lengths: the pipes line up in every row, the pipes and the `---` row stay grey, and the text in the file has no added spaces (check in reading view or on Drive).

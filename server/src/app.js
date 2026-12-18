@@ -29,7 +29,9 @@ function createApp() {
   app.use(
     cors({
       origin: config.frontendUrls,
-      credentials: true
+      credentials: true,
+      // Read by driveApi.js's driveGetFileBlob when a file comes in parts.
+      exposedHeaders: ['Content-Range', 'ETag']
     })
   );
 
