@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { IconEdit, IconPlus, IconStar, IconTrash, IconZap } from '../../components/icons.jsx';
-import { GENERAL_SCOPE } from '../../lib/workspace.js';
+import { DRAFTS_SCOPE, GENERAL_SCOPE } from '../../lib/workspace.js';
 import { ProjectForm } from './ProjectForm.jsx';
 import { ProjectIcon } from './projectIcons.jsx';
 import './workspace.css';
@@ -32,6 +32,16 @@ function HomeView({ handlers }) {
             <span className="project-card-meta">{count(GENERAL_SCOPE)}</span>
           </span>
         </button>
+        {ws.canEdit && (
+          <button className={`project-card general ${ws.scopeId === DRAFTS_SCOPE ? 'current' : ''}`} onClick={() => ws.setScope(DRAFTS_SCOPE)}>
+            <span className="project-card-icon"><ProjectIcon icon="drafts" size={22} /></span>
+            <span className="project-card-body">
+              <span className="project-card-name">Drafts</span>
+              <span className="project-card-desc">Unfinished write-ups: too long for a spark, not settled enough for General or a game.</span>
+              <span className="project-card-meta">{count(DRAFTS_SCOPE)}</span>
+            </span>
+          </button>
+        )}
         <button className="project-card general" onClick={handlers.onOpenSparks}>
           <span className="project-card-icon"><IconZap size={22} /></span>
           <span className="project-card-body">

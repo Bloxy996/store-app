@@ -57,6 +57,11 @@ _(none)_
 
 ## Verify
 
+- **Drafts: a space next to General and the games, for unfinished write-ups.** Run in Chrome on the local app with the Drive move replaced by a stand-in (no Google sign-in there): opened Drafts from the switcher, made a draft from a spark, moved it to General.
+  1. Pick Drafts in the switcher (or its card on Home): an empty file list titled Drafts; a note created there is not listed in General.
+  2. On the Sparks page tick a spark, Make draft: a note with its text is in Drafts.
+  3. In Drafts tick a note, Move to…, General under "Another space": it is gone from Drafts and at the top level of General. Signed in with Google.
+
 - **A PDF opens in a viewer inside its tab.** Run in Chrome on the local app with a 5-page PDF: the tab showed the browser's PDF viewer with page thumbnails, page number and zoom, filling the tab.
   1. Click a PDF in the file tree: it opens in the tab with the browser's PDF toolbar; scroll, zoom and download work.
   2. Not checked: a phone (it should show Open and Download buttons instead of the viewer), Safari and Firefox, a PDF of 50 MB or more.

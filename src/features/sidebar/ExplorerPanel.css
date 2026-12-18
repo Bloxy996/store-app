@@ -251,3 +251,9 @@
 .explorer-upload-bar::-moz-progress-bar {
   background: var(--text-muted);
 }
+
+.tree-move-heading {
+  padding: 6px 8px 2px;
+  color: var(--text-faint);
+  font-size: 11px;
+}

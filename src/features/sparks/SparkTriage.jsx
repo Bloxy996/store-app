@@ -114,6 +114,19 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
         >
           Make note
         </button>
+        <button
+          className="ws-btn"
+          disabled={locked || !triage.makeDraft}
+          title={picked.length > 1 ? 'One note in Drafts holding all selected sparks, to write out there' : 'A note in Drafts starting with this spark, to write out there'}
+          onClick={() =>
+            run('Make draft', async () => {
+              const noteId = await triage.makeDraft(picked);
+              await patch((s) => linked(s, noteId));
+            })
+          }
+        >
+          Make draft
+        </button>
         <button className="ws-btn" disabled={locked || !triage.sendToGame || !triage.projects.length} title={triage.projects.length ? 'A Codex entry in a game project' : 'Create a game project on Home first'} onClick={() => setGameOpen((v) => !v)}>
           Send to game
         </button>

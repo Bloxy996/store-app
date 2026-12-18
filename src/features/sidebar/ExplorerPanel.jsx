@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 
+import { ProjectIcon } from '../projects/projectIcons.jsx';
 import { ASSET_KIND_ICONS, IconTimeline, IconAudio, IconFlowKind, IconCanvasKind, IconCheck, IconCheckSquare, IconExternalLink, IconFolder, IconX, IconChevronDown, IconChevronRight, IconDatabase, IconEdit, IconFilePlus, IconFolderPlus, IconMoreVertical, IconOfflineAvailable, IconPlus, IconStar, IconStarFilled, IconTrash, IconUpload, IconVectorKind } from '../../components/icons.jsx';
 import { WindowedList } from '../../components/WindowedList.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
@@ -432,7 +433,7 @@ function topLevelOf(ids, byId) {
 
 // "Move to..." for the selection: a filterable list of every folder that can
 // take it. The only way to move things on a phone, where rows can't be dragged.
-function MoveToPanel({ rootId, rootName, tree, blocked, onPick }) {
+function MoveToPanel({ rootId, rootName, tree, blocked, onPick, spaces = [], onPickSpace }) {
   const [filter, setFilter] = useState('');
   const folders = useMemo(() => {
     const out = [{ id: rootId, name: rootName, depth: 0 }];
@@ -447,6 +448,7 @@ function MoveToPanel({ rootId, rootName, tree, blocked, onPick }) {
   }, [tree, rootId, rootName, blocked]);
   const q = filter.trim().toLowerCase();
   const shown = q ? folders.filter((f) => f.name.toLowerCase().includes(q)) : folders;
+  const shownSpaces = onPickSpace ? spaces.filter((s) => !q || s.name.toLowerCase().includes(q)) : [];
   return (
     <div className="tree-move-panel">
       <input className="tree-move-filter" placeholder="Move to folder…" value={filter} onChange={(e) => setFilter(e.target.value)} autoFocus />
@@ -460,6 +462,14 @@ function MoveToPanel({ rootId, rootName, tree, blocked, onPick }) {
           </button>
         ))}
         {shown.length > 200 && <p className="muted small empty-hint">Type to narrow {shown.length} folders.</p>}
+        {/* The other spaces (General, Drafts, games): the items land at that space's top level. */}
+        {shownSpaces.length > 0 && <div className="tree-move-heading">Another space</div>}
+        {shownSpaces.map((s) => (
+          <button key={s.id} className="menu-item" onClick={() => onPickSpace(s.id)}>
+            <ProjectIcon icon={s.icon} size={13} />
+            <span>{s.name}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -499,6 +509,8 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
   onDelete,
   onDeleteMany,
   onMoveNodes,
+  otherSpaces,
+  onMoveToSpace,
   canUpload,
   bookmarks,
   onToggleBookmark,
@@ -671,6 +683,15 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
             rootName={title}
             tree={tree}
             blocked={moveBlocked}
+            spaces={otherSpaces}
+            onPickSpace={
+              onMoveToSpace &&
+              ((spaceId) => {
+                const nodes = topLevelOf(selected, byId).map((n) => ({ id: n.id, type: n.type }));
+                clearSelection();
+                onMoveToSpace(nodes, spaceId);
+              })
+            }
             onPick={(targetId) => {
               const nodes = topLevelOf(selected, byId);
               clearSelection();
