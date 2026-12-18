@@ -57,7 +57,7 @@ import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSett
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
+import { SPARK_FOLDER_NAME, ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
@@ -1339,8 +1339,16 @@ export default function App() {
   // `folders` (paths of folder names, parents before children) so a
   // dropped folder keeps its structure. See lib/dropEntries.js.
   const uploadTree = useCallback(
-    async (parentId, files, folders = []) => {
+    async (parentId, allFiles, allFolders = []) => {
       if (!token) return;
+      // A folder named .store is the app's own data wherever it sits (3.8):
+      // uploaded, it would be hidden on the next sync, so it is left out.
+      const internal = (path) => path.includes(SPARK_FOLDER_NAME);
+      const files = allFiles.filter((f) => !internal(f.path));
+      const folders = allFolders.filter((path) => !internal(path));
+      if (allFolders.length !== folders.length) {
+        window.alert(`Folders named ${SPARK_FOLDER_NAME} hold the app's own data and were not uploaded.`);
+      }
       const total = files.length + folders.length;
       if (!total) return;
       let done = 0;
