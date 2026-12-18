@@ -244,7 +244,10 @@ async function driveGetFileBlob(token, fileId) {
       type = type || blob.type;
       return blob;
     });
-    return new Blob(parts, { type });
+    const whole = new Blob(parts, { type });
+    // The file changed on Drive while its parts were being read.
+    if (whole.size !== size) throw new Error('Drive fetch failed (file changed while downloading)');
+    return whole;
   }
   if (!res.ok) throw driveError(res, 'Drive fetch failed');
   return res.blob();
