@@ -259,6 +259,8 @@ async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md
 // driveCreateFile above, which always writes UTF-8 markdown text. Direct
 // OAuth only: the Apps Script proxy's createFile action always writes
 // text/markdown, so binary uploads aren't safe to route through it.
+const DIRECT_UPLOAD_MIN_BYTES = 4 * 1024 * 1024;
+
 async function driveUploadBinary(token, folderId, file) {
   if (isProxy(token)) {
     const err = new Error('Uploading files requires direct Google sign-in (not supported via the Apps Script proxy).');
@@ -266,6 +268,22 @@ async function driveUploadBinary(token, folderId, file) {
     throw err;
   }
   const mimeType = file.type || 'application/octet-stream';
+  // Large files skip the backend: it hands back a one-time Drive upload
+  // URL and the bytes go straight to Google. The host (Vercel) refuses
+  // request bodies over about 4.5 MB.
+  if (file.size > DIRECT_UPLOAD_MIN_BYTES) {
+    const session = await fetch(`${BACKEND_DRIVE_URL}/file/upload-session`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderId, name: file.name, mimeType, size: file.size })
+    });
+    if (!session.ok) throw driveError(session, 'Drive upload failed');
+    const { url } = await session.json();
+    const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file });
+    if (!put.ok) throw driveError(put, 'Drive upload failed');
+    return put.json();
+  }
   // Metadata rides in headers (URI-encoded — header values can't carry
   // arbitrary Unicode directly) rather than a multipart body; the backend
   // assembles the actual multipart Drive request from these plus the raw

@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 
+import { config } from '../config.js';
 import * as drive from '../driveClient.js';
 import { ensureFreshAccessToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
@@ -119,6 +120,25 @@ router.post('/api/drive/file', requireAuth, express.json(), async (req, res) => 
     res.json(result);
   } catch (err) {
     handleDriveError(res, err, 'Drive create failed');
+  }
+});
+
+// For files too large to send through this server: returns a one-time
+// Drive upload URL the browser sends the bytes to (driveClient.js's
+// startUpload). The Origin is one the CORS list already allows.
+router.post('/api/drive/file/upload-session', requireAuth, express.json(), async (req, res) => {
+  try {
+    const { folderId, name, mimeType, size } = req.body || {};
+    if (!folderId || !name || !Number.isFinite(size)) {
+      res.status(400).json({ error: 'Missing folderId, name or size' });
+      return;
+    }
+    const asked = req.get('Origin');
+    const origin = config.frontendUrls.includes(asked) ? asked : config.frontendUrls[0];
+    const url = await drive.startUpload(req.accessToken, folderId, name, mimeType, size, origin);
+    res.json({ url });
+  } catch (err) {
+    handleDriveError(res, err, 'Drive upload failed');
   }
 });
 
