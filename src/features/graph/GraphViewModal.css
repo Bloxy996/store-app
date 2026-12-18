@@ -689,6 +689,9 @@
   border: 0;
   background: var(--bg-2);
 }
+.pdf-pane-frame.is-shielded {
+  pointer-events: none;
+}
 .pdf-pane-note {
   padding: 40px;
 }

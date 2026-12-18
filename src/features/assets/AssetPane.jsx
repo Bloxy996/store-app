@@ -52,6 +52,24 @@ function PdfPane({ file, url }) {
     };
   }, [url]);
 
+  // An iframe swallows mouse and drag events, so a pane divider or a tab
+  // dragged across the PDF would stop following the pointer. While a mouse
+  // button is held down outside the PDF, or a drag is under way, the frame
+  // ignores the pointer.
+  const [shielded, setShielded] = useState(false);
+  useEffect(() => {
+    const on = () => setShielded(true);
+    const off = () => setShielded(false);
+    const ons = ['mousedown', 'dragstart'];
+    const offs = ['mouseup', 'dragend', 'drop'];
+    ons.forEach((t) => window.addEventListener(t, on, true));
+    offs.forEach((t) => window.addEventListener(t, off, true));
+    return () => {
+      ons.forEach((t) => window.removeEventListener(t, on, true));
+      offs.forEach((t) => window.removeEventListener(t, off, true));
+    };
+  }, []);
+
   if (navigator.pdfViewerEnabled === false) {
     return (
       <div className="editor-preview image-pane">
@@ -76,7 +94,7 @@ function PdfPane({ file, url }) {
   }
   return (
     <div className="pdf-pane">
-      {pdfUrl ? <iframe className="pdf-pane-frame" src={pdfUrl} title={file.name} /> : <p className="muted small pdf-pane-note">Loading…</p>}
+      {pdfUrl ? <iframe className={`pdf-pane-frame${shielded ? ' is-shielded' : ''}`} src={pdfUrl} title={file.name} /> : <p className="muted small pdf-pane-note">Loading…</p>}
     </div>
   );
 }
