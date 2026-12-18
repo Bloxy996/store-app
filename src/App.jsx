@@ -57,7 +57,7 @@ import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSett
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
+import { SPARK_FOLDER_NAME, ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
@@ -103,6 +103,8 @@ export default function App() {
   const [folderRestoring, setFolderRestoring] = useState(true);
   const [cachedFolderExists, setCachedFolderExists] = useState(false);
   const sync = useVaultSync(token, folder);
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
   const offline = useOfflineSync(token, folder, sync);
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
@@ -1329,29 +1331,102 @@ export default function App() {
     [token, sync]
   );
 
-  const handleUploadFiles = useCallback(
-    async (parentId, files) => {
+  // One upload at a time shows in the explorer's progress bar:
+  // { label, done, total }; total 0 while a dropped folder is still read.
+  const [uploadJob, setUploadJob] = useState(null);
+
+  // Uploads `files` ([{ file, path }]) under parentId, first creating
+  // `folders` (paths of folder names, parents before children) so a
+  // dropped folder keeps its structure. See lib/dropEntries.js.
+  const uploadTree = useCallback(
+    async (parentId, allFiles, allFolders = []) => {
       if (!token) return;
-      const results = await mapWithConcurrency(files, 4, (file) => driveUploadBinary(token, parentId, file));
+      // A folder named .store is the app's own data wherever it sits (3.8):
+      // uploaded, it would be hidden on the next sync, so it is left out.
+      const internal = (path) => path.includes(SPARK_FOLDER_NAME);
+      const files = allFiles.filter((f) => !internal(f.path));
+      const folders = allFolders.filter((path) => !internal(path));
+      if (allFolders.length !== folders.length) {
+        window.alert(`Folders named ${SPARK_FOLDER_NAME} hold the app's own data and were not uploaded.`);
+      }
+      const total = files.length + folders.length;
+      if (!total) return;
+      let done = 0;
+      setUploadJob({ label: 'Uploading', done, total });
+      const tick = () => setUploadJob({ label: 'Uploading', done: ++done, total });
       const failed = [];
-      results.forEach((r, i) => {
-        if (r.ok) {
-          const created = r.value;
-          const kind = classifyKind(created.name, created.mimeType);
-          sync.registerNewFile({
-            id: created.id,
-            name: created.name,
-            modifiedTime: created.modifiedTime || new Date().toISOString(),
-            parents: [parentId],
-            kind
-          });
-        } else {
-          failed.push(files[i].name);
+      const newFolders = [];
+      const newFiles = [];
+      const folderIds = new Map([['', parentId]]);
+      const keyOf = (path) => path.join('/');
+      try {
+        for (const path of folders) {
+          const into = folderIds.get(keyOf(path.slice(0, -1)));
+          if (into) {
+            try {
+              const created = await driveCreateFolder(token, into, path[path.length - 1]);
+              newFolders.push({ id: created.id, name: created.name, parents: [into] });
+              folderIds.set(keyOf(path), created.id);
+            } catch {
+              failed.push(`${keyOf(path)}/`);
+            }
+          }
+          tick();
         }
-      });
-      if (failed.length) window.alert(`Some files couldn't be uploaded: ${failed.join(', ')}`);
+        await mapWithConcurrency(files, 4, async ({ file, path }) => {
+          const into = folderIds.get(keyOf(path));
+          try {
+            // A file whose folder could not be created is not uploaded elsewhere.
+            if (!into) throw new Error('no folder');
+            const created = await driveUploadBinary(token, into, file);
+            newFiles.push({
+              id: created.id,
+              name: created.name,
+              modifiedTime: created.modifiedTime || new Date().toISOString(),
+              parents: [into],
+              kind: classifyKind(created.name, created.mimeType)
+            });
+          } catch {
+            failed.push([...path, file.name].join('/'));
+          }
+          tick();
+        });
+      } finally {
+        // One update at the end, through the ref: `sync` here is the one from
+        // when the upload started, and its lists may be out of date by now.
+        syncRef.current.registerMany({ files: newFiles, folders: newFolders });
+        setUploadJob(null);
+      }
+      if (failed.length) {
+        const shown = failed.slice(0, 15).join(', ');
+        window.alert(`Some items couldn't be uploaded: ${shown}${failed.length > 15 ? `, and ${failed.length - 15} more` : ''}`);
+      }
     },
-    [token, sync]
+    [token]
+  );
+
+  const handleUploadFiles = useCallback(
+    (parentId, files) => uploadTree(parentId, files.map((file) => ({ file, path: [] }))),
+    [uploadTree]
+  );
+
+  // Files and folders dropped on the explorer from the computer.
+  // `reading` is readDroppedEntries' promise, started inside the drop event.
+  const handleDropUpload = useCallback(
+    async (parentId, reading) => {
+      setUploadJob({ label: 'Reading dropped items', done: 0, total: 0 });
+      let dropped;
+      try {
+        dropped = await reading;
+      } catch (err) {
+        setUploadJob(null);
+        window.alert(`Couldn't read the dropped items: ${err.message || err}`);
+        return;
+      }
+      setUploadJob(null);
+      await uploadTree(parentId, dropped.files, dropped.folders);
+    },
+    [uploadTree]
   );
 
   // Uploads a single binary file for a database attachment cell (image/
@@ -2160,6 +2235,8 @@ export default function App() {
                 onCreateVector={handleCreateVectorIn}
                 onCreateFolder={handleCreateFolderIn}
                 onUploadFiles={handleUploadFiles}
+                onDropUpload={handleDropUpload}
+                uploadJob={uploadJob}
                 onRename={handleRenameNode}
                 onDelete={handleDeleteNode}
                 onDeleteMany={handleDeleteMany}

@@ -4,6 +4,7 @@ import { ASSET_KIND_ICONS, IconTimeline, IconAudio, IconFlowKind, IconCanvasKind
 import { WindowedList } from '../../components/WindowedList.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { opensInEditorPane } from '../../lib/vaultConfig.js';
+import { hasDroppedFiles, readDroppedEntries } from '../../lib/dropEntries.js';
 
 
 // ---------------------------------------------------------------------------
@@ -252,7 +253,7 @@ const TreeNode = React.memo(function TreeNodeImpl({
     onDragOver: (e) => {
       e.preventDefault();
       e.stopPropagation();
-      e.dataTransfer.dropEffect = 'move';
+      e.dataTransfer.dropEffect = hasDroppedFiles(e) ? 'copy' : 'move';
       if (dragState.overId !== dropTargetId) setDragState((s) => ({ ...s, overId: dropTargetId }));
     },
     onDrop: (e) => {
@@ -492,6 +493,8 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
   onCreateVector,
   onCreateFolder,
   onUploadFiles,
+  onDropUpload,
+  uploadJob,
   onRename,
   onDelete,
   onDeleteMany,
@@ -583,6 +586,12 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
     onMoveNodes(items, targetId);
   };
   const dropNodes = (e, targetId) => {
+    if (hasDroppedFiles(e)) {
+      // From the computer: upload into the folder dropped on.
+      if (!canUpload) window.alert('Uploading files needs Google sign-in.');
+      else if (!uploadJob) onDropUpload(targetId, readDroppedEntries(e.dataTransfer));
+      return;
+    }
     const raw = e.dataTransfer.getData(DND_MIME);
     if (!raw) return;
     const dragged = JSON.parse(raw);
@@ -637,6 +646,15 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
             onClose={() => setAddMenuOpen(false)}
           />
         )}
+        {uploadJob && (
+          <div className="explorer-upload" role="status">
+            <span className="explorer-upload-label">
+              {uploadJob.label}
+              {uploadJob.total > 0 ? ` ${uploadJob.done} of ${uploadJob.total}` : '…'}
+            </span>
+            <progress className="explorer-upload-bar" {...(uploadJob.total > 0 ? { value: uploadJob.done, max: uploadJob.total } : {})} />
+          </div>
+        )}
         {selected.length > 0 && (
           <div className="tree-selection-bar">
             <span className="tree-selection-count">{selected.length} selected</span>
@@ -680,6 +698,11 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
         onDragOver={(e) => {
           e.preventDefault();
           if (dragState.overId !== vaultRootId) setDragState((s) => ({ ...s, overId: vaultRootId }));
+        }}
+        onDragLeave={(e) => {
+          // A drag from the computer fires no dragend here: clear the
+          // drop highlight when it leaves the panel.
+          if (!e.currentTarget.contains(e.relatedTarget)) setDragState((st) => ({ ...st, overId: null }));
         }}
         onDrop={(e) => {
           e.preventDefault();

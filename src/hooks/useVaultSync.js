@@ -313,6 +313,25 @@ function useVaultSync(token, folder) {
     [foldersMeta]
   );
 
+  // Several new folders and files in one update (a dropped folder tree).
+  // Calling registerNewFile / registerNewFolder in a row would each start
+  // from the same lists and keep only the last one.
+  const registerMany = useCallback(
+    ({ files = [], folders = [] }) => {
+      if (!files.length && !folders.length) return;
+      const nextFolders = [...foldersMeta, ...folders];
+      const nextFiles = [...filesMeta, ...files].sort((a, b) => a.name.localeCompare(b.name));
+      if (folders.length) setFoldersMeta(nextFolders);
+      setFilesMeta(nextFiles);
+      folders.forEach((f) => idbPut(STORE_FOLDERS, f));
+      // Notes are cached without their modifiedTime, so the next sync sees
+      // them as changed, reads them and indexes their links.
+      files.forEach((f) => idbPut(STORE_FILES, f.kind === 'note' ? { ...f, modifiedTime: '' } : f));
+      recomputeBacklinks(nextFiles, linksByFileId, buildLinkIndex(nextFiles, nextFolders, folder?.id));
+    },
+    [filesMeta, foldersMeta, folder, linksByFileId, recomputeBacklinks]
+  );
+
   const renameFolder = useCallback(
     (id, newName) => {
       const next = foldersMeta.map((f) => (f.id === id ? { ...f, name: newName } : f));
@@ -423,6 +442,7 @@ function useVaultSync(token, folder) {
     moveMany,
     removeFile,
     registerNewFolder,
+    registerMany,
     renameFolder,
     removeFolder,
     removeMany,
