@@ -1,0 +1,314 @@
+import { extractTags, parseFrontmatter } from '../../lib/markdownParse.js';
+import { resolveLinkTarget } from '../../lib/linkGraph.js';
+import { buildMentionMatcher, findMentions, unmadeLinkGroups } from '../../lib/linkReports.js';
+import { isTextSpark } from '../../lib/sparkStore.js';
+
+// ---------------------------------------------------------------------------
+// What Chat can look up in the store by itself, between the question and
+// the answer. The model writes <lookup name="…" …/> tags; the app runs them
+// and gives the results back, and the model goes on (ChatView's loop, or
+// the user carrying the results to another assistant by hand).
+//
+// LOOKUPS is the one list: an entry is { name, args, about, run }. A new
+// feature that holds information gets an entry here (CLAUDE.md 3.11); what
+// Chat may change is the command list in features/compile/compileVault.js.
+//
+// run(store, args) -> text. `store` is built by ChatView (`lookupStore`):
+//   nodes [{ id, path, name, kind, doc }]   every file of the space
+//   folders [path]
+//   getBody(id), readDoc(node) -> text of a database, board, flowchart
+//   sparks, linksByFileId, linkIndex, backlinkIndex
+//   spaces [{ name, current }], dictionary [word]
+//   byMeaning(query) -> [{ label, text }], spell(text) -> [{ word, count, candidates }]
+// ---------------------------------------------------------------------------
+const MAX_RESULT = 6000; // characters of one lookup's result
+const MAX_ROUNDS = 10; // lookup rounds before the user is asked to continue
+const MAX_LOOKUPS_PER_ROUND = 8;
+
+const clean = (p) => String(p || '').trim().replace(/^\/+|\/+$/g, '');
+const short = (path) => path.replace(/^vault\//, '');
+const lines = (list, empty = '(none)') => (list.length ? list.join('\n') : empty);
+
+// A file by the path the model wrote: exact, then any case, then, for a bare name, the only file called so.
+function findNode(store, given) {
+  const path = clean(given);
+  if (!path) return null;
+  const full = /^vault\//i.test(path) ? path : `vault/${path}`;
+  const lower = full.toLowerCase();
+  const exact = store.nodes.find((n) => n.path === full) || store.nodes.find((n) => n.path.toLowerCase() === lower) || store.nodes.find((n) => n.path.toLowerCase() === `${lower}.md`);
+  if (exact) return exact;
+  // A path with a folder names one place: another file of the same name elsewhere is not it.
+  if (full.slice('vault/'.length).includes('/')) return null;
+  const name = path.split('/').pop().toLowerCase().replace(/\.md$/, '');
+  const same = store.nodes.filter((n) => n.name.toLowerCase().replace(/\.[^.]+$/, '') === name);
+  return same.length === 1 ? same[0] : null;
+}
+
+const missing = (given) => `No file is at "${given}". Use <lookup name="files" /> to list the paths.`;
+const isNote = (n) => n.kind === 'note';
+
+async function textOf(store, node) {
+  if (isNote(node)) return store.getBody(node.id) || '';
+  if (node.doc) return (await store.readDoc(node)) || '';
+  return null;
+}
+
+const under = (store, folder) => {
+  const prefix = clean(folder) ? (clean(folder).startsWith('vault') ? clean(folder) : `vault/${clean(folder)}`).toLowerCase() : '';
+  return (n) => !prefix || prefix === 'vault' || n.path.toLowerCase().startsWith(`${prefix}/`);
+};
+
+const LOOKUPS = [
+  {
+    name: 'files',
+    args: 'folder (optional)',
+    about: 'Every file and folder of this space, or of one folder, with its kind.',
+    run: (store, { folder }) => {
+      const inside = under(store, folder);
+      const files = store.nodes.filter(inside).map((n) => `${n.path}${isNote(n) ? '' : ` (${n.kind})`}`);
+      const folders = store.folders.filter((p) => inside({ path: `${p}/` })).map((p) => `${p}/`);
+      return lines([...folders, ...files], 'No files there.');
+    }
+  },
+  {
+    name: 'read',
+    args: 'path, from (optional character to start at)',
+    about: 'The whole text of a note, or of a database, board or flowchart as text.',
+    run: async (store, { path, from }) => {
+      const node = findNode(store, path);
+      if (!node) return missing(path);
+      const text = await textOf(store, node);
+      if (text == null) return `${node.path} is a ${node.kind} file; it has no text to read.`;
+      const start = Math.max(0, parseInt(from, 10) || 0);
+      const part = text.slice(start, start + MAX_RESULT);
+      const left = text.length - start - part.length;
+      return `${node.path}${start ? ` from character ${start}` : ''}:\n${part || '(empty)'}${left > 0 ? `\n… ${left.toLocaleString()} more characters: read again with from="${start + part.length}"` : ''}`;
+    }
+  },
+  {
+    name: 'search',
+    args: 'text, folder (optional)',
+    about: 'Every line of every note that contains the text (any case), as path:line.',
+    run: (store, { text, folder }) => {
+      const needle = String(text || '').toLowerCase();
+      if (!needle) return 'Give the text to search for.';
+      const hits = [];
+      let total = 0;
+      store.nodes.filter(isNote).filter(under(store, folder)).forEach((n) => {
+        (store.getBody(n.id) || '').split('\n').forEach((line, i) => {
+          if (!line.toLowerCase().includes(needle)) return;
+          total += 1;
+          if (hits.length < 60) hits.push(`${n.path}:${i + 1}: ${line.trim().slice(0, 200)}`);
+        });
+      });
+      return `${total} line${total === 1 ? '' : 's'}${total > hits.length ? `, the first ${hits.length} shown` : ''}\n${hits.join('\n')}`;
+    }
+  },
+  {
+    name: 'meaning',
+    args: 'query',
+    about: 'The passages of notes and sparks closest in meaning to a phrase or question.',
+    run: async (store, { query }) => {
+      if (!String(query || '').trim()) return 'Give the query.';
+      const found = await store.byMeaning(String(query));
+      return lines(found.map((p) => `${p.label}\n${p.text}\n`), 'Nothing close.');
+    }
+  },
+  {
+    name: 'links',
+    args: 'path',
+    about: 'What a note links to (and which of those links are unmade), and which notes link to it.',
+    run: (store, { path }) => {
+      const node = findNode(store, path);
+      if (!node) return missing(path);
+      const byId = new Map(store.nodes.map((n) => [n.id, n]));
+      const out = [...new Set((store.linksByFileId.get(node.id) || []).map((l) => l.target))].map((target) => {
+        const res = resolveLinkTarget(target, store.linkIndex);
+        return `[[${target}]] -> ${res.status === 'resolved' ? byId.get(res.file.id)?.path || res.file.relativePath : res.status === 'missing' ? '(unmade: no such file)' : '(ambiguous: several files have this name)'}`;
+      });
+      const back = [...(store.backlinkIndex.get(node.id) || [])].map((id) => byId.get(id)?.path).filter(Boolean);
+      return `${node.path}\nLinks to:\n${lines(out)}\nLinked from:\n${lines(back)}`;
+    }
+  },
+  {
+    name: 'tags',
+    args: 'tag (optional)',
+    about: 'Every tag with how many notes and sparks carry it; with a tag, those notes and sparks.',
+    run: (store, { tag }) => {
+      const want = String(tag || '').replace(/^#/, '').toLowerCase();
+      const notes = store.nodes.filter(isNote).map((n) => ({ n, tags: extractTags(store.getBody(n.id) || '') }));
+      if (want) {
+        const has = (t) => t.toLowerCase() === want || t.toLowerCase().startsWith(`${want}/`);
+        const inNotes = notes.filter((x) => x.tags.some(has)).map((x) => x.n.path);
+        const inSparks = store.sparks.filter((s) => (s.tags || []).some(has)).map(sparkLine);
+        return `Notes:\n${lines(inNotes)}\nSparks:\n${lines(inSparks.slice(0, 80))}`;
+      }
+      const count = new Map();
+      const add = (t, key) => count.set(t, { notes: 0, sparks: 0, ...count.get(t), [key]: (count.get(t)?.[key] || 0) + 1 });
+      notes.forEach((x) => x.tags.forEach((t) => add(t, 'notes')));
+      store.sparks.forEach((s) => (s.tags || []).forEach((t) => add(t, 'sparks')));
+      return lines([...count].sort((a, b) => a[0].localeCompare(b[0])).map(([t, c]) => `#${t}: ${c.notes} notes, ${c.sparks} sparks`), 'No tags.');
+    }
+  },
+  {
+    name: 'properties',
+    args: 'path (optional), key (optional)',
+    about: "A note's properties (frontmatter); with a key, its value in every note that has it; with neither, every key in use.",
+    run: (store, { path, key }) => {
+      const props = (n) => parseFrontmatter(store.getBody(n.id) || '').properties;
+      if (path) {
+        const node = findNode(store, path);
+        if (!node) return missing(path);
+        return `${node.path}\n${lines(props(node).map((p) => `${p.key}: ${p.value}`), '(no properties)')}`;
+      }
+      const notes = store.nodes.filter(isNote);
+      if (key) {
+        const k = String(key).toLowerCase();
+        const rows = notes.flatMap((n) => props(n).filter((p) => p.key.toLowerCase() === k).map((p) => `${n.path}: ${p.value}`));
+        return `${rows.length} of ${notes.length} notes have "${key}"\n${rows.join('\n')}`;
+      }
+      const count = new Map();
+      notes.forEach((n) => props(n).forEach((p) => count.set(p.key, (count.get(p.key) || 0) + 1)));
+      return lines([...count].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k}: ${c} notes`), 'No note has properties.');
+    }
+  },
+  {
+    name: 'sparks',
+    args: 'category (optional), tag (optional), text (optional), from (optional row to start at)',
+    about: 'Sparks (one-line ideas) with their ids, filtered by category path, tag or contained text.',
+    run: (store, { category, tag, text, from }) => {
+      const cat = clean(category).toLowerCase();
+      const t = String(tag || '').replace(/^#/, '').toLowerCase();
+      const needle = String(text || '').toLowerCase();
+      const rows = store.sparks.filter(
+        (s) =>
+          (!cat || (s.category || '').toLowerCase() === cat || (s.category || '').toLowerCase().startsWith(`${cat}/`)) &&
+          (!t || (s.tags || []).some((x) => x.toLowerCase() === t)) &&
+          (!needle || (s.text || '').toLowerCase().includes(needle))
+      );
+      const start = Math.max(0, parseInt(from, 10) || 0);
+      const shown = rows.slice(start, start + 80);
+      return `${rows.length} spark${rows.length === 1 ? '' : 's'}${rows.length > shown.length ? `, rows ${start + 1} to ${start + shown.length} shown (from="${start + shown.length}" for more)` : ''}. Each line: id | category | tags | text\n${shown.map(sparkLine).join('\n')}`;
+    }
+  },
+  {
+    name: 'categories',
+    args: '',
+    about: 'Every spark category path with its number of sparks.',
+    run: (store) => {
+      const count = new Map();
+      store.sparks.forEach((s) => count.set(s.category || '(no category)', (count.get(s.category || '(no category)') || 0) + 1));
+      return lines([...count].sort((a, b) => a[0].localeCompare(b[0])).map(([c, n]) => `${c}: ${n}`), 'No sparks.');
+    }
+  },
+  {
+    name: 'unmade',
+    args: '',
+    about: 'Links to notes that do not exist, near-duplicate names grouped, with the notes that hold them.',
+    run: (store) => {
+      const byId = new Map(store.nodes.map((n) => [n.id, n]));
+      const groups = unmadeLinkGroups(store.nodes.filter(isNote), store.linksByFileId, store.linkIndex);
+      return lines(
+        groups.slice(0, 80).map((g) => {
+          const names = g.names.map((n) => `[[${n.target}]] x${n.total} in ${n.sources.map((s) => short(byId.get(s.file.id)?.path || s.file.name)).join(', ')}`).join('; ');
+          return `${names}${g.existing.length ? ` — notes with a near name: ${g.existing.map((r) => r.relativePath).join(', ')}` : ''}`;
+        }),
+        'No unmade links.'
+      );
+    }
+  },
+  {
+    name: 'mentions',
+    args: 'path',
+    about: "Names of other notes written in a note as plain text, not yet links.",
+    run: (store, { path }) => {
+      const node = findNode(store, path);
+      if (!node || !isNote(node)) return missing(path);
+      const found = findMentions(store.getBody(node.id) || '', buildMentionMatcher(store.linkIndex.records), node.id);
+      return `${node.path}\n${lines(found.slice(0, 80).map((m) => `line ${m.lineNumber}: "${m.text}" is the note ${m.target.relativePath}`), 'No unlinked mentions.')}`;
+    }
+  },
+  {
+    name: 'spelling',
+    args: 'path',
+    about: 'Words of a file the dictionary does not know, with suggestions.',
+    run: async (store, { path }) => {
+      const node = findNode(store, path);
+      if (!node) return missing(path);
+      const text = await textOf(store, node);
+      if (text == null) return `${node.path} has no text.`;
+      const issues = await store.spell(text, isNote(node));
+      return `${node.path}\n${lines(issues.slice(0, 80).map((w) => `${w.word} x${w.count}${w.candidates?.length ? `: ${w.candidates.slice(0, 4).join(', ')}` : ''}`), 'No unknown words.')}`;
+    }
+  },
+  {
+    name: 'spaces',
+    args: '',
+    about: 'The spaces of the store (General, Drafts, each game) and which one this chat is in. Lookups and changes work in the current one.',
+    run: (store) => lines(store.spaces.map((s) => `${s.name}${s.current ? ' (current)' : ''}`))
+  },
+  {
+    name: 'dictionary',
+    args: '',
+    about: "The words the user added to the spelling dictionary.",
+    run: (store) => lines(store.dictionary, 'No words added.')
+  }
+];
+
+function sparkLine(s) {
+  const body = isTextSpark(s) ? s.text : `(${s.audioFileIds?.length ? 'audio' : 'image'} spark) ${s.text || ''}`;
+  return `${s.id} | ${s.category || ''} | ${(s.tags || []).join(',')} | ${body}`;
+}
+
+// The part of the instructions that tells the model how to look things up.
+const LOOKUP_PROMPT = `You are given a few passages with the question, but you can read anything else in the store yourself. To look something up, write one or more lookup tags and nothing else in that reply; the app runs them and sends you the results, then you continue. Look up what you need before answering or proposing changes instead of guessing: a <search> block must be copied from text you have actually read.
+<lookup name="read" path="vault/Folder/Note.md" />
+
+The lookups:
+${LOOKUPS.map((l) => `- ${l.name}${l.args ? ` (${l.args})` : ''}: ${l.about}`).join('\n')}
+
+At most ${MAX_LOOKUPS_PER_ROUND} lookups in one reply. When you have what you need, answer normally with no lookup tags.`;
+
+const LOOKUP_RE = /<lookup\b([^>]*?)\/?>(?:\s*<\/lookup\s*>)?/g;
+const ATTR_RE = /([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const decode = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+// The lookups a reply asks for: [{ name, args, raw }]. Ones quoted in a code span are still lookups: models fence them.
+function parseLookupTags(text) {
+  const out = [];
+  for (const m of String(text || '').matchAll(LOOKUP_RE)) {
+    const args = {};
+    for (const a of m[1].matchAll(ATTR_RE)) args[a[1]] = decode(a[2] ?? a[3] ?? '');
+    if (args.name) out.push({ name: args.name, args, raw: m[0] });
+  }
+  return out.slice(0, MAX_LOOKUPS_PER_ROUND);
+}
+
+// A reply without its lookup tags (and the fences left empty by them).
+const stripLookups = (text) => String(text || '').replace(LOOKUP_RE, '').replace(/```[a-z]*\s*```/gi, '').trim();
+
+const describeLookup = (l) => `${l.name}${Object.entries(l.args).filter(([k]) => k !== 'name').map(([k, v]) => ` ${k}="${v}"`).join('')}`;
+
+// Runs the lookups of one reply -> { text (what the model is sent), ran: [{ label, chars, failed }] }.
+async function runLookups(store, lookups) {
+  const ran = [];
+  const parts = [];
+  for (const l of lookups) {
+    const tool = LOOKUPS.find((t) => t.name === l.name.toLowerCase());
+    let result;
+    let failed = false;
+    try {
+      result = tool ? String(await tool.run(store, l.args)) : `There is no lookup called "${l.name}". The lookups: ${LOOKUPS.map((t) => t.name).join(', ')}.`;
+      failed = !tool;
+    } catch (err) {
+      result = `This lookup failed: ${err.message || err}`;
+      failed = true;
+    }
+    if (result.length > MAX_RESULT) result = `${result.slice(0, MAX_RESULT)}\n… cut off after ${MAX_RESULT.toLocaleString()} characters; narrow the lookup.`;
+    ran.push({ label: describeLookup(l), chars: result.length, failed });
+    parts.push(`<result lookup="${describeLookup(l).replace(/"/g, "'")}">\n${result}\n</result>`);
+  }
+  return { text: `Lookup results:\n\n${parts.join('\n\n')}\n\nContinue: look up more, or answer the question.`, ran };
+}
+
+export { LOOKUPS, LOOKUP_PROMPT, MAX_ROUNDS, parseLookupTags, stripLookups, runLookups, describeLookup };

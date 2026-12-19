@@ -62,7 +62,7 @@ import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem,
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { todayIso } from './features/editor/slashCommands.js';
-import { extractTags, setFrontmatterProperty } from './lib/markdownParse.js';
+import { extractTags, removeFrontmatterProperty, setFrontmatterProperty } from './lib/markdownParse.js';
 import { moveTabInTree, moveTabToSplit, restorePaneTree, sortPinnedFirst, collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
 import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
@@ -708,14 +708,50 @@ export default function App() {
   );
   const applyCompiledChanges = useCallback(
     async (xmlTextOrParsed) => {
-      const { updates, creates, deletes, sparks: sparkBlocks = [], parseError } =
+      const { updates, creates, deletes, sparks: sparkBlocks = [], actions = [], parseError } =
         typeof xmlTextOrParsed === 'string' ? parseApplyXml(xmlTextOrParsed) : xmlTextOrParsed;
       if (parseError) return { parseError, files: [] };
       // What undoAppliedChanges needs to take this apply back.
-      const undo = { updates: [], created: [], deleted: [], sparkIds: [] };
-      const { folders, files: allFiles } = flattenVaultTree(tree);
+      const undo = { updates: [], created: [], deleted: [], sparkIds: [], folders: [], renames: [], moves: [], words: [], sparksBefore: null };
+      const { folders, files: allFiles, nodes } = flattenVaultTree(tree);
       const pathToId = new Map(allFiles.map((f) => [f.path, f.id]));
       const results = [];
+      const full = (p) => {
+        const path = String(p || '').trim().replace(/\/+$/, '');
+        return path === VAULT_ROOT_LABEL || path.startsWith(`${VAULT_ROOT_LABEL}/`) ? path : `${VAULT_ROOT_LABEL}/${path}`;
+      };
+      // Any file or folder by its path: { id, type, name, kind, parentId }.
+      const itemAt = (p) => {
+        const path = full(p);
+        // The exact path first, file or folder; only then the note the path names without ".md".
+        const dir = folders.find((f) => f.path === path);
+        const file = nodes.find((n) => n.path === path) || (dir ? null : nodes.find((n) => n.path === `${path}.md`));
+        if (file) return { ...file, type: 'file', parentId: file.parentId || scope.rootId };
+        return dir ? { ...dir, type: 'folder', name: path.split('/').pop(), parentId: dir.parentId || scope.rootId } : null;
+      };
+      const act = async (label, fn) => {
+        try {
+          results.push({ path: label, ok: true, message: await fn() });
+        } catch (err) {
+          results.push({ path: label, ok: false, message: err.message });
+        }
+      };
+
+      // Folders first, so a note of the same reply can be created in one.
+      for (const a of actions.filter((x) => x.type === 'folder')) {
+        await act(full(a.path), async () => {
+          const path = full(a.path);
+          if (folderIdForPath(folders, scope.rootId, path)) throw new Error('Skipped — this folder already exists');
+          const { parentPath, rawName } = splitNotePath(path);
+          const parentId = folderIdForPath(folders, scope.rootId, parentPath);
+          if (!parentId || !rawName.trim()) throw new Error(`Not made — parent folder "${parentPath}" doesn't exist yet`);
+          const made = await driveCreateFolder(token, parentId, rawName.trim());
+          sync.registerNewFolder({ id: made.id, name: made.name, parents: [parentId] });
+          folders.push({ id: made.id, path, parentId });
+          undo.folders.push(made.id);
+          return 'Folder made';
+        });
+      }
 
       for (const given of creates) {
         // A bare name (no folder) means the root, which every other path spells out.
@@ -813,6 +849,102 @@ export default function App() {
         }
       }
 
+      for (const a of actions.filter((x) => x.type === 'property')) {
+        await act(full(a.path), async () => {
+          const item = itemAt(a.path);
+          if (!item || item.kind !== 'note') throw new Error('Not found in the vault');
+          if (!a.key.trim()) throw new Error('Skipped — no property name');
+          const buf = buffersRef.current[item.id];
+          if (buf?.dirty) throw new Error('Skipped — unsaved changes open in editor, save first');
+          const current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, item.id);
+          const next = a.value ? setFrontmatterProperty(current, a.key.trim(), a.value) : removeFrontmatterProperty(current, a.key.trim());
+          if (next === current) return 'Already so';
+          await writeNoteText(item.id, next);
+          undo.updates.push({ fileId: item.id, path: item.path, previous: current, applied: next });
+          return a.value ? `${a.key} set` : `${a.key} removed`;
+        });
+      }
+
+      // Moves before renames, so both can name the item by the path it has now.
+      for (const a of actions.filter((x) => x.type === 'move')) {
+        await act(`${full(a.path)} → ${full(a.to)}/`, async () => {
+          const item = itemAt(a.path);
+          if (!item) throw new Error('Not found in the vault');
+          const targetId = folderIdForPath(folders, scope.rootId, full(a.to));
+          if (!targetId) throw new Error(`Not moved — folder "${full(a.to)}" doesn't exist`);
+          if (targetId === item.parentId) return 'Already there';
+          if (item.type === 'folder' && (full(a.to) === item.path || full(a.to).startsWith(`${item.path}/`))) throw new Error('Not moved — a folder cannot go inside itself');
+          await driveMoveItem(token, item.id, targetId, item.parentId);
+          sync.moveMany([{ id: item.id, type: item.type }], targetId);
+          undo.moves.push({ id: item.id, type: item.type, from: item.parentId, to: targetId });
+          return 'Moved';
+        });
+      }
+
+      for (const a of actions.filter((x) => x.type === 'rename')) {
+        await act(`${full(a.path)} → ${a.to}`, async () => {
+          const item = itemAt(a.path);
+          if (!item) throw new Error('Not found in the vault');
+          const typed = a.to.trim().split('/').pop();
+          if (!typed) throw new Error('Skipped — no new name');
+          const ext = item.type === 'file' ? fileExtension(item.name) : '';
+          const newName = ext && !typed.toLowerCase().endsWith(`.${ext.toLowerCase()}`) ? `${typed}.${ext}` : typed;
+          if (newName === item.name) return 'Already named so';
+          if (buffersRef.current[item.id]?.dirty) throw new Error('Skipped — unsaved changes open in editor, save first');
+          await driveRenameItem(token, item.id, newName);
+          if (item.type === 'file') sync.renameFile(item.id, newName);
+          else sync.renameFolder(item.id, newName);
+          undo.renames.push({ id: item.id, type: item.type, from: item.name, to: newName });
+          return `Renamed to ${newName}`;
+        });
+      }
+
+      // Spark edits and deletions are saved together, once.
+      const sparkActions = actions.filter((x) => x.type === 'edit-spark' || x.type === 'delete-spark');
+      if (sparkActions.length) {
+        let next = sparks.sparks;
+        let changed = false;
+        const outcomes = sparkActions.map((a) => {
+          const at = next.findIndex((sp) => sp.id === a.id);
+          if (at < 0) return { path: `Spark ${a.id}`, ok: false, message: 'No spark has this id' };
+          changed = true;
+          if (a.type === 'delete-spark') {
+            next = next.filter((sp) => sp.id !== a.id);
+            return { path: `Spark ${a.id}`, ok: true, message: 'Deleted' };
+          }
+          const sp = next[at];
+          const edited = {
+            ...sp,
+            ...(a.text != null ? { text: a.text.replace(/[\t\r\n]+/g, ' ') } : {}),
+            ...(a.category != null ? { category: a.category.trim().replace(/^\/+|\/+$/g, '') } : {}),
+            ...(a.tags ? { tags: a.tags } : {})
+          };
+          next = next.map((x, i) => (i === at ? edited : x));
+          return { path: `Spark ${a.id}`, ok: true, message: 'Changed' };
+        });
+        try {
+          if (changed) {
+            const before = sparks.sparks;
+            await sparks.saveSparks(next);
+            const ids = new Set(sparkActions.map((a) => a.id));
+            undo.sparksBefore = before.filter((sp) => ids.has(sp.id));
+            undo.sparksAfter = next.filter((sp) => ids.has(sp.id));
+          }
+          results.push(...outcomes);
+        } catch (err) {
+          results.push({ path: 'Sparks', ok: false, message: `Not saved: ${err.message}` });
+        }
+      }
+
+      const words = cleanWords(actions.filter((x) => x.type === 'dictionary').map((x) => x.word)).filter((w) => !(workspaceStore.workspace.dictionary || []).includes(w));
+      if (words.length) {
+        await act(`Dictionary: ${words.join(', ')}`, async () => {
+          await workspaceStore.update((w) => ({ ...w, dictionary: cleanWords([...(w.dictionary || []), ...words]) }));
+          undo.words.push(...words);
+          return 'Added';
+        });
+      }
+
       for (const block of sparkBlocks) {
         const label = `Spark${block.category ? ` in ${block.category}` : ''}`;
         if (!block.text) {
@@ -833,9 +965,11 @@ export default function App() {
         }
       }
 
+      // The file list is read again: each rename or move above was worked out from the list as it was before the run.
+      if (undo.renames.length + undo.moves.length + undo.folders.length) await sync.syncNow();
       return { parseError: null, files: results, undo };
     },
-    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture]
+    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, workspaceStore.update, workspaceStore.workspace.dictionary]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
@@ -856,17 +990,52 @@ export default function App() {
         sync.removeFile(id);
         purgeFileEverywhere(id);
       }
-      if (undo.sparkIds.length) {
-        const gone = new Set(undo.sparkIds);
-        await sparks.saveSparks(sparks.sparks.filter((sp) => !gone.has(sp.id)));
+      // Chats saved before these existed have no such lists.
+      for (const r of [...(undo.renames || [])].reverse()) {
+        await driveRenameItem(token, r.id, r.from);
+        if (r.type === 'file') sync.renameFile(r.id, r.from);
+        else sync.renameFolder(r.id, r.from);
       }
-      if (undo.deleted.length) {
-        for (const id of undo.deleted) await driveUntrashItem(token, id);
-        await sync.syncNow();
+      for (const m of [...(undo.moves || [])].reverse()) {
+        await driveMoveItem(token, m.id, m.from, m.to);
+        sync.moveMany([{ id: m.id, type: m.type }], m.from);
       }
+      // What this Undo has already taken away; the lists in `sync` are still those from before it.
+      const gone = new Set(undo.created);
+      for (const id of [...(undo.folders || [])].reverse()) {
+        // Only while still empty: a folder that got files since stays.
+        const holds = (f) => !gone.has(f.id) && (f.parents || []).includes(id);
+        if (sync.filesMeta.some(holds) || sync.foldersMeta.some(holds)) continue;
+        await driveTrashItem(token, id);
+        sync.removeFolder(id);
+        gone.add(id);
+      }
+      if (undo.sparkIds.length || undo.sparksBefore) {
+        const added = new Set(undo.sparkIds);
+        const before = new Map((undo.sparksBefore || []).map((sp) => [sp.id, sp]));
+        // A spark changed again since the apply keeps its newer state (older chats saved no `sparksAfter`).
+        // Compared on what Chat can change: a re-read list may order or fill a spark's other fields differently.
+        const face = (sp) => JSON.stringify([sp.text || '', sp.category || '', [...(sp.tags || [])]]);
+        const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, face(sp)])) : null;
+        const asApplied = (sp) => !after || after.get(sp.id) === face(sp);
+        const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => {
+            if (!before.has(sp.id) || !asApplied(sp)) return sp;
+            // Only what Chat changed goes back; links or clips changed since stay.
+            const old = before.get(sp.id);
+            return { ...sp, text: old.text, category: old.category, tags: old.tags };
+          });
+        const have = new Set(kept.map((sp) => sp.id));
+        await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id))]);
+      }
+      if (undo.words?.length) {
+        const drop = new Set(undo.words);
+        await workspaceStore.update((w) => ({ ...w, dictionary: (w.dictionary || []).filter((x) => !drop.has(x)) }));
+      }
+      for (const id of undo.deleted) await driveUntrashItem(token, id);
+      if (undo.deleted.length + (undo.renames || []).length + (undo.moves || []).length + (undo.folders || []).length) await sync.syncNow();
       return { changed };
     },
-    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks]
+    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, workspaceStore.update]
   );
 
   // Manual save shortcut — saves whichever file the focused pane has open.
@@ -1941,12 +2110,28 @@ export default function App() {
     }),
     [settingsTab, accentColor, themeMode, showMentions, toggleMentions, frontmatterSchema, folder?.name, handlePickFolder]
   );
+  // What Chat's lookups read besides notes and sparks (features/chat/chatTools.js).
+  const chatLookups = useMemo(
+    () => ({
+      linksByFileId: sync.linksByFileId,
+      linkIndex: scopedLinkIndex,
+      backlinkIndex: sync.backlinkIndex,
+      dictionary: workspaceStore.workspace.dictionary || [],
+      spaces: [
+        { name: 'General', current: scopeId === GENERAL_SCOPE },
+        { name: 'Drafts', current: scopeId === DRAFTS_SCOPE },
+        ...scope.projects.map((p) => ({ name: p.name, current: scopeId === p.id }))
+      ]
+    }),
+    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, scopeId, scope.projects]
+  );
   const chatPage = useMemo(
     () => ({
       onOpenSettings: openSettings,
       tree,
       storeId: folder?.id || '',
       scopeId: scope.rootId,
+      lookups: chatLookups,
       sparks: sparks.sparks,
       sparkCategories: sparks.categoryTree,
       chats,
@@ -1962,7 +2147,7 @@ export default function App() {
       onOpenNote: (id) => openFileInPane(activePaneId, id),
       onOpenSparks: () => openFileInPane(activePaneId, SPARKS_FILE_ID)
     }),
-    [tree, token, folder?.id, scope.rootId, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId, chatPasteRequest, openSettings]
+    [tree, token, folder?.id, scope.rootId, chatLookups, sparks.sparks, sparks.categoryTree, chats, chatMarkdown, vaultIndex.getBody, vaultIndex.ensureIndexed, vaultIndex.ready, applyCompiledChanges, undoAppliedChanges, openFileInPane, activePaneId, chatPasteRequest, openSettings]
   );
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise

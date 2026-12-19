@@ -77,6 +77,24 @@ function setFrontmatterProperty(content, key, value) {
   return `---\n${lines.join('\n')}\n---${m[2]}${text.slice(m[0].length)}`;
 }
 
+// `content` without frontmatter property `key` (and the list under it); an
+// emptied block goes too.
+function removeFrontmatterProperty(content, key) {
+  const text = content || '';
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(text);
+  if (!m) return text;
+  const lines = m[1].split('\n');
+  const at = lines.findIndex((l) => {
+    const kv = /^([^:#\s][^:]*):/.exec(l);
+    return kv && kv[1].trim().toLowerCase() === key.toLowerCase();
+  });
+  if (at === -1) return text;
+  let end = at + 1;
+  while (end < lines.length && /^\s+\S/.test(lines[end])) end++;
+  lines.splice(at, end - at);
+  const rest = text.slice(m[0].length);
+  return lines.some((l) => l.trim()) ? `---\n${lines.join('\n')}\n---${m[2]}${rest}` : rest;
+}
 
 function splitListValue(value) {
   const trimmed = value.trim().replace(/^\[/, '').replace(/\]$/, '');
@@ -215,4 +233,4 @@ function maskNonProse(text) {
 }
 
 
-export { maskNonProse, parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };
+export { maskNonProse, parseWikilinks, parseFrontmatter, setFrontmatterProperty, removeFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };

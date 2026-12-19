@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidEl
 import { IconCheck, IconChevronDown, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
-import { CANCELLED } from '../../lib/similarity.js';
-import { SEND_MODES, activeRules, buildLookupMessages, mergePicked, parseLookups, normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, onChatSettingsChange, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
+import { CANCELLED, runSimilarityJob } from '../../lib/similarity.js';
+import { SEND_MODES, activeRules, parseHandoff, normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, onChatSettingsChange, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
+import { MAX_ROUNDS, parseLookupTags, runLookups, stripLookups } from './chatTools.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
@@ -270,6 +271,22 @@ function Sources({ text, sources, onOpenSource }) {
   );
 }
 
+// One of the smaller commands as a row of the change card.
+function actionRow(a) {
+  if (a.type === 'rename') return { verb: 'Rename', path: `${a.path} → ${a.to}`, detail: '' };
+  if (a.type === 'move') return { verb: 'Move', path: `${a.path} → ${a.to}/`, detail: '' };
+  if (a.type === 'folder') return { verb: 'New folder', path: a.path, detail: '' };
+  if (a.type === 'property') return { verb: a.value ? 'Set property' : 'Remove property', path: a.path, detail: a.value ? `${a.key}: ${a.value}` : a.key };
+  if (a.type === 'edit-spark')
+    return {
+      verb: 'Edit spark',
+      path: a.id,
+      detail: [a.text != null && `text: ${a.text}`, a.category != null && `category: ${a.category || '(none)'}`, a.tags && `tags: ${a.tags.join(', ') || '(none)'}`].filter(Boolean).join('\n')
+    };
+  if (a.type === 'delete-spark') return { verb: 'Delete spark', path: a.id, detail: '' };
+  return { verb: 'Add to dictionary', path: a.word, detail: '' };
+}
+
 // The changes a reply proposes: nothing is written until Apply.
 function ChangeCard({ msg, onApply, onDismiss, onUndo }) {
   const { changes, changeState, results } = msg;
@@ -285,7 +302,8 @@ function ChangeCard({ msg, onApply, onDismiss, onUndo }) {
       verb: 'Add spark',
       path: `${s.category || 'no category'}${s.tags.length ? ` · ${s.tags.join(', ')}` : ''}`,
       detail: s.text
-    }))
+    })),
+    ...(changes.actions || []).map(actionRow)
   ];
   const busy = changeState === 'applying' || changeState === 'undoing';
   return (
@@ -344,7 +362,7 @@ function copyText(text) {
 // Databases, boards, flowcharts and timelines already downloaded, by file id.
 const docTexts = new Map(); // id -> { modifiedTime, content }
 
-function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
+function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -380,6 +398,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const inputRef = useRef(null);
   const [pasteFor, setPasteFor] = useState(null); // sources of the prompt copied for another assistant
   const [pasteText, setPasteText] = useState('');
+  const [resume, setResume] = useState(null); // a reply paused at the lookup limit: { id, picked, prompt }
   const pasteFileRef = useRef(null);
   const [manualPrompt, setManualPrompt] = useState(''); // the prompt, when the clipboard refused it
   const abortRef = useRef(null);
@@ -420,6 +439,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const startChat = (next, list = []) => {
     abortRef.current?.abort();
     setPasteFor(null);
+    setResume(null);
     setSaveError('');
     setChat({ key: ++lastChatKey, id: '', title: '', ...next });
     setMessages(list.map((m) => ({ ...m, id: nextId++ })));
@@ -466,7 +486,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     const parsed = parseApplyXml(replyText);
     const hasChanges = allowChanges && !parsed.parseError;
     return {
-      text: normalizeCitations(hasChanges ? parsed.prose : replyText.trim()),
+      text: normalizeCitations(stripLookups(hasChanges ? parsed.prose : replyText)),
       sources,
       changes: hasChanges ? parsed : null,
       scopeId,
@@ -490,8 +510,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
 
   // Finds the passages for `question` and builds the prompt around them.
   // `step(key, label, state)` reports each thing done, as it is done.
-  // `lookups`: further searches ("Look up, then copy"); their passages are mixed in with the question's.
-  const prepare = async (question, step, lookups = []) => {
+  const prepare = async (question, step, handOff = false) => {
     if (!indexReady) {
       step('load', 'Loading the text of every note…');
       await ensureIndexed();
@@ -566,23 +585,78 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         ...limits,
         onStage
       });
-    let picked = await find(question, (name, d) => {
+    const picked = await find(question, (name, d) => {
       if (name === 'split') step('split', `Cut into ${d.passages.toLocaleString()} passages (${d.fromNotes.toLocaleString()} from notes, ${d.sparks.toLocaleString()} sparks)`, 'done');
       if (name === 'scored') step('score', `Scored ${d.count.toLocaleString()} passages by meaning`, 'done');
       if (name === 'picked') step('pick', `Picked the best ${d.count} (${d.chars.toLocaleString()} characters; limits ${maxPassages} passages, ${contextChars.toLocaleString()} characters)${d.pinned ? `, ${d.pinned} of them referenced with @ and placed first` : ''}`, 'done');
     });
-    if (lookups.length) {
-      const lists = [picked];
-      for (let i = 0; i < lookups.length; i += 1) {
-        step('lookups', `Looking up ${i + 1} of ${lookups.length}: ${lookups[i]}`);
-        lists.push(await find(lookups[i]));
-      }
-      picked = mergePicked(lists, limits);
-      step('lookups', `Ran ${lookups.length} lookup${lookups.length === 1 ? '' : 's'} and kept ${picked.length} passages from them and the question`, 'done');
-    }
     const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: activeRules(settings) });
+    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: activeRules(settings), handOff });
     return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
+  };
+
+  // What the model's lookups read (chatTools.js): everything of this space that is ticked in the scope panel.
+  const lookupStore = async () => {
+    if (!indexReady) await ensureIndexed();
+    const flat = flattenVaultTree(tree);
+    const { folders } = flat;
+    const inScope = scopeFilters(roots, ticks);
+    const nodes = flat.nodes.filter((n) => inScope.note(n.id));
+    const shown = sparks.filter(inScope.spark);
+    const names = new Map(flat.nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
+    let passages = null;
+    return {
+      ...lookups,
+      nodes: nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })),
+      folders: folders.map((f) => f.path),
+      getBody,
+      sparks: shown,
+      readDoc: async (n) => fileText(n.kind, await getFileContent(n.id), (id) => names.get(id) || ''),
+      byMeaning: async (query) => {
+        passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
+        return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });
+      },
+      spell: async (text, markdown) => {
+        const known = new Set(lookups.dictionary);
+        names.forEach((n) => (n.toLowerCase().match(/[a-z']+/g) || []).forEach((w) => known.add(w)));
+        return (await runSimilarityJob('spellDocs', { docs: [{ id: 'x', text, markdown }], known: [...known] }))[0]?.issues || [];
+      }
+    };
+  };
+  // Copies `text` for the other assistant and opens the box its reply is pasted into.
+  const handToClipboard = async (text, sources) => {
+    const copied = await copyText(text);
+    setManualPrompt(copied ? '' : text);
+    setPasteFor(sources);
+    setPasteText('');
+    return copied;
+  };
+  // A pasted reply: one that asks for lookups gets their results to carry back; any other is the answer.
+  const usePasted = async () => {
+    const wanted = parseHandoff(pasteText) == null ? parseLookupTags(pasteText) : [];
+    if (!wanted.length || parseApplyXml(pasteText).parseError === null) {
+      addReply(pasteText, pasteFor);
+      setPasteFor(null);
+      setPasteText('');
+      return;
+    }
+    setStatus('busy');
+    try {
+      const res = await runLookups(await lookupStore(), wanted);
+      const copied = await handToClipboard(res.text, pasteFor);
+      push({
+        role: 'assistant',
+        note: true,
+        steps: res.ran.map((r, i) => ({ key: `l${i}`, label: `Looked up ${r.label} (${r.chars.toLocaleString()} characters)`, state: r.failed ? 'warn' : 'done' })),
+        text: copied
+          ? `The reply asked for ${wanted.length} lookup${wanted.length === 1 ? '' : 's'}. The results are copied: paste them into the same conversation, then paste its next reply below.`
+          : `The reply asked for ${wanted.length} lookup${wanted.length === 1 ? '' : 's'}. Could not copy the results automatically: copy them from the box below into the same conversation, then paste its next reply under it.`
+      });
+    } catch (err) {
+      push({ role: 'assistant', error: true, text: err.message || 'The lookups failed.' });
+    } finally {
+      setStatus('');
+    }
   };
 
   const mode = settings.sendMode;
@@ -590,22 +664,26 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
   const [sendOpen, setSendOpen] = useState(false);
   const sendRef = useRef(null);
   useClickOutside(sendRef, () => setSendOpen(false));
-  const run = async () => {
-    const viaCopy = mode !== 'key';
-    const question = input.trim();
-    if (!question || status) return;
+  // `resume`: a reply that stopped at the lookup limit goes on from where it was.
+  const run = async (resume = null) => {
+    const viaCopy = mode === 'copy';
+    const question = resume ? '' : input.trim();
+    if ((!question && !resume) || status) return;
     // A local server may need no key; the hosted services all do.
     if (mode !== 'copy' && (!cfg.model || !cfg.baseUrl || (!cfg.key && settings.provider !== 'custom'))) {
       onOpenSettings('chat');
       return;
     }
-    setMention(null);
-    setInput('');
+    setResume(null);
+    if (!resume) {
+      setMention(null);
+      setInput('');
+    }
     setPasteFor(null);
     setStatus('busy');
     stickRef.current = true;
     const id = nextId++;
-    setMessages((prev) => [...prev, { id: nextId++, role: 'user', text: question, at: Date.now() }, { id, role: 'assistant', pending: true, text: '', steps: [{ key: 'start', label: 'Starting…' }] }]);
+    setMessages((prev) => [...prev, ...(resume ? [] : [{ id: nextId++, role: 'user', text: question, at: Date.now() }]), { id, role: 'assistant', pending: true, text: '', steps: [{ key: 'start', label: 'Starting…' }] }]);
     const step = (key, label, state = 'run') =>
       setMessages((prev) =>
         prev.map((m) => {
@@ -622,32 +700,13 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     let sentAt = performance.now();
     const info = { service: provider.label, asked: cfg.model };
     try {
-      let lookups = [];
-      if (mode === 'hybrid') {
-        step('plan', `Asking ${provider.label}, model ${cfg.model}, what to look up…`);
-        abortRef.current = new AbortController();
-        const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-        const plan = await askModel({
-          providerId: settings.provider,
-          cfg,
-          messages: buildLookupMessages({ question, history, rules: activeRules(settings), historyTurns: retrievalSettings(settings).historyTurns }),
-          signal: abortRef.current.signal,
-          onLimits: (h) => noteLimits(settings.provider, h)
-        });
-        abortRef.current = null;
-        lookups = parseLookups(plan.text);
-        step('plan', lookups.length ? `${provider.label} asked for ${lookups.length} lookup${lookups.length === 1 ? '' : 's'}: ${lookups.join(' · ')}` : `${provider.label} asked for no lookups; using the question alone`, lookups.length ? 'done' : 'warn');
-      }
-      const prep = await prepare(question, step, lookups);
+      const prep = resume || (await prepare(question, step, mode === 'hybrid'));
       picked = prep.picked;
       const promptChars = prep.prompt.reduce((n, m) => n + m.content.length, 0);
       const unknownNote = prep.unknown.length ? `Nothing in this store is called ${prep.unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` : '';
       if (viaCopy) {
         const text = messagesToText(prep.prompt);
-        const copied = await copyText(text);
-        setManualPrompt(copied ? '' : text);
-        setPasteFor(picked);
-        setPasteText('');
+        const copied = await handToClipboard(text, picked);
         step('send', copied ? `Copied the prompt (${text.length.toLocaleString()} characters: instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)` : 'The browser refused to copy the prompt', copied ? 'done' : 'warn');
         patch(id, {
           pending: false,
@@ -662,24 +721,35 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
       }
       const { model: _m, messages: _msgs, ...sent } = buildRequestBody(settings.provider, cfg, prep.prompt);
       info.sent = Object.entries(sent).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
-      step('send', `Sent to ${provider.label}, model ${cfg.model}: ${promptChars.toLocaleString()} characters (instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)${info.sent ? `, with ${info.sent}` : ''}`, 'done');
+      if (!resume) step('send', `Sent to ${provider.label}, model ${cfg.model}: ${promptChars.toLocaleString()} characters (instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)${info.sent ? `, with ${info.sent}` : ''}`, 'done');
       step('wait', 'Waiting for the first words…');
       patch(id, { notice: unknownNote, sources: picked });
       abortRef.current = new AbortController();
       sentAt = performance.now();
       const show = () => {
         frame = 0;
-        const { prose, commands } = streamProse(seen.text);
+        const { prose: raw, commands } = streamProse(seen.text);
+        const prose = stripLookups(raw);
         step('wait', `First words after ${secs(firstAt - sentAt)}`, 'done');
         if (seen.reasoning) step('think', seen.text ? `Reasoned (${seen.reasoning.length.toLocaleString()} characters)` : 'Reasoning…', seen.text ? 'done' : 'run');
         if (seen.text) step('write', commands ? 'Writing the changes…' : 'Writing the answer…');
         patch(id, { text: prose, reasoning: seen.reasoning, thinking: !seen.text });
       };
       let firstAt = 0;
-      const reply = await askModel({
+      const convo = prep.prompt.slice();
+      let store = null;
+      let reply;
+      let limitHit = false;
+      // The model may answer with lookups: they are run and it is asked again, up to MAX_ROUNDS times.
+      for (let round = 0; ; round += 1) {
+      firstAt = 0;
+      seen = { text: '', reasoning: '' };
+      sentAt = performance.now();
+      abortRef.current = new AbortController();
+      reply = await askModel({
         providerId: settings.provider,
         cfg,
-        messages: prep.prompt,
+        messages: convo,
         signal: abortRef.current.signal,
         onLimits: (h) => noteLimits(settings.provider, h),
         onDelta: (v) => {
@@ -689,7 +759,44 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         }
       });
       cancelAnimationFrame(frame);
+      frame = 0;
       seen = reply;
+      const wanted = reply.finish && reply.finish !== 'length' && parseHandoff(reply.text) == null && parseApplyXml(reply.text).parseError !== null ? parseLookupTags(reply.text) : [];
+      if (!wanted.length) break;
+      step(`look${round}`, `Looking up: ${wanted.map((l) => l.name).join(', ')}…`);
+      store = store || (await lookupStore());
+      const res = await runLookups(store, wanted);
+      step(`look${round}`, `Looked up ${res.ran.map((r) => `${r.label} (${r.chars.toLocaleString()} characters${r.failed ? ', failed' : ''})`).join(' · ')}`, res.ran.some((r) => r.failed) ? 'warn' : 'done');
+      convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.text });
+      if (round + 1 >= MAX_ROUNDS) {
+        limitHit = true;
+        break;
+      }
+      step('wait', 'Waiting for the first words…');
+      patch(id, { text: '', thinking: true });
+      }
+      if (limitHit) {
+        step('write', `Stopped after ${MAX_ROUNDS} rounds of lookups`, 'warn');
+        setResume({ id, picked, prompt: convo, unknown: [], earlier: prep.earlier });
+        patch(id, { pending: false, thinking: false, text: stripLookups(reply.text) || `Paused after ${MAX_ROUNDS} rounds of lookups, so a loop cannot use up the service's limit. Continue lets it go on.`, sources: picked, note: true });
+        return;
+      }
+      const handoff = mode === 'hybrid' ? parseHandoff(reply.text) : null;
+      if (handoff != null) {
+        const text = `${messagesToText([...convo, { role: 'assistant', content: reply.text }])}\n\n---\n\nYou are the stronger assistant this was handed off to. Take over from here: finish the user's request using everything above. The same lookups and commands are open to you; the user carries your replies back to the app.`;
+        const copied = await handToClipboard(text, picked);
+        step('write', `${provider.label} handed off: ${handoff.split('\n')[0].slice(0, 160)}`, 'done');
+        step('send', copied ? `Copied the hand-off (${text.length.toLocaleString()} characters)` : 'The browser refused to copy the hand-off', copied ? 'done' : 'warn');
+        patch(id, {
+          pending: false,
+          thinking: false,
+          note: true,
+          reasoning: reply.reasoning,
+          text: `${handoff}\n\n${copied ? 'Handed off: the question, what was looked up and these notes are copied. Paste them into Claude (or any assistant), then paste the reply below.' : 'Handed off, but could not copy automatically. Copy the box below into Claude (or any assistant), then paste the reply under it.'}`,
+          sources: picked
+        });
+        return;
+      }
       const { text: _text, reasoning: _reasoning, ...rest } = reply;
       if (reply.firstMs != null) step('wait', `First words after ${secs(reply.firstMs)}`, 'done');
       if (reply.reasoning) step('think', `Reasoned (${reply.reasoning.length.toLocaleString()} characters)`, 'done');
@@ -731,7 +838,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         changeState: 'applied',
         results: res.files,
         undo: u,
-        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length > 0
+        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length + u.folders.length + u.renames.length + u.moves.length + u.words.length + (u.sparksBefore ? 1 : 0) > 0
       });
     } catch (err) {
       patch(msg.id, { changeState: 'pending', changeError: err.message || 'Could not apply the changes.' });
@@ -836,6 +943,9 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
                     )}
                     {m.text && <Answer text={m.text} pending={m.pending} sources={m.sources} onOpenSource={openSource} md={markdown} />}
                     {!m.pending && (m.text || m.at) && <div className="chat-msg-actions">{m.text && <CopyButton text={m.text} label="Copy this answer (the answer only)" />}<MessageTime at={m.at} /></div>}
+                    {resume?.id === m.id && !status && (
+                      <button className="ui-btn" onClick={() => run(resume)}>Continue</button>
+                    )}
                     {m.changes && <ChangeCard msg={m} onApply={() => apply(m)} onDismiss={() => patch(m.id, { changeState: 'dismissed' })} onUndo={() => undo(m)} />}
                     {!m.pending && <Sources text={m.text || ''} sources={m.sources || []} onOpenSource={openSource} />}
                     {m.info && <ReplyInfo info={m.info} />}
@@ -853,7 +963,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
           )}
           <textarea className="ui-input chat-paste-input" placeholder="Paste the assistant's reply here…" value={pasteText} onChange={(e) => setPasteText(e.target.value)} autoFocus />
           <div className="chat-paste-actions">
-            <button className="ui-btn primary" disabled={!pasteText.trim()} onClick={() => { addReply(pasteText, pasteFor); setPasteFor(null); setPasteText(''); }}>
+            <button className="ui-btn primary" disabled={!pasteText.trim() || !!status} onClick={usePasted}>
               Use reply
             </button>
             <button className="ui-btn" onClick={() => pasteFileRef.current?.click()} title="Read the reply from a saved .xml or text file">Upload file</button>
@@ -946,7 +1056,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
             <button className="ui-btn" onClick={() => abortRef.current?.abort()} disabled={!abortRef.current}>Stop</button>
           ) : (
             <div className="chat-send" ref={sendRef}>
-              <button className="ui-btn primary chat-send-main" onClick={run} disabled={!input.trim()} title={sendMode.hint}>{sendMode.label}</button>
+              <button className="ui-btn primary chat-send-main" onClick={() => run()} disabled={!input.trim()} title={sendMode.hint}>{sendMode.label}</button>
               <button className="ui-btn primary chat-send-more" onClick={() => setSendOpen((o) => !o)} aria-haspopup="menu" aria-expanded={sendOpen} aria-label="How to send" title="How to send">
                 <IconChevronDown size={12} />
               </button>
