@@ -29,7 +29,10 @@ function UnmadeGroup({ group, linkIndex, busy, onPoint, onCreate, onOpenFile }) 
   const [openKey, setOpenKey] = useState(null);
   const options = [
     ...group.existing.map((r) => ({ value: `note:${r.id}`, label: `${r.baseName} (exists)`, to: bestLinkTextFor(r, linkIndex) })),
-    ...(group.names.length > 1 ? group.names.map((n) => ({ value: `name:${n.key}`, label: n.target, to: n.target, key: n.key })) : [])
+    // Every spelling of the group, the ones only other notes use included; one that is the only name listed is no choice.
+    ...(group.spellings || group.names)
+      .filter((n) => group.names.some((m) => m.key !== n.key))
+      .map((n) => ({ value: `name:${n.key}`, label: n.target, to: n.target, key: n.key }))
   ];
   return (
     <div className="rs-report-group">
@@ -118,6 +121,7 @@ function LinkReports({ file, files, linksByFileId, linkIndex, getBody, indexVers
     return all
       .map((g) => ({
         ...g,
+        spellings: g.names,
         names: g.names
           .map((n) => {
             const sources = n.sources.filter((s) => s.file.id === fileId);
