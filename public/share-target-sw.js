@@ -24,9 +24,14 @@ self.addEventListener('fetch', (event) => {
             cache.put(`shared-file-${i}`, new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'shared') } }))
           )
         );
-        // Apps put a page's address in `text` or in `url`; keep each once.
-        const parts = ['title', 'text', 'url'].map((k) => String(form.get(k) || '').trim()).filter(Boolean);
-        const text = parts.filter((p, i) => !parts.some((q, j) => j !== i && q.includes(p) && (q !== p || j < i))).join(' ');
+        // Apps put a page's address in `text` or in `url`, some in both:
+        // a value is left out only when it repeats an earlier one, or is
+        // the address and already stands as a whole word in the text.
+        const [title, body, url] = ['title', 'text', 'url'].map((k) => String(form.get(k) || '').trim());
+        const parts = [title];
+        if (body !== title) parts.push(body);
+        if (url !== title && !body.split(/\s+/).includes(url)) parts.push(url);
+        const text = parts.filter(Boolean).join(' ');
         if (text) await cache.put('shared-text', new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
         if (files.length || text) shared = '&shared=1';
       } catch {
