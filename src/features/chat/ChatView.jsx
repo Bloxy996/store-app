@@ -630,7 +630,7 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
         const plan = await askModel({
           providerId: settings.provider,
           cfg,
-          messages: buildLookupMessages({ question, history, rules: activeRules(settings) }),
+          messages: buildLookupMessages({ question, history, rules: activeRules(settings), historyTurns: retrievalSettings(settings).historyTurns }),
           signal: abortRef.current.signal,
           onLimits: (h) => noteLimits(settings.provider, h)
         });

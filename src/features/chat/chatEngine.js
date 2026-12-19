@@ -220,9 +220,10 @@ function buildMessages({ question, passages, history = [], folders = [], history
 // "Look up, then copy": asks the model for the searches worth running.
 // `rules` are the instructions in use, so a saved prompt can steer it.
 const MAX_LOOKUPS = 5;
-function buildLookupMessages({ question, history = [], rules = null }) {
+function buildLookupMessages({ question, history = [], rules = null, historyTurns = DEFAULT_RETRIEVAL.historyTurns }) {
   const system = `You prepare a question for another assistant, which will answer it from passages of the user's store (their notes and one-line ideas, for game development). You cannot see the store. Write the searches that would find the passages it needs: at most ${MAX_LOOKUPS}, one per line, each a short phrase or question about one thing, covering different parts of what is asked. Output only the searches, no numbering and no other text.\n\nThe other assistant's instructions, for context:\n${rules?.trim() || DEFAULT_RULES}`;
-  const past = history.slice(-2).map((h) => ({ role: h.role, content: h.text.slice(0, 600) }));
+  // No more earlier messages than the user's setting allows (0 = none).
+  const past = (historyTurns > 0 ? history.slice(-Math.min(2, historyTurns)) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 600) }));
   return [{ role: 'system', content: system }, ...past, { role: 'user', content: question }];
 }
 
