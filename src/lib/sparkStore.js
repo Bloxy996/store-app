@@ -260,6 +260,12 @@ function dedupeSparks(sparks, scopeIds) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   });
+  return mergeSparkGroups(sparks, Array.from(groups.values()));
+}
+
+// Folds each group of sparks into its first, which takes the best-written
+// text, the first note found, and everyone's tags and links.
+function mergeSparkGroups(sparks, groups) {
   const drop = new Set();
   const kept = new Map();
   groups.forEach((group) => {
@@ -270,7 +276,7 @@ function dedupeSparks(sparks, scopeIds) {
     kept.set(first.id, {
       ...first,
       text: best.text,
-        noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
+      noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
       // Out of the Inbox as soon as any copy of it was triaged.
       untriaged: group.every((s) => s.untriaged),
       tags: cleanSparkTags(group.flatMap((s) => s.tags || [])),
@@ -278,6 +284,20 @@ function dedupeSparks(sparks, scopeIds) {
     });
   });
   return { sparks: sparks.filter((s) => !drop.has(s.id)).map((s) => kept.get(s.id) || s), removed: drop.size };
+}
+
+// Dedupe for image and audio sparks, whose copies are found by what they
+// show or sound like (hooks/useSparkSimilarity.js): `pairs` are
+// [id of a copy, id of the spark it copies]. Same result shape as dedupeSparks.
+function mergeSparkCopies(sparks, pairs) {
+  const byId = new Map(sparks.map((s) => [s.id, s]));
+  const groups = new Map();
+  pairs.forEach(([copy, keep]) => {
+    if (!byId.has(copy) || !byId.has(keep)) return;
+    if (!groups.has(keep)) groups.set(keep, [byId.get(keep)]);
+    groups.get(keep).push(byId.get(copy));
+  });
+  return mergeSparkGroups(sparks, Array.from(groups.values()));
 }
 
 function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, tags }) {
@@ -515,7 +535,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { isImageSpark, isAudioSpark, isTextSpark, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { isImageSpark, isAudioSpark, isTextSpark, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

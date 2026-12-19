@@ -19,6 +19,7 @@ import { isTextSpark } from '../../lib/sparkStore.js';
 //   getBody(id), readDoc(node) -> text of a database, board, flowchart
 //   sparks, linksByFileId, linkIndex, backlinkIndex
 //   spaces [{ name, current }], dictionary [word]
+//   byMedia(kind, sparks, query) -> scores, one per spark
 //   byMeaning(query) -> [{ label, text }], spell(text) -> [{ word, count, candidates }]
 // ---------------------------------------------------------------------------
 const MAX_RESULT = 6000; // characters of one lookup's result
@@ -189,6 +190,20 @@ const LOOKUPS = [
       const start = Math.max(0, parseInt(from, 10) || 0);
       const shown = rows.slice(start, start + 80);
       return `${rows.length} spark${rows.length === 1 ? '' : 's'}${rows.length > shown.length ? `, rows ${start + 1} to ${start + shown.length} shown (from="${start + shown.length}" for more)` : ''}. Each line: id | category | tags | text\n${shown.map(sparkLine).join('\n')}`;
+    }
+  },
+  {
+    name: 'media',
+    args: 'kind ("image" or "audio"), query',
+    about: 'The image or audio sparks whose pictures or sound (not their caption) best fit a description.',
+    run: async (store, { kind, query }) => {
+      const k = String(kind || '').toLowerCase().startsWith('a') ? 'audio' : 'image';
+      if (!String(query || '').trim()) return 'Give the query.';
+      const rows = store.sparks.filter((s) => (k === 'audio' ? s.audioFileIds : s.imageFileIds)?.length);
+      if (!rows.length) return `No ${k} sparks.`;
+      const scores = await store.byMedia(k, rows, String(query));
+      const best = rows.map((s, i) => [s, scores[i]]).sort((a, b) => b[1] - a[1]).slice(0, 12);
+      return `Closest first. Each line: id | category | tags | text\n${best.map(([s]) => sparkLine(s)).join('\n')}`;
     }
   },
   {

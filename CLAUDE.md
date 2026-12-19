@@ -237,7 +237,16 @@ field as `a=id,id`; `isAudioSpark`), recorded in the capture form or
 picked as files, uploaded to the same attachments folder and shown as
 rows with a player per clip, fetched on Play
 (`features/sparks/SparkAudio.jsx`). A spark has pictures or clips, not both. The
-similarity tools, Dedupe and Spelling only see text sparks. A spark's tags (any number, `spark.tags`)
+Lookup and Spelling only see text sparks. In the Images and Audio views
+Similar, Sort, Place and Dedupe go by the files themselves:
+`lib/mediaSimilarity.js` (main thread: fetches blobs, decodes clips to
+mono 48 kHz, at most three 10-second stretches) hands them to
+`lib/mediaWorker.js`, which runs CLIP (`Xenova/clip-vit-base-patch32`)
+or CLAP (`Xenova/clap-htsat-unfused`) through `lib/mediaModel.js` and
+keeps one vector per file in IndexedDB (`store-media-vectors`, keyed by
+model id and file id). A spark's vector is the mean of its files'.
+Both models are hosted by the build like the text one. `COPY_FLOOR`
+holds the Dedupe thresholds and what they were measured on. A spark's tags (any number, `spark.tags`)
 live in the line's optional `~meta` field as `t=a,b`, never in its text;
 `features/sparks/SparkTags.jsx` is the one chip editor used by rows, the
 selection bar and the capture form. `hooks/useSparks.js` handles its own

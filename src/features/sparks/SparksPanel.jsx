@@ -136,7 +136,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [view, setView] = useState('text');
   const images = view === 'images';
   const audio = view === 'audio';
-  // Pictures or clips: the text tools (similarity, dedupe, spelling) are hidden.
+  // Pictures or clips: Sort, Place, Similar and Dedupe go by what they show or
+  // sound like; Lookup and Spelling are for text.
   const media = images || audio;
   // The image spark open in the full-size viewer: { id, at }.
   const [viewing, setViewing] = useState(null);
@@ -250,7 +251,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const selectedRef = useRef(selectedIds);
   selectedRef.current = selectedIds;
   const sortTargets = useMemo(() => (selectedIds.size > 0 ? visible.filter((s) => selectedIds.has(s.id)) : visible), [visible, selectedIds]);
-  const unsortedCount = useMemo(() => sortTargets.filter((s) => !s.sorted && s.text).length, [sortTargets]);
+  const unsortedCount = useMemo(() => sortTargets.filter((s) => !s.sorted && (media || s.text)).length, [sortTargets, media]);
   const sortedCount = sortTargets.length - unsortedCount;
   const firstSorted = similar ? -1 : visible.findIndex((s) => s.sorted);
   const job = similarity?.job;
@@ -307,7 +308,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     setSelected(new Set());
   };
   const dedupe = async () => {
-    const next = dedupeSparks(sparks, sortTargets.map((s) => s.id));
+    const next = media ? await similarity.findMediaCopies(sortTargets.map((s) => s.id)) : dedupeSparks(sparks, sortTargets.map((s) => s.id));
+    if (!next) return;
     if (!next.removed) {
       window.alert('No duplicates found.');
       return;
@@ -516,21 +518,23 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 <input
                   className="spark-filter-input"
                   type="search"
-                  placeholder={media ? 'Filter by caption, category or tag…' : 'Filter, or find similar…'}
+                  placeholder={audio ? 'Filter, or find clips that sound like…' : images ? 'Filter, or find pictures of…' : 'Filter, or find similar…'}
                   aria-label="Filter sparks"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && similarity && !media && !job && runSimilar()}
+                  onKeyDown={(e) => e.key === 'Enter' && similarity && !job && runSimilar()}
                 />
                 <span className="spark-list-count">{visible.length}</span>
-                {similarity && !media && (
+                {similarity && (
                   <>
-                    <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title="Rank this list by how similar each spark is to the typed phrase (Enter)" disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
+                    <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title={audio ? 'Rank this list by how well each clip\'s sound fits the typed words (Enter)' : images ? 'Rank this list by how well each picture fits the typed words (Enter)' : 'Rank this list by how similar each spark is to the typed phrase (Enter)'} disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
                       <IconSearch size={12} /> Similar
                     </button>
-                    <button className={`spark-kind-filter ${lookupOpen ? 'active' : ''}`} title="Look up several phrases at once: the closest sparks in this list for each" onClick={() => setLookupOpen((v) => !v)}>
-                      <IconSearch size={12} /> Lookup
-                    </button>
+                    {!media && (
+                      <button className={`spark-kind-filter ${lookupOpen ? 'active' : ''}`} title="Look up several phrases at once: the closest sparks in this list for each" onClick={() => setLookupOpen((v) => !v)}>
+                        <IconSearch size={12} /> Lookup
+                      </button>
+                    )}
                     {sortedCount > 0 && unsortedCount > 0 && (
                       <button className="spark-kind-filter" title="Place the unsorted sparks among the sorted ones, each next to the sparks most like it" disabled={!!job || busy} onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id))}>
                         <IconSliders size={12} /> Place {unsortedCount}
@@ -538,7 +542,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     )}
                     <button
                       className="spark-kind-filter"
-                      title={`Order ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'} so similar sparks sit together. The order is saved.`}
+                      title={`Order ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'} so ${audio ? 'clips that sound alike' : images ? 'pictures that look alike' : 'similar sparks'} sit together. The order is saved.`}
                       disabled={!!job || busy || sortTargets.length < 2}
                       onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id), { resort: true })}
                     >
@@ -546,9 +550,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     </button>
                   </>
                 )}
-                {!media && <button
+                {(!media || similarity) && <button
                   className="spark-kind-filter"
-                  title={`Remove duplicates among ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} (same text, ignoring capitals and punctuation)`}
+                  title={`Remove duplicates among ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} (${audio ? 'the same clip added more than once' : images ? 'the same picture, also when resized or saved again' : 'same text, ignoring capitals and punctuation'})`}
                   disabled={!!job || busy || sortTargets.length < 2}
                   onClick={dedupe}
                 >

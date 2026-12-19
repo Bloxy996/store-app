@@ -1,4 +1,4 @@
-// Runs before `vite build`: puts the meaning model's files and the ONNX
+// Runs before `vite build`: puts the models' files and the ONNX
 // runtime's .wasm files under public/ so the site serves them itself
 // (some networks block huggingface.co). public/models/manifest.json records
 // what is there; vite.config.js hands it to lib/embedModel.js, which otherwise loads from
@@ -11,20 +11,24 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// Same id as MODEL_ID in src/lib/statementsEmbeddings.js.
-const MODEL_ID = 'Snowflake/snowflake-arctic-embed-s';
-const FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx'];
-const cacheDir = join(root, 'node_modules/.cache/store-models', MODEL_ID);
+// The meaning model (MODEL_ID in src/lib/statementsEmbeddings.js), then the
+// picture and sound models of src/lib/mediaModel.js with the files it loads.
+const MODELS = [
+  { id: 'Snowflake/snowflake-arctic-embed-s', files: ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx'] },
+  { id: 'Xenova/clip-vit-base-patch32', files: ['config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/vision_model_quantized.onnx', 'onnx/text_model_quantized.onnx'] },
+  { id: 'Xenova/clap-htsat-unfused', files: ['config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/audio_model_quantized.onnx', 'onnx/text_model_quantized.onnx'] }
+];
+const cacheRoot = join(root, 'node_modules/.cache/store-models');
 const outDir = join(root, 'public/models');
 const ortSrc = join(root, 'node_modules/@xenova/transformers/dist');
 const ortOut = join(root, 'public/ort');
 
 const exists = (p) => stat(p).then((s) => s.size > 0, () => false);
 
-async function download(file) {
-  const dest = join(cacheDir, file);
+async function download(id, file) {
+  const dest = join(cacheRoot, id, file);
   if (await exists(dest)) return;
-  const res = await fetch(`https://huggingface.co/${MODEL_ID}/resolve/main/${file}`, { signal: AbortSignal.timeout(120000) });
+  const res = await fetch(`https://huggingface.co/${id}/resolve/main/${file}`, { signal: AbortSignal.timeout(300000) });
   if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
   await mkdir(dirname(dest), { recursive: true });
   // Written under another name first, so an interrupted download is not taken for the file.
@@ -39,16 +43,18 @@ async function copyAll(names, from, to) {
   }
 }
 
-const manifest = { model: null, ort: false };
+const manifest = { models: [], ort: false };
 await rm(outDir, { recursive: true, force: true });
 await rm(ortOut, { recursive: true, force: true });
-try {
-  await Promise.all(FILES.map(download));
-  await copyAll(FILES, cacheDir, join(outDir, MODEL_ID));
-  manifest.model = MODEL_ID;
-} catch (err) {
-  await rm(join(outDir, MODEL_ID), { recursive: true, force: true });
-  console.warn(`[fetch-model] model not bundled, the app will load it from huggingface.co: ${err.message}`);
+for (const { id, files } of MODELS) {
+  try {
+    await Promise.all(files.map((f) => download(id, f)));
+    await copyAll(files, join(cacheRoot, id), join(outDir, id));
+    manifest.models.push(id);
+  } catch (err) {
+    await rm(join(outDir, id), { recursive: true, force: true });
+    console.warn(`[fetch-model] ${id} not bundled, the app will load it from huggingface.co: ${err.message}`);
+  }
 }
 try {
   const wasm = (await readdir(ortSrc)).filter((n) => n.endsWith('.wasm'));

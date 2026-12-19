@@ -1,0 +1,180 @@
+// Web Worker for similarity between image sparks and between audio sparks:
+// runs the picture and sound models (mediaModel.js), keeps each file's
+// vector in IndexedDB, and orders or scores sparks by them. A spark is a
+// list of file ids; its vector is the mean of its files' vectors. One job
+// per message, like similarityWorker.js:
+//   in:  { id, op, kind: 'image' | 'audio', ...args }
+//   out: { id, progress: { label, done, total } }*, then { id, result } or { id, error }
+// Ops:
+//   missing { fileIds }                 -> the ids with no saved vector
+//   read    { fileId, input }           -> saves one file's vector. input: Blob (image),
+//                                          or [Float32Array] stretches of a clip (audio)
+//   sort    { sparks }                  -> order (positions), similar ones together
+//   place   { sparks, freshCount }      -> order with the last freshCount placed among the others
+//   search  { sparks, query }           -> Float32Array of scores against a typed phrase
+//   copies  { sparks, floor }           -> for each spark, the position of the earlier
+//                                          spark it is a copy of, or -1
+import { modelId, readMedia, readWords } from './mediaModel.js';
+
+const DB_NAME = 'store-media-vectors';
+const DB_STORE = 'vectors';
+let dbPromise = null;
+const session = new Map();
+
+// Resolves to null when IndexedDB is unavailable; vectors then last the session.
+function openDb() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+  return dbPromise;
+}
+
+// Keyed by model too, so a change of model never mixes vectors.
+const keyOf = (kind, fileId) => `${modelId(kind)}:${fileId}`;
+
+async function load(kind, fileIds) {
+  const want = fileIds.map((f) => keyOf(kind, f)).filter((k) => !session.has(k));
+  const db = await openDb();
+  if (!db || !want.length) return;
+  await new Promise((resolve) => {
+    const tx = db.transaction(DB_STORE, 'readonly');
+    const store = tx.objectStore(DB_STORE);
+    want.forEach((k) => {
+      store.get(k).onsuccess = (e) => e.target.result && session.set(k, e.target.result);
+    });
+    tx.oncomplete = resolve;
+    tx.onerror = resolve;
+    tx.onabort = resolve;
+  });
+}
+
+async function save(key, vector) {
+  session.set(key, vector);
+  const db = await openDb();
+  if (!db) return;
+  await new Promise((resolve) => {
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).put(vector, key);
+    tx.oncomplete = resolve;
+    tx.onerror = resolve;
+    tx.onabort = resolve;
+  });
+}
+
+function mean(vectors) {
+  if (!vectors.length) return null;
+  const out = new Float32Array(vectors[0].length);
+  vectors.forEach((v) => v.forEach((x, i) => (out[i] += x)));
+  let norm = 0;
+  out.forEach((x) => (norm += x * x));
+  norm = Math.sqrt(norm) || 1;
+  return out.map((x) => x / norm);
+}
+
+// Vectors are unit length, so this is the cosine. A spark with no vector
+// (its file could not be read) is like nothing.
+function closeness(a, b) {
+  if (!a || !b) return -1;
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) dot += a[i] * b[i];
+  return dot;
+}
+
+async function sparkVectors(kind, sparks) {
+  await load(kind, sparks.flat());
+  return sparks.map((ids) => mean(ids.map((f) => session.get(keyOf(kind, f))).filter(Boolean)));
+}
+
+// Each spark is followed by the remaining one most like it, from the first.
+function sortOrder(vecs) {
+  if (!vecs.length) return [];
+  const order = [0];
+  const left = new Set(vecs.keys());
+  left.delete(0);
+  while (left.size) {
+    const anchor = vecs[order[order.length - 1]];
+    let best = -1;
+    let bestScore = -Infinity;
+    left.forEach((i) => {
+      const score = closeness(anchor, vecs[i]);
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    });
+    order.push(best);
+    left.delete(best);
+  }
+  return order;
+}
+
+// Same rule as statementsEngine.js's placeOrder: next to the closest one,
+// on the side whose neighbour is closer.
+function placeOrder(vecs, freshCount) {
+  const firstFresh = vecs.length - freshCount;
+  const working = Array.from({ length: firstFresh }, (_, i) => i);
+  for (let i = firstFresh; i < vecs.length; i++) {
+    if (!working.length || !vecs[i]) {
+      working.push(i);
+      continue;
+    }
+    let at = 0;
+    working.forEach((j, k) => {
+      if (closeness(vecs[i], vecs[j]) > closeness(vecs[i], vecs[working[at]])) at = k;
+    });
+    const score = (j) => (j === undefined ? -Infinity : closeness(vecs[i], vecs[j]));
+    working.splice(score(working[at - 1]) > score(working[at + 1]) ? at : at + 1, 0, i);
+  }
+  return working;
+}
+
+// A copy has as many files as the spark it repeats, so none are lost with it.
+function copies(vecs, floor, sizes) {
+  const of = new Array(vecs.length).fill(-1);
+  for (let i = 1; i < vecs.length; i++) {
+    for (let j = 0; j < i; j++) {
+      if (of[j] === -1 && sizes[i] === sizes[j] && closeness(vecs[i], vecs[j]) >= floor) {
+        of[i] = j;
+        break;
+      }
+    }
+  }
+  return of;
+}
+
+self.onmessage = async ({ data }) => {
+  const { id, op, kind } = data;
+  try {
+    let result;
+    if (op === 'missing') {
+      await load(kind, data.fileIds);
+      result = data.fileIds.filter((f) => !session.has(keyOf(kind, f)));
+    } else if (op === 'read') {
+      const parts = kind === 'audio' ? data.input : [data.input];
+      const vectors = [];
+      for (const part of parts) vectors.push(await readMedia(kind, part));
+      await save(keyOf(kind, data.fileId), mean(vectors));
+      result = true;
+    } else if (op === 'sort') result = sortOrder(await sparkVectors(kind, data.sparks));
+    else if (op === 'place') result = placeOrder(await sparkVectors(kind, data.sparks), data.freshCount);
+    else if (op === 'search') {
+      const vecs = await sparkVectors(kind, data.sparks);
+      self.postMessage({ id, progress: { label: 'Loading the model for words', done: 0, total: 0 } });
+      const q = await readWords(kind, data.query);
+      result = Float32Array.from(vecs, (v) => Math.max(0, closeness(q, v)));
+    } else if (op === 'copies') result = copies(await sparkVectors(kind, data.sparks), data.floor, data.sparks.map((s) => s.length));
+    else throw new Error(`Unknown job: ${op}`);
+    self.postMessage({ id, result });
+  } catch (err) {
+    self.postMessage({ id, error: err?.message || String(err) });
+  }
+};

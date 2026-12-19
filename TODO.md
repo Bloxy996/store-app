@@ -69,6 +69,13 @@ _(none)_
 
 ## Verify
 
+- **Image and audio sparks: Similar, Sort, Place and Dedupe.** Run in Chrome on the local app with a stand-in backend (6 pictures, 5 generated clips): Sort and Similar in both views, Dedupe of a half-size copy of a picture. Not run: Place, Chat's `media` lookup, a recorded clip, a clip over 10 seconds, your real store, phone width (the models are large for a phone).
+  1. Sparks, a category with several image sparks, Images view: Sort. Pictures that look alike end up next to each other. The first time waits for the picture model.
+  2. Type "a dog" (or what one picture shows) in the filter box and press Similar: the best fits come first.
+  3. Add a picture a second time, or a resized copy: Dedupe offers to remove 1.
+  4. Audio view: Sort, then Similar with a word for a sound ("drums").
+  5. Add new pictures to a sorted list: Place N puts them among the others.
+
 - **Chat: outside links checked before Apply.** Run in Chrome on the local app with a stand-in backend, a scripted stand-in model and a stand-in for the check's reply: three links proposed, one reported missing and taken out of the changes, one "could not be checked", one "Loads", then Apply. The server's check itself was run by hand against real sites (Wikipedia, MDN, GitHub, a missing page, a made-up site, localhost and private addresses refused). Not run: the two together signed in with Google, a real model, phone width.
   1. Signed in with Google, in Chat ask: "add outside links for unfamiliar terms in @[[a note]]".
   2. Under the proposed changes, Outside links lists each address with Loads, No such page: link removed, or Could not be checked.

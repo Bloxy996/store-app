@@ -1,0 +1,63 @@
+// The picture and sound models behind similarity for image and audio
+// sparks. Each has two halves that put their input in the same space: one
+// reads the picture or clip, the other reads typed words, so a phrase can be
+// compared with a picture (CLIP) or a sound (CLAP: sound, not speech).
+// Loaded on first use, in lib/mediaWorker.js only; the words half only when
+// a phrase is searched. Files come from the site when the build published
+// them (scripts/fetch-model.mjs lists the same ids), else huggingface.co.
+import { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, ClapAudioModelWithProjection, ClapTextModelWithProjection, RawImage } from '@xenova/transformers';
+
+import { openModel } from './embedModel.js';
+
+const MODELS = {
+  image: { id: 'Xenova/clip-vit-base-patch32', Reader: CLIPVisionModelWithProjection, Words: CLIPTextModelWithProjection, out: 'image_embeds' },
+  audio: { id: 'Xenova/clap-htsat-unfused', Reader: ClapAudioModelWithProjection, Words: ClapTextModelWithProjection, out: 'audio_embeds' }
+};
+// The rate the sound model expects; the page decodes clips to it.
+const AUDIO_RATE = 48000;
+
+const loaded = new Map();
+// One load per half; a failed load is forgotten so the next call retries.
+function once(key, load) {
+  if (!loaded.has(key)) loaded.set(key, load().catch((err) => (loaded.delete(key), Promise.reject(err))));
+  return loaded.get(key);
+}
+
+const reader = (kind) =>
+  once(`${kind}:reader`, () => {
+    const { id, Reader } = MODELS[kind];
+    return openModel(id, async () => ({ processor: await AutoProcessor.from_pretrained(id), model: await Reader.from_pretrained(id) }));
+  });
+
+const words = (kind) =>
+  once(`${kind}:words`, () => {
+    const { id, Words } = MODELS[kind];
+    return openModel(id, async () => ({ tokenizer: await AutoTokenizer.from_pretrained(id), model: await Words.from_pretrained(id) }));
+  });
+
+function unit(data) {
+  const v = Float32Array.from(data);
+  let norm = 0;
+  for (let i = 0; i < v.length; i++) norm += v[i] * v[i];
+  norm = Math.sqrt(norm) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= norm;
+  return v;
+}
+
+// One vector for a picture (`input`: Blob) or a stretch of sound (`input`:
+// Float32Array, mono at AUDIO_RATE, at most 10 seconds).
+async function readMedia(kind, input) {
+  const { processor, model } = await reader(kind);
+  const inputs = await processor(kind === 'image' ? await RawImage.fromBlob(input) : input);
+  return unit((await model(inputs))[MODELS[kind].out].data);
+}
+
+// The vector of a typed phrase, comparable with readMedia's of that kind.
+async function readWords(kind, text) {
+  const { tokenizer, model } = await words(kind);
+  return unit((await model(tokenizer([text], { padding: true, truncation: true }))).text_embeds.data);
+}
+
+const modelId = (kind) => MODELS[kind].id;
+
+export { AUDIO_RATE, modelId, readMedia, readWords };
