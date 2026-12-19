@@ -169,4 +169,4 @@ function FileChip({ name, label, onOpen }) {
   );
 }
 
-export { EmbeddedImagePane, formatFileSize, AssetPane, VideoEmbed, AudioEmbed, FileChip };
+export { isPdf, EmbeddedImagePane, formatFileSize, AssetPane, VideoEmbed, AudioEmbed, FileChip };

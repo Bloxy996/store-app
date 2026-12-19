@@ -62,6 +62,9 @@ _(none)_
   2. On the Sparks page tick a spark, Make draft: a note with its text is in Drafts.
   3. In Drafts tick a note, Move to…, General under "Another space": it is gone from Drafts and at the top level of General. Signed in with Google.
 
+- **The asset library has a PDFs tab.** Run in Chrome on the local app with one PDF in the store: PDFs showed 1 and listed it, Other showed 0.
+  1. Open the asset library: PDFs are under the PDFs tab, no longer under Other; clicking one opens it in the PDF viewer.
+
 - **A PDF opens in a viewer inside its tab.** Run in Chrome on the local app with a 5-page PDF: the tab showed the browser's PDF viewer with page thumbnails, page number and zoom, filling the tab.
   1. Click a PDF in the file tree: it opens in the tab with the browser's PDF toolbar; scroll, zoom and download work.
   2. Not checked: a phone (it should show Open and Download buttons instead of the viewer), Safari and Firefox, a PDF of 50 MB or more.

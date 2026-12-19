@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconAudio, IconFile, IconUpload, IconVideo, IconZap } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
-import { formatFileSize } from '../assets/AssetPane.jsx';
+import { formatFileSize, isPdf } from '../assets/AssetPane.jsx';
 import { isImageSpark } from '../../lib/sparkStore.js';
 import { SparkLightbox } from '../sparks/SparkImages.jsx';
 import '../sparks/sparks.css';
 import './AssetLibraryView.css';
 
 // ---------------------------------------------------------------------------
-// Asset library: every image, video, audio and other non-page file in the
+// Asset library: every image, video, audio, PDF and other non-page file in the
 // store on one page, filterable by type, folder and name. It only reads
 // the file list the sync already has; a thumbnail's bytes are fetched when
 // its card scrolls into view. Pictures of image sparks (kept in `.store`,
@@ -22,6 +22,7 @@ const KINDS = [
   ['spark', 'Spark pictures'],
   ['video', 'Video'],
   ['audio', 'Audio'],
+  ['pdf', 'PDFs'],
   ['file', 'Other']
 ];
 const SORTS = [
@@ -29,6 +30,8 @@ const SORTS = [
   ['name', 'Name'],
   ['size', 'Largest']
 ];
+// A PDF is a `file` to the rest of the app; here it gets its own tab.
+const tabOf = (a) => (a.kind === 'file' && isPdf(a) ? 'pdf' : a.kind);
 const PAGE = 120;
 const KIND_ICONS = { video: IconVideo, audio: IconAudio, file: IconFile };
 
@@ -103,14 +106,14 @@ function AssetLibraryView({ linkIndex, handlers }) {
   const counts = useMemo(() => {
     const c = { all: assets.length };
     assets.forEach((a) => {
-      c[a.kind] = (c[a.kind] || 0) + 1;
+      c[tabOf(a)] = (c[tabOf(a)] || 0) + 1;
     });
     return c;
   }, [assets]);
   const dirs = useMemo(() => Array.from(new Set(assets.map((a) => a.dir))).filter(Boolean).sort((a, b) => a.localeCompare(b)), [assets]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = assets.filter((a) => (kind === 'all' || a.kind === kind) && (!dir || (a.kind !== 'spark' && (a.dir === dir || a.dir.startsWith(`${dir}/`)))) && (!q || a.name.toLowerCase().includes(q)));
+    const list = assets.filter((a) => (kind === 'all' || tabOf(a) === kind) && (!dir || (a.kind !== 'spark' && (a.dir === dir || a.dir.startsWith(`${dir}/`)))) && (!q || a.name.toLowerCase().includes(q)));
     if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
     else if (sort === 'size') list.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0));
     else list.sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')));
@@ -169,7 +172,7 @@ function AssetLibraryView({ linkIndex, handlers }) {
         </div>
       </div>
       {shown.length === 0 ? (
-        <p className="muted asset-library-empty">{assets.length ? 'Nothing matches these filters.' : 'No images, video, audio, spark pictures or other files in the store yet. Upload some here or from the file tree.'}</p>
+        <p className="muted asset-library-empty">{assets.length ? 'Nothing matches these filters.' : 'No images, video, audio, PDFs, spark pictures or other files in the store yet. Upload some here or from the file tree.'}</p>
       ) : (
         <div className="asset-grid">
           {shown.slice(0, limit).map((a) => (
