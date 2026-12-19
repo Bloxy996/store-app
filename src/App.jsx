@@ -1014,8 +1014,10 @@ export default function App() {
         const added = new Set(undo.sparkIds);
         const before = new Map((undo.sparksBefore || []).map((sp) => [sp.id, sp]));
         // A spark changed again since the apply keeps its newer state (older chats saved no `sparksAfter`).
-        const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, JSON.stringify(sp)])) : null;
-        const asApplied = (sp) => !after || after.get(sp.id) === JSON.stringify(sp);
+        // Compared on what Chat can change: a re-read list may order or fill a spark's other fields differently.
+        const face = (sp) => JSON.stringify([sp.text || '', sp.category || '', [...(sp.tags || [])]]);
+        const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, face(sp)])) : null;
+        const asApplied = (sp) => !after || after.get(sp.id) === face(sp);
         const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => (before.has(sp.id) && asApplied(sp) ? before.get(sp.id) : sp));
         const have = new Set(kept.map((sp) => sp.id));
         await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id))]);

@@ -29,7 +29,7 @@ const clean = (p) => String(p || '').trim().replace(/^\/+|\/+$/g, '');
 const short = (path) => path.replace(/^vault\//, '');
 const lines = (list, empty = '(none)') => (list.length ? list.join('\n') : empty);
 
-// A file by the path the model wrote: exact, then any case, then by name alone when only one has it.
+// A file by the path the model wrote: exact, then any case, then, for a bare name, the only file called so.
 function findNode(store, given) {
   const path = clean(given);
   if (!path) return null;
@@ -37,6 +37,8 @@ function findNode(store, given) {
   const lower = full.toLowerCase();
   const exact = store.nodes.find((n) => n.path === full) || store.nodes.find((n) => n.path.toLowerCase() === lower) || store.nodes.find((n) => n.path.toLowerCase() === `${lower}.md`);
   if (exact) return exact;
+  // A path with a folder names one place: another file of the same name elsewhere is not it.
+  if (full.slice('vault/'.length).includes('/')) return null;
   const name = path.split('/').pop().toLowerCase().replace(/\.md$/, '');
   const same = store.nodes.filter((n) => n.name.toLowerCase().replace(/\.[^.]+$/, '') === name);
   return same.length === 1 ? same[0] : null;
