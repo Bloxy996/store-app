@@ -231,4 +231,66 @@ function splitFrontmatterText(body) {
   return { frontmatterText: m[1], rest: body.slice(m[0].length) };
 }
 
-export { parseSearchQuery, runVaultSearch, searchSparks, snippetAround, searchNotesForLink };
+// --- Replace across notes (the Search panel's Replace mode) ---------------
+// The find text is taken literally unless `regex` is set. Returns null for
+// an empty find or a pattern that cannot match text, { error } for a bad one.
+function buildFindRegex(find, { caseSensitive = false, wholeWord = false, regex = false } = {}) {
+  if (!find) return null;
+  let source = regex ? find : find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (wholeWord) source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`;
+  try {
+    const re = new RegExp(source, `gu${caseSensitive ? '' : 'i'}${regex ? 'm' : ''}`);
+    return re.test('') ? null : re;
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+// Every match of `re` in `text`: [{ n, index, text, lineNumber, line, col }],
+// `n` being the match's position among the note's matches.
+function findMatches(text, re) {
+  const out = [];
+  let lineStart = 0;
+  let lineNumber = 1;
+  for (const m of text.matchAll(re)) {
+    for (let nl = text.indexOf('\n', lineStart); nl !== -1 && nl < m.index; nl = text.indexOf('\n', lineStart)) {
+      lineStart = nl + 1;
+      lineNumber += 1;
+    }
+    const end = text.indexOf('\n', m.index);
+    out.push({ n: out.length, index: m.index, text: m[0], lineNumber, line: text.slice(lineStart, end === -1 ? text.length : end), col: m.index - lineStart });
+  }
+  return out;
+}
+
+// `text` with its matches replaced. `only` (a Set of match positions) limits
+// it to those. In regex mode the replacement may use $1, $& and so on.
+function replaceMatches(text, re, replacement, { regex = false, only = null } = {}) {
+  let n = -1;
+  return text.replace(re, (...args) => {
+    n += 1;
+    if (only && !only.has(n)) return args[0];
+    if (!regex) return replacement;
+    const groups = typeof args[args.length - 1] === 'object' ? args.pop() : undefined;
+    const caps = args.slice(1, -2);
+    return replacement.replace(/\$(\$|&|\d{1,2}|<[^>]*>)/g, (whole, k) => {
+      if (k === '$') return '$';
+      if (k === '&') return args[0];
+      if (k[0] === '<') return groups?.[k.slice(1, -1)] ?? '';
+      return Number(k) >= 1 && Number(k) <= caps.length ? caps[Number(k) - 1] ?? '' : whole;
+    });
+  });
+}
+
+// Notes with at least one match, by file name: [{ file, matches }].
+function findInNotes(re, filesMeta, getBody) {
+  const out = [];
+  filesMeta.forEach((file) => {
+    if (file.kind !== 'note') return;
+    const matches = findMatches(getBody(file.id) || '', re);
+    if (matches.length) out.push({ file, matches });
+  });
+  return out.sort((a, b) => a.file.name.localeCompare(b.file.name));
+}
+
+export { buildFindRegex, findMatches, replaceMatches, findInNotes, parseSearchQuery, runVaultSearch, searchSparks, snippetAround, searchNotesForLink };

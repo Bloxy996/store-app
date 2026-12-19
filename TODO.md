@@ -44,6 +44,29 @@ A task lives in exactly one section; verified tasks are deleted.
   user's decisions before design starts: which commands, whether any may
   run without approval, and a cap on rounds (Groq's free plan allows
   about 8,000 tokens a minute).
+- **Details: unmade links and unlinked mentions.** In the Details sidebar,
+  list links that point to notes that do not exist, with near-duplicate
+  names grouped (Polyship / Polyships) so they can be pointed at one note,
+  and list places where a note's name appears as plain text without being
+  a link, so they can be linked. With a file open they cover that file;
+  with no file chosen they cover the whole store.
+- **Spell check for any file with text.** Spelling, with a dictionary the
+  user can add words to, on every file that holds text, not only sparks.
+- **Chat: full control of the store.** Chat should be able to see all the
+  information about everything in the store and do anything a person can
+  do in the app. As features are added to the app, Chat is kept able to
+  use them (a standing rule in `CLAUDE.md`). The step-by-step way of
+  working (entry above) should also work through "Copy for Claude", as a
+  back and forth.
+- **Chat: batch run.** One instruction run over many notes (a folder, a
+  selection), with the proposed changes collected for approval.
+- **Chat: external link suggestions.** Chat suggests links to outside
+  pages for terms that may be unfamiliar; any site, not only Wikipedia.
+- **Chat: saved system prompts.** Make and save several system prompts and
+  switch between them in Chat.
+- **Chat: one send control.** Send, Copy for Claude and a hybrid of the
+  two (the API-key model and a pasted assistant together) as one button
+  with a dropdown or slider instead of separate buttons.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
 
@@ -57,6 +80,11 @@ _(none)_
 
 ## Verify
 
+- **Find and replace across notes (Search → Replace).** Run in Chrome on the local app with a stand-in backend (3 notes): one match, Replace all, Undo, a regular expression with `$1`, and a bad pattern's message; whole word was run in a script only. Not run: a real store on Drive, phone width, a note open with unsaved edits.
+  1. Open Search in the sidebar, pick Replace, type a word that is in several notes: every match is listed, nothing has changed yet.
+  2. Type a replacement: each line shows the old text struck through and the new text beside it.
+  3. Press Replace on one line, then open that note: only that match changed.
+  4. Press Replace all, then confirm: the count drops to 0. Press Undo: the last replace is put back.
 - **Drafts: a space next to General and the games, for unfinished write-ups.** Run in Chrome on the local app with the Drive move replaced by a stand-in (no Google sign-in there): opened Drafts from the switcher, made a draft from a spark, moved it to General.
   1. Pick Drafts in the switcher (or its card on Home): an empty file list titled Drafts; a note created there is not listed in General.
   2. On the Sparks page tick a spark, Make draft: a note with its text is in Drafts.

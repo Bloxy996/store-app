@@ -666,6 +666,26 @@ export default function App() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, folder, workspaceStore.loaded]);
+  // Rewrites a note's text from outside the editor (Search's Replace):
+  // `change(current)` returns the new text. -> { before, after, merged }. Throws
+  // when the note has unsaved edits or the save fails.
+  const rewriteNote = useCallback(
+    async (fileId, change) => {
+      const buf = buffersRef.current[fileId];
+      if (buf?.dirty) throw new Error('unsaved changes open in the editor; save it first');
+      const open = buf && !buf.loading && !buf.loadError;
+      const before = open ? buf.content : await driveGetFileContent(token, fileId);
+      // A closed note is read fresh: let the index catch up, so a caller that refuses stale text can list it again.
+      if (!open && vaultIndex.getBody(fileId) !== before) vaultIndex.updateBody(fileId, before);
+      const wanted = change(before);
+      if (wanted === before) return { before, after: before };
+      await writeNoteText(fileId, wanted);
+      // What Drive now holds: not `wanted` when the save merged in an edit made elsewhere.
+      const after = buffersRef.current[fileId]?.baseContent ?? wanted;
+      return { before, after, merged: after !== wanted };
+    },
+    [token, writeNoteText, vaultIndex]
+  );
   // Sets one frontmatter property of a note from outside the editor (the
   // Codex table). Throws when the note has unsaved edits or the save fails.
   const propertyWrites = useRef(new Map()); // fileId -> the last queued write, so two cell edits of one note run in turn
@@ -2296,6 +2316,7 @@ export default function App() {
                 indexVersion={vaultIndex.version}
                 sparks={sparks.sparks}
                 getFileContent={chatPage.getFileContent}
+                onRewriteNote={token ? rewriteNote : null}
                 onOpenSpark={(request) => {
                   setSparkFocusFileId(null);
                   setSparkTagRequest(request);

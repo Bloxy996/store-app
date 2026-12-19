@@ -131,6 +131,7 @@ not a rule to route around.
 | `query`/`dataview` language | `lib/queryEngine.js` |
 | Backlink/wikilink graph | `lib/linkGraph.js` |
 | Search matching + ranking (notes, structured files via `lib/fileText.js`, sparks; Meaning mode ranks `lib/passages.js` passages in the similarity worker) | `lib/search.js` |
+| Find and replace across notes (Search's Replace mode: `buildFindRegex`, `findMatches`, `replaceMatches`; `App.jsx`'s `rewriteNote` does the write) | `lib/search.js` |
 | Split-pane tree math | `lib/paneTree.js` |
 | File-kind classification | `lib/vaultConfig.js` |
 | Offline root expansion / conflict-copy names | `lib/offlineRules.js` |

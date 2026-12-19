@@ -195,3 +195,50 @@
   gap: 6px;
   color: var(--text-normal);
 }
+
+/* Replace mode */
+.search-replace-bar {
+  margin-top: 6px;
+}
+.search-replace-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.search-replace-note {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 12px 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.search-replace-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+.search-replace-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+}
+.search-replace-hit {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.search-replace-line {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.search-replace-hit del {
+  color: var(--text-faint);
+}
