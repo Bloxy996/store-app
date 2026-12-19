@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useOutsideContent } from '../../hooks/useOutsideContent.js';
 
 import { IconCalendar, IconChartBar, IconChevronDown, IconDatabase, IconFile, IconKanban, IconLayoutGrid, IconLoader, IconPlus, IconSliders, IconTable, IconTimeline } from '../../components/icons.jsx';
 import { DbCalendarView } from './DbCalendarView.jsx';
@@ -140,26 +141,20 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     return { ...state, ...made, rows };
   }, [state, found, pendingCells]);
 
-  // What this view sent up last. Content that is not it was
-  // written from outside (Chat's row and column commands) and is read again.
-  const sent = useRef(content);
+  // Content written from outside (Chat's row and column commands) is read again.
+  const sent = useOutsideContent(content, loading, (text) => setState(parseDatabaseContent(text)));
   const commit = useCallback(
     (updater) => {
       setState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
         const text = serializeDatabaseState(next);
-        sent.current = text;
+        sent(text);
         onChange(text);
         return next;
       });
     },
-    [onChange]
+    [onChange, sent]
   );
-  useEffect(() => {
-    if (loading || sent.current === content) return;
-    sent.current = content;
-    setState(parseDatabaseContent(content));
-  }, [content, loading]);
 
   // Arrived here via a `[[Database.base#Row Title]]` link click — open that
   // row's detail modal, same as clicking the row directly. Matched by title

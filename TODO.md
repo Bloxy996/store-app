@@ -21,8 +21,8 @@ A task lives in exactly one section; verified tasks are deleted.
   and the text of databases, boards, flowcharts and timelines).
 - **Chat edits anything the user can edit.** Chat should be able to make
   edits to absolutely any file or spark that a user can also edit, not
-  only notes, sparks and database rows and columns: boards, flowcharts, timelines,
-  vector art, songs, and existing sparks (text, category, links, tags,
+  only notes, sparks, database rows and columns, and cards and arrows on
+  boards and flowcharts: timelines, vector art, songs, and existing sparks (text, category, links, tags,
   pictures), each with the same preview and approval as today.
 - **Columns side by side while editing.** In a note's editing view, the
   columns of a `:::columns-N` block should sit side by side, as they do in
@@ -30,8 +30,9 @@ A task lives in exactly one section; verified tasks are deleted.
   their own syntax still shown greyed. Today they are boxed one under
   the other.
 - **Chat: the rest of what a person can do.** Chat cannot yet write
-  boards, flowcharts, vector files, songs or timelines, change a
-  database's views or attachment cells,
+  vector files, songs or timelines, change a
+  database's views or attachment cells, move, resize or colour a board's
+  cards or add file and link cards,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
@@ -57,6 +58,10 @@ _(none)_
 
 ## Verify
 
+- **Chat changes boards and flowcharts.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: one proposal that made a new board, added four shaped cards with arrows and labels, added a return arrow and named a card that does not exist (refused, the rest applied); a second that changed a card, deleted a card and relabelled an arrow, shown at once on the open board; Undo put it back. Not run: a real model, your real store, an existing `.flow` file, a board with file or link cards, phone width.
+  1. Chat: "draw a flowchart of <a simple loop> in a new board". The proposal lists Create, Add card and Arrow lines; Apply, then open the board: the cards sit side by side without overlapping, joined by labelled arrows. Undo removes the file.
+  2. With a board of your own referenced with @, ask it to reword one card and delete another: only those change, and nothing else moves.
+  3. On the open board, press its own Undo after a Chat change: the change is taken back.
 - **Chat changes databases.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: one proposal that added a select column with options, renamed a column, changed a row, added a row, named a row that does not exist (refused, the rest applied) and made a new database with a column and a row; the open database showed the changes at once; Undo put the first back and removed the second. Not run: a real model, your real store, a database whose rows are notes, date, number and multi-select cells in the browser, phone width.
   1. Chat: "add a row for <something> to @[[a database]]". The proposal lists Add row with its cells; Apply, then open the database: the row is there. Undo removes it.
   2. Ask it to add a select column with two options and set it on one row: the column, its options and the cell appear.

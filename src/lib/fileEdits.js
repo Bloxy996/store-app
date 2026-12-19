@@ -5,10 +5,13 @@
 // says why nothing was changed. `fileText(…, { ids: true })` (fileText.js)
 // shows the ids these commands name.
 // ---------------------------------------------------------------------------
+import { CANVAS_SHAPES, parseCanvasContent, serializeCanvasState } from '../features/canvas/canvasState.js';
+import { uid } from './paneTree.js';
 import { DB_ATTACHMENT_TYPES, DB_COLUMN_TYPES, DB_OPTION_COLORS, dbId, dbMakeRow, parseDatabaseContent, serializeDatabaseState } from '../features/database/dbState.js';
 
 // The commands, by the kind of file each works on.
-const EDIT_KINDS = { row: ['database'], 'delete-row': ['database'], column: ['database'] };
+const BOARDS = ['canvas', 'flowchart'];
+const EDIT_KINDS = { row: ['database'], 'delete-row': ['database'], column: ['database'], card: BOARDS, 'delete-card': BOARDS, arrow: BOARDS, 'delete-arrow': BOARDS };
 const KIND_WORDS = { database: 'a database', canvas: 'a board or flowchart', flowchart: 'a board or flowchart', timeline: 'a timeline' };
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -117,14 +120,117 @@ function editDatabase(content, a) {
   return { content: serializeDatabaseState(db), message };
 }
 
+// ---- boards and flowcharts ---------------------------------------------------
+const CARD_GAP = 60;
+const overlaps = (a, b) => a.x < b.x + b.width + CARD_GAP / 2 && b.x < a.x + a.width + CARD_GAP / 2 && a.y < b.y + b.height + CARD_GAP / 2 && b.y < a.y + a.height + CARD_GAP / 2;
+
+// Where a new card goes: right of the card it follows, else under the lowest card; moved down past anything in the way.
+function placeCard(nodes, size, after) {
+  const cards = nodes.filter((n) => n.type !== 'group');
+  const spot = after
+    ? { x: after.x + after.width + CARD_GAP * 2, y: after.y }
+    : cards.length
+      ? { x: Math.min(...cards.map((n) => n.x)), y: Math.max(...cards.map((n) => n.y + n.height)) + CARD_GAP }
+      : { x: 0, y: 0 };
+  const box = { ...spot, ...size };
+  for (let hit = cards.find((n) => overlaps(box, n)); hit; hit = cards.find((n) => overlaps(box, n))) box.y = hit.y + hit.height + CARD_GAP;
+  return { x: box.x, y: box.y };
+}
+
+// The sides two cards' arrow leaves and arrives on: the ones facing each other.
+function facingSides(a, b) {
+  const dx = b.x + b.width / 2 - (a.x + a.width / 2);
+  const dy = b.y + b.height / 2 - (a.y + a.height / 2);
+  const fromSide = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'bottom' : 'top';
+  return { fromSide, toSide: { right: 'left', left: 'right', top: 'bottom', bottom: 'top' }[fromSide] };
+}
+
+function editBoard(kind, content, a) {
+  const board = parseCanvasContent(content);
+  const textOf = (n) => (n.type === 'text' ? String(n.text || '').trim() : '');
+  // A card by its id, or by its whole text when exactly one card has it (a card added earlier in the same reply has no known id).
+  const card = (ref, what) => {
+    const given = String(ref || '').trim();
+    if (!given) throw new Error(`Not changed: the ${what} card is not named`);
+    const byId = board.nodes.find((n) => n.id === given);
+    if (byId) return byId;
+    const byText = board.nodes.filter((n) => same(textOf(n), given));
+    if (byText.length === 1) return byText[0];
+    throw new Error(byText.length ? `Not changed: ${byText.length} cards read "${given.slice(0, 40)}"; name one by its id` : `Not changed: no card has the id or text "${given.slice(0, 40)}"`);
+  };
+  const shapeOf = () => {
+    const shape = String(a.shape || '').trim().toLowerCase();
+    if (shape && shape !== 'card' && !CANVAS_SHAPES.includes(shape)) throw new Error(`Not changed: "${shape}" is not a shape (card, ${CANVAS_SHAPES.join(', ')})`);
+    return shape;
+  };
+  const link = (from, to, label) => {
+    const sides = facingSides(from, to);
+    // The return arrow of a pair that point at each other takes the other axis, so the two don't lie on one path (as flowToCanvas does).
+    const back = board.edges.some((e) => e.fromNode === to.id && e.toNode === from.id);
+    const side = sides.fromSide === 'left' || sides.fromSide === 'right' ? 'top' : 'right';
+    return { id: uid('edge'), fromNode: from.id, toNode: to.id, ...(back ? { fromSide: side, toSide: side } : sides), ...(label ? { label } : {}) };
+  };
+  let message;
+  if (a.type === 'card') {
+    const text = String(a.body || '').trim();
+    const shape = shapeOf();
+    if (a.id) {
+      const node = card(a.id, 'changed');
+      if (node.type !== 'text') throw new Error('Not changed: that card holds a file, a link or a group, not text');
+      if (!text && !shape) throw new Error('Not changed: no text was given');
+      board.nodes = board.nodes.map((n) => {
+        if (n !== node) return n;
+        const { shape: _old, ...rest } = n;
+        const next = shape ? (shape === 'card' ? rest : { ...rest, shape }) : n;
+        return text ? { ...next, text } : next;
+      });
+      message = 'Card changed';
+    } else {
+      if (!text) throw new Error('Not changed: the new card has no text');
+      const after = a.after ? card(a.after, 'earlier') : null;
+      // A flowchart's cards are shapes unless told otherwise; a board's are plain cards.
+      const made = shape || (kind === 'flowchart' || board.nodes.some((n) => n.shape) ? 'rect' : 'card');
+      const lines = text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 28)), 0);
+      const size = { width: 220, height: Math.min(400, Math.max(made === 'diamond' ? 110 : 70, 34 + lines * 22)) };
+      const node = { id: uid('node'), type: 'text', ...placeCard(board.nodes, size, after), ...size, text, ...(made === 'card' ? {} : { shape: made }) };
+      board.nodes = [...board.nodes, node];
+      if (after) board.edges = [...board.edges, link(after, node, String(a.label || '').trim())];
+      message = after ? 'Card added, with an arrow to it' : 'Card added';
+    }
+  } else if (a.type === 'delete-card') {
+    const node = card(a.id, 'deleted');
+    board.nodes = board.nodes.filter((n) => n !== node);
+    board.edges = board.edges.filter((e) => e.fromNode !== node.id && e.toNode !== node.id);
+    message = 'Card deleted';
+  } else {
+    const from = card(a.from, 'starting');
+    const to = card(a.to, 'ending');
+    if (from === to) throw new Error('Not changed: an arrow needs two different cards');
+    const existing = board.edges.find((e) => e.fromNode === from.id && e.toNode === to.id);
+    if (a.type === 'delete-arrow') {
+      if (!existing) throw new Error('Not changed: there is no arrow between those cards in that direction');
+      board.edges = board.edges.filter((e) => e !== existing);
+      message = 'Arrow removed';
+    } else {
+      const label = String(a.label || '').trim();
+      if (!existing) board.edges = [...board.edges, link(from, to, label)];
+      else if (label && label !== existing.label) board.edges = board.edges.map((e) => (e === existing ? { ...e, label } : e));
+      else throw new Error('Not changed: that arrow is already there');
+      message = existing ? 'Arrow label changed' : 'Arrow added';
+    }
+  }
+  return { content: serializeCanvasState(board), message };
+}
+
 function editFile(kind, content, action) {
   const kinds = EDIT_KINDS[action.type] || [];
   if (!kinds.includes(kind)) throw new Error(`Not changed: <${action.type}> works on ${KIND_WORDS[kinds[0]] || 'another kind of file'}`);
-  return editDatabase(content, action);
+  return kind === 'database' ? editDatabase(content, action) : editBoard(kind, content, action);
 }
 
 // What a new, empty file of this kind holds; null for a kind that is not made this way.
 function emptyFile(kind, title) {
+  if (kind === 'canvas') return serializeCanvasState({ nodes: [], edges: [] });
   if (kind !== 'database') return null;
   const col = dbId('col');
   const view = dbId('view');
@@ -135,6 +241,10 @@ function emptyFile(kind, title) {
 function editRow(a) {
   if (a.type === 'row') return { verb: a.id ? 'Change row' : 'Add row', path: a.id ? `${a.path} · ${a.id}` : a.path, detail: a.body };
   if (a.type === 'delete-row') return { verb: 'Delete row', path: `${a.path} · ${a.id}`, detail: '' };
+  const cut = (t) => (String(t).length > 40 ? `${String(t).slice(0, 40)}…` : String(t));
+  if (a.type === 'card') return { verb: a.id ? 'Change card' : 'Add card', path: a.id ? `${a.path} · ${cut(a.id)}` : a.path, detail: [a.body, a.shape && `shape: ${a.shape}`, a.after && `after: ${a.after}${a.label ? ` (${a.label})` : ''}`].filter(Boolean).join('\n') };
+  if (a.type === 'delete-card') return { verb: 'Delete card', path: `${a.path} · ${cut(a.id)}`, detail: '' };
+  if (a.type === 'arrow' || a.type === 'delete-arrow') return { verb: a.type === 'arrow' ? 'Arrow' : 'Remove arrow', path: a.path, detail: `${a.from} → ${a.to}${a.label ? ` (${a.label})` : ''}` };
   return {
     verb: 'Column',
     path: `${a.path} · ${a.name}`,
