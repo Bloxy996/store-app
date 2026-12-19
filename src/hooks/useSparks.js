@@ -17,7 +17,8 @@ import {
   parseSparkFile,
   renameInCategoryOrder,
   renameSparkCategory,
-  serializeSparkFile
+  serializeSparkFile,
+  SPARK_MAX_FILE_BYTES
 } from '../lib/sparkStore.js';
 import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/sortedCategories.js';
 
@@ -258,6 +259,8 @@ function useSparks(token, folder, sync) {
       setBusy(true);
       setError('');
       try {
+        // Files shared to the installed site get here without the pickers' check.
+        if ([imageFiles, audioFiles, videoFiles].some((list) => list?.some((f) => f.size > SPARK_MAX_FILE_BYTES))) throw new Error('A file is over 200 MB, the most one spark file can be. Remove it and save again.');
         const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles) : [];
         const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles) : [];
         const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles) : [];
