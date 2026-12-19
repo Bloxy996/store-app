@@ -130,6 +130,7 @@ not a rule to route around.
 | Markdown → React elements rendering | `lib/markdownRender.jsx` |
 | `query`/`dataview` language | `lib/queryEngine.js` |
 | Backlink/wikilink graph | `lib/linkGraph.js` |
+| Unmade links (near-duplicate names grouped), unlinked mentions, and the rewrites that repoint or link them (the Details sidebar's Links tab, `features/rightbar/LinkReports.jsx`; saved through `App.jsx`'s `rewriteNote`) | `lib/linkReports.js` |
 | Search matching + ranking (notes, structured files via `lib/fileText.js`, sparks; Meaning mode ranks `lib/passages.js` passages in the similarity worker) | `lib/search.js` |
 | Find and replace across notes (Search's Replace mode: `buildFindRegex`, `findMatches`, `replaceMatches`; `App.jsx`'s `rewriteNote` does the write) | `lib/search.js` |
 | Split-pane tree math | `lib/paneTree.js` |

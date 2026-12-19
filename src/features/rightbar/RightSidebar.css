@@ -141,3 +141,80 @@
 .rs-graph-full {
   margin: 8px 10px;
 }
+
+/* Links tab reports: unmade links and unlinked mentions (LinkReports.jsx). */
+.rs-section-toggle {
+  width: 100%;
+  text-align: left;
+}
+.rs-report-scope {
+  padding: 10px 10px 0;
+  margin: 0;
+}
+.rs-report-group {
+  padding: 2px 6px 6px 10px;
+}
+.rs-report-group + .rs-report-group {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+.rs-report-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 26px;
+}
+.rs-report-all {
+  padding: 0 6px 4px 10px;
+}
+.rs-report-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.rs-report-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+  flex: none;
+}
+.rs-report-source {
+  padding-left: 14px;
+}
+.rs-report-select {
+  width: 100%;
+  margin-top: 4px;
+  height: 26px;
+  font-size: 12px;
+}
+.rs-report-hit {
+  padding-left: 8px;
+}
+.rs-report-line {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.rs-report-more {
+  margin: 2px 10px 6px;
+  font-size: 12px;
+}
+.rs-report-status {
+  position: sticky;
+  bottom: -8px;
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  background: var(--bg-float);
+  border-top: 1px solid var(--border);
+}
+.rs-report-line mark {
+  background: var(--mark-bg);
+  color: var(--mark-color);
+  border-radius: 2px;
+  padding: 0 1px;
+}
