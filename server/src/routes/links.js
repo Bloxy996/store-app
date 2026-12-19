@@ -1,4 +1,6 @@
-import dns from 'node:dns/promises';
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 
 import express, { Router } from 'express';
@@ -26,7 +28,32 @@ function isPrivateAddress(ip) {
   return low === '::' || low === '::1' || /^f[cd]/.test(low) || /^fe[89ab]/.test(low) || low.startsWith('ff') || low.startsWith('64:ff9b:') || low.startsWith('::ffff:');
 }
 
-async function publicUrl(raw) {
+// The name is resolved once, by the connection itself, and a private
+// address fails it: there is no second lookup that could answer differently.
+function publicLookup(host, options, done) {
+  dns.lookup(host, { ...options, all: true }, (err, found) => {
+    if (err) return done(err);
+    if (!found.length || found.some((a) => isPrivateAddress(a.address))) return done(Object.assign(new Error('Not a public address'), { code: 'EPRIVATE' }));
+    return options.all ? done(null, found) : done(null, found[0].address, found[0].family);
+  });
+}
+
+// -> { status, location } of a GET, the body unread.
+function head(url, signal) {
+  return new Promise((resolve, reject) => {
+    const req = (url.protocol === 'https:' ? https : http).get(
+      url,
+      { lookup: publicLookup, signal, agent: false, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; store-link-check)', Accept: 'text/html,*/*;q=0.8' } },
+      (res) => {
+        resolve({ status: res.statusCode, location: res.headers.location });
+        res.destroy();
+      }
+    );
+    req.on('error', reject);
+  });
+}
+
+function publicUrl(raw) {
   let url;
   try {
     url = new URL(raw);
@@ -37,8 +64,8 @@ async function publicUrl(raw) {
   if (url.username || url.password) return null;
   if (url.port && !['80', '443'].includes(url.port)) return null;
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map((a) => a.address);
-  return addresses.length && !addresses.some(isPrivateAddress) ? url : null;
+  // A name is checked when it is connected to (publicLookup); a literal address has no lookup, so here.
+  return net.isIP(host) && isPrivateAddress(host) ? null : url;
 }
 
 // -> 'ok' (the page loads), 'gone' (no such page or site), 'unknown' (the site would not say: sign-in wall, bots refused, too slow).
@@ -48,29 +75,19 @@ async function checkUrl(raw) {
   try {
     let next = raw;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-      let url;
-      try {
-        url = await publicUrl(next);
-      } catch {
-        return 'gone'; // the name does not resolve
-      }
+      const url = publicUrl(next);
       if (!url) return 'unknown';
-      const res = await fetch(url, {
-        redirect: 'manual',
-        signal: abort.signal,
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; store-link-check)', Accept: 'text/html,*/*;q=0.8' }
-      });
-      res.body?.cancel().catch(() => {});
-      if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
-        next = new URL(res.headers.get('location'), url).href;
+      const res = await head(url, abort.signal);
+      if (res.status >= 300 && res.status < 400 && res.location) {
+        next = new URL(res.location, url).href;
         continue;
       }
-      if (res.ok) return 'ok';
+      if (res.status >= 200 && res.status < 300) return 'ok';
       return res.status === 404 || res.status === 410 ? 'gone' : 'unknown';
     }
     return 'unknown';
   } catch (err) {
-    return err.cause?.code === 'ENOTFOUND' ? 'gone' : 'unknown';
+    return err.code === 'ENOTFOUND' ? 'gone' : 'unknown'; // the name does not resolve
   } finally {
     clearTimeout(timer);
   }
