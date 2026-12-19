@@ -58,7 +58,7 @@ _(none)_
 
 ## Verify
 
-- **Chat changes timelines.** VERIFYLINE
+- **Chat changes timelines.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: events and a branching track added to General's built-in timeline (an event on a track that does not exist refused, the rest applied), an event changed, one deleted, a track renamed, a loop refused, Undo; and a new `.timeline` file with two events. Not run: a real model, your real store, a game's timeline, phone width.
   1. Chat: "add three events about <something> to the timeline, in order". The proposal lists Add event lines on Timeline.builtin; Apply, then open Timeline: the events are there, one after another. Undo removes them.
   2. Ask it to add a track branching off one of the events and put an event on it; then to move an event's date.
   3. Ask it to make a new `.timeline` file with two events: the file appears in the tree and opens with them.
