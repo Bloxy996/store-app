@@ -23,6 +23,7 @@ function newOutsideLinks(changes) {
   (changes.actions || []).forEach((a) => {
     if (a.type === 'edit-spark') urlsIn(a.text).forEach((u) => found.add(u));
     if (a.type === 'property') urlsIn(a.value).forEach((u) => found.add(u));
+    if (a.type === 'row') urlsIn(a.body).forEach((u) => found.add(u));
   });
   return [...found];
 }
@@ -64,6 +65,9 @@ function dropLinks(changes, urls) {
       // A property set to a missing page is not set at all: emptying it would remove the property.
       .filter((a) => !(a.type === 'property' && urlsIn(a.value).some((u) => urls.includes(u))))
       .map((a) => (a.type === 'edit-spark' && a.text != null ? { ...a, text: unlink(a.text, urls) } : a))
+      // A cell that was only a missing page's address is left out; a row left with no cells is not added.
+      .map((a) => (a.type === 'row' ? { ...a, body: a.body.split('\n').map((line) => [line, unlink(line, urls)]).filter(([was, line]) => was === line || !/^[^:]*:\s*$/.test(line)).map(([, line]) => line).join('\n') } : a))
+      .filter((a) => !(a.type === 'row' && !a.body.trim()))
   };
 }
 

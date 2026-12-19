@@ -20,7 +20,15 @@ import { AUTO_SYNC_FOCUS_GAP_MS, AUTO_SYNC_INTERVAL_MS, FETCH_CONCURRENCY, STORE
 // rememberBody in useVaultIndex.js.
 // ---------------------------------------------------------------------------
 function useVaultSync(token, folder) {
-  const [filesMeta, setFilesMeta] = useState([]); // notes AND images
+  const [filesMeta, setFilesState] = useState([]); // notes AND images
+  // The list as last set, for the callbacks below: several of them run in a
+  // row within one Apply (a file made, then written), before a re-render
+  // hands them the new list.
+  const filesRef = useRef(filesMeta);
+  const setFilesMeta = useCallback((next) => {
+    filesRef.current = next;
+    setFilesState(next);
+  }, []);
   const [foldersMeta, setFoldersMeta] = useState([]);
   // The vault's internal `.store/` folder (spark.txt + attachments) and its
   // contents — deliberately kept OUT of filesMeta/foldersMeta above (and
@@ -210,7 +218,7 @@ function useVaultSync(token, folder) {
   const applyLocalEdit = useCallback(
     (fileId, newContent, modifiedTime) => {
       const links = parseWikilinks(newContent);
-      const nextFiles = filesMeta.map((f) => (f.id === fileId ? { ...f, modifiedTime } : f));
+      const nextFiles = filesRef.current.map((f) => (f.id === fileId ? { ...f, modifiedTime } : f));
       const nextLinks = new Map(linksByFileId);
       nextLinks.set(fileId, links);
       const index = buildLinkIndex(nextFiles, foldersMeta, folder?.id);
@@ -228,7 +236,7 @@ function useVaultSync(token, folder) {
 
   const registerNewFile = useCallback(
     (file) => {
-      const nextFiles = [...filesMeta, file].sort((a, b) => a.name.localeCompare(b.name));
+      const nextFiles = [...filesRef.current, file].sort((a, b) => a.name.localeCompare(b.name));
       const index = buildLinkIndex(nextFiles, foldersMeta, folder?.id);
       setFilesMeta(nextFiles);
       idbPut(STORE_FILES, file);
@@ -239,7 +247,7 @@ function useVaultSync(token, folder) {
 
   const renameFile = useCallback(
     (id, newName) => {
-      const nextFiles = filesMeta.map((f) => (f.id === id ? { ...f, name: newName } : f));
+      const nextFiles = filesRef.current.map((f) => (f.id === id ? { ...f, name: newName } : f));
       const index = buildLinkIndex(nextFiles, foldersMeta, folder?.id);
       setFilesMeta(nextFiles);
       const rec = nextFiles.find((f) => f.id === id);
@@ -251,7 +259,7 @@ function useVaultSync(token, folder) {
 
   const moveFile = useCallback(
     (id, newParentId) => {
-      const nextFiles = filesMeta.map((f) => (f.id === id ? { ...f, parents: [newParentId] } : f));
+      const nextFiles = filesRef.current.map((f) => (f.id === id ? { ...f, parents: [newParentId] } : f));
       setFilesMeta(nextFiles);
       const rec = nextFiles.find((f) => f.id === id);
       if (rec) idbPut(STORE_FILES, rec);
@@ -271,7 +279,7 @@ function useVaultSync(token, folder) {
 
   const removeFile = useCallback(
     (id) => {
-      const nextFiles = filesMeta.filter((f) => f.id !== id);
+      const nextFiles = filesRef.current.filter((f) => f.id !== id);
       const nextLinks = new Map(linksByFileId);
       nextLinks.delete(id);
       const index = buildLinkIndex(nextFiles, foldersMeta, folder?.id);
@@ -322,7 +330,7 @@ function useVaultSync(token, folder) {
     ({ files = [], folders = [] }) => {
       if (!files.length && !folders.length) return;
       const nextFolders = [...foldersMeta, ...folders];
-      const nextFiles = [...filesMeta, ...files].sort((a, b) => a.name.localeCompare(b.name));
+      const nextFiles = [...filesRef.current, ...files].sort((a, b) => a.name.localeCompare(b.name));
       if (folders.length) setFoldersMeta(nextFolders);
       setFilesMeta(nextFiles);
       folders.forEach((f) => idbPut(STORE_FOLDERS, f));
@@ -362,9 +370,9 @@ function useVaultSync(token, folder) {
       }
       const nextFolders = foldersMeta.filter((f) => !toRemove.has(f.id));
       const picked = new Set(fileIds);
-      const nextFiles = filesMeta.filter((f) => !picked.has(f.id) && !(f.parents || []).some((p) => toRemove.has(p)));
+      const nextFiles = filesRef.current.filter((f) => !picked.has(f.id) && !(f.parents || []).some((p) => toRemove.has(p)));
       const kept = new Set(nextFiles.map((f) => f.id));
-      const removedFileIds = filesMeta.filter((f) => !kept.has(f.id)).map((f) => f.id);
+      const removedFileIds = filesRef.current.filter((f) => !kept.has(f.id)).map((f) => f.id);
       const nextLinks = new Map(linksByFileId);
       removedFileIds.forEach((fid) => nextLinks.delete(fid));
       const index = buildLinkIndex(nextFiles, nextFolders, folder?.id);

@@ -11,6 +11,7 @@ import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
+import { editRow, isFileEdit } from '../../lib/fileEdits.js';
 import { checkOutsideLinks, dropLinks, newOutsideLinks } from '../../lib/outsideLinks.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
@@ -285,6 +286,7 @@ function actionRow(a) {
       detail: [a.text != null && `text: ${a.text}`, a.category != null && `category: ${a.category || '(none)'}`, a.tags && `tags: ${a.tags.join(', ') || '(none)'}`].filter(Boolean).join('\n')
     };
   if (a.type === 'delete-spark') return { verb: 'Delete spark', path: a.id, detail: '' };
+  if (isFileEdit(a.type)) return editRow(a);
   return { verb: 'Add to dictionary', path: a.word, detail: '' };
 }
 
@@ -601,7 +603,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         } catch {
           unread++;
         }
-        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}, read-only)`, content: text });
+        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}${d.doc === 'database' ? ', changed by row and column' : ', read-only'})`, content: text });
       });
       step('docs', `Read ${docs.length.toLocaleString()} database, board, flowchart and timeline file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
     }
@@ -650,7 +652,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       folders: folders.map((f) => f.path),
       getBody,
       sparks: shown,
-      readDoc: async (n) => fileText(n.kind, await getFileContent(n.id), (id) => names.get(id) || ''),
+      readDoc: async (n) => fileText(n.kind, await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
       byMeaning: async (query) => {
         passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
         return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });

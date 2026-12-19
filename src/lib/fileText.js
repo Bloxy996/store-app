@@ -12,8 +12,11 @@ const READABLE_KINDS = { database: 'database', canvas: 'board', flowchart: 'flow
 const one = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 // One block per row: "column: value" lines. Select values become their labels.
-function databaseText(content) {
+// With `ids`, the columns come first and each row carries its id, as the edit commands (fileEdits.js) need them.
+function databaseText(content, ids) {
   const db = parseDatabaseContent(content);
+  const about = (col) => `${col.name} (${col.type}${col.options?.length ? `: ${col.options.map((o) => o.label).join(', ')}` : ''})`;
+  const head = ids ? [`Columns: ${db.columns.map(about).join('; ')}${db.source ? '\nIts rows are notes: change a note\'s properties, not the rows.' : ''}`] : [];
   const show = (col, v) => {
     if (v === null || v === undefined || v === '' || v === false) return '';
     const label = (id) => (col.options || []).find((o) => o.id === id)?.label ?? '';
@@ -22,16 +25,17 @@ function databaseText(content) {
     if (v === true) return 'yes';
     return typeof v === 'object' ? one(JSON.stringify(v)) : one(v);
   };
-  return db.rows
-    .map((row) =>
-      db.columns
+  const rows = db.rows
+    .map((row) => {
+      const cells = db.columns
         .map((col) => [col.name, show(col, row.values?.[col.id])])
         .filter(([, v]) => v)
         .map(([name, v]) => `${name}: ${v}`)
-        .join('\n')
-    )
-    .filter(Boolean)
-    .join('\n\n');
+        .join('\n');
+      return ids ? `Row ${row.id}${cells ? `\n${cells}` : ' (empty)'}` : cells;
+    })
+    .filter(Boolean);
+  return [...head, ...rows].join('\n\n');
 }
 
 // Each card's text, then the arrows between cards. `nameOf(fileId)` names a file card.
@@ -81,8 +85,8 @@ function wrapLongLines(text) {
     .join('\n');
 }
 
-function fileText(kind, content, nameOf = () => '') {
-  const text = kind === 'database' ? databaseText(content) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf) : kind === 'timeline' ? timelineText(content) : '';
+function fileText(kind, content, nameOf = () => '', { ids = false } = {}) {
+  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf) : kind === 'timeline' ? timelineText(content) : '';
   return wrapLongLines(text);
 }
 

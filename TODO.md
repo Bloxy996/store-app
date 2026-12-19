@@ -21,7 +21,7 @@ A task lives in exactly one section; verified tasks are deleted.
   and the text of databases, boards, flowcharts and timelines).
 - **Chat edits anything the user can edit.** Chat should be able to make
   edits to absolutely any file or spark that a user can also edit, not
-  only note text and new sparks: databases, boards, flowcharts, timelines,
+  only notes, sparks and database rows and columns: boards, flowcharts, timelines,
   vector art, songs, and existing sparks (text, category, links, tags,
   pictures), each with the same preview and approval as today.
 - **Columns side by side while editing.** In a note's editing view, the
@@ -30,7 +30,8 @@ A task lives in exactly one section; verified tasks are deleted.
   their own syntax still shown greyed. Today they are boxed one under
   the other.
 - **Chat: the rest of what a person can do.** Chat cannot yet write
-  databases, boards, flowcharts, vector files, songs or timelines,
+  boards, flowcharts, vector files, songs or timelines, change a
+  database's views or attachment cells,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
@@ -56,6 +57,10 @@ _(none)_
 
 ## Verify
 
+- **Chat changes databases.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: one proposal that added a select column with options, renamed a column, changed a row, added a row, named a row that does not exist (refused, the rest applied) and made a new database with a column and a row; the open database showed the changes at once; Undo put the first back and removed the second. Not run: a real model, your real store, a database whose rows are notes, date, number and multi-select cells in the browser, phone width.
+  1. Chat: "add a row for <something> to @[[a database]]". The proposal lists Add row with its cells; Apply, then open the database: the row is there. Undo removes it.
+  2. Ask it to add a select column with two options and set it on one row: the column, its options and the cell appear.
+  3. Ask it to make a new database of three tasks: the file appears in the tree with its columns and rows.
 - **Video sparks in the Sparks app.** Run in an Android 14 emulator against a stand-in server: Record screen gave a 1:46 video with sound that uploaded as one video spark, and File attached a picked video. Not run: Video (the emulator's camera app crashes when asked for a video), sharing a video from another app, the 200 MB stop, a real phone, your real server and Drive.
   1. Install the new app. Bubble → Record screen → Start now → use the phone → bubble → Stop: a Video chip is attached. Save: on the site it is under Sparks → Video and plays with sound.
   2. Video: record with the camera, confirm: a Video chip is attached.

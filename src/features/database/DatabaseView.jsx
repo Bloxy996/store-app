@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconCalendar, IconChartBar, IconChevronDown, IconDatabase, IconFile, IconKanban, IconLayoutGrid, IconLoader, IconPlus, IconSliders, IconTable, IconTimeline } from '../../components/icons.jsx';
 import { DbCalendarView } from './DbCalendarView.jsx';
@@ -140,16 +140,26 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     return { ...state, ...made, rows };
   }, [state, found, pendingCells]);
 
+  // What this view has sent up lately. Content that is none of these was
+  // written from outside (Chat's row and column commands) and is read again.
+  const sent = useRef([content]);
   const commit = useCallback(
     (updater) => {
       setState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
-        onChange(serializeDatabaseState(next));
+        const text = serializeDatabaseState(next);
+        sent.current = [...sent.current.slice(-20), text];
+        onChange(text);
         return next;
       });
     },
     [onChange]
   );
+  useEffect(() => {
+    if (loading || sent.current.includes(content)) return;
+    sent.current = [content];
+    setState(parseDatabaseContent(content));
+  }, [content, loading]);
 
   // Arrived here via a `[[Database.base#Row Title]]` link click — open that
   // row's detail modal, same as clicking the row directly. Matched by title

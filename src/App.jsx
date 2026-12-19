@@ -21,6 +21,7 @@ import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, cleanWords, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
 import { mergeLocalTypes, schemaWithNoteTypes } from './lib/frontmatterSchema.js';
+import { editFile, emptyFile, isFileEdit } from './lib/fileEdits.js';
 import { VAULT_ROOT_LABEL, applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
 import { ProxyFolderBrowser } from './features/onboarding/ProxyFolderBrowser.jsx';
@@ -757,28 +758,38 @@ export default function App() {
       for (const given of creates) {
         // A bare name (no folder) means the root, which every other path spells out.
         const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
-        if (pathToId.has(create.path)) {
-          results.push({ path: create.path, ok: false, message: 'Create skipped — a note already exists at this path' });
+        if (pathToId.has(create.path) || nodes.some((n) => n.path === create.path)) {
+          results.push({ path: create.path, ok: false, message: 'Create skipped — a file already exists at this path' });
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
+        // A database is made empty; its columns and rows come from the commands after it.
+        const madeKind = classifyKind(rawName);
+        const empty = emptyFile(madeKind, rawName.replace(/\.[^.]+$/, ''));
         const parentId = folderIdForPath(folders, scope.rootId, parentPath);
         if (!parentId) {
           results.push({ path: create.path, ok: false, message: `Create failed — parent folder "${parentPath}" doesn't exist yet` });
           continue;
         }
         try {
-          const createdFile = await driveCreateFile(token, parentId, rawName, create.content);
+          const content = empty ?? create.content;
+          const createdFile = empty ? await driveCreateFile(token, parentId, rawName, content, extensionForKind(madeKind), 'application/json') : await driveCreateFile(token, parentId, rawName, content);
           sync.registerNewFile({
             id: createdFile.id,
             name: createdFile.name,
             modifiedTime: createdFile.modifiedTime || new Date().toISOString(),
             parents: [parentId],
-            kind: 'note'
+            kind: empty ? madeKind : 'note'
           });
-          setBuffers((prev) => ({ ...prev, [createdFile.id]: { content: create.content, dirty: false, saving: false, loading: false } }));
-          vaultIndex.updateBody(createdFile.id, create.content);
-          pathToId.set(create.path, createdFile.id);
+          const fresh = { content, dirty: false, saving: false, loading: false };
+          // The ref too: the commands after this one read the new file from it.
+          buffersRef.current = { ...buffersRef.current, [createdFile.id]: fresh };
+          setBuffers((prev) => ({ ...prev, [createdFile.id]: fresh }));
+          if (empty) nodes.push({ id: createdFile.id, path: create.path, name: createdFile.name, kind: madeKind, parentId });
+          else {
+            vaultIndex.updateBody(createdFile.id, content);
+            pathToId.set(create.path, createdFile.id);
+          }
           undo.created.push(createdFile.id);
           results.push({ path: create.path, ok: true, message: 'Created' });
         } catch (err) {
@@ -864,6 +875,51 @@ export default function App() {
           undo.updates.push({ fileId: item.id, path: item.path, previous: current, applied: next });
           return a.value ? `${a.key} set` : `${a.key} removed`;
         });
+      }
+
+      // Rows, columns and the like: each file is read once, changed command by command, and written once.
+      const editsByFile = new Map();
+      for (const a of actions.filter((x) => isFileEdit(x.type))) {
+        const item = itemAt(a.path);
+        const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : ''}`;
+        if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
+        else editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label }]);
+      }
+      for (const [fileId, edits] of editsByFile) {
+        const { item } = edits[0];
+        const buf = buffersRef.current[fileId];
+        const refuse = (message) => edits.forEach((e) => results.push({ path: e.label, ok: false, message }));
+        if (buf?.dirty) {
+          refuse('Skipped — unsaved changes open in editor, save first');
+          continue;
+        }
+        let current;
+        try {
+          current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
+        } catch (err) {
+          refuse(`Could not read file: ${err.message}`);
+          continue;
+        }
+        let next = current;
+        const done = [];
+        for (const e of edits) {
+          try {
+            const out = editFile(item.kind, next, e.a);
+            next = out.content;
+            done.push({ path: e.label, ok: true, message: out.message });
+          } catch (err) {
+            done.push({ path: e.label, ok: false, message: err.message });
+          }
+        }
+        try {
+          if (next !== current) {
+            await writeNoteText(fileId, next);
+            undo.updates.push({ fileId, path: item.path, previous: current, applied: next });
+          }
+          results.push(...done);
+        } catch (err) {
+          refuse(`Write failed: ${err.message}`);
+        }
       }
 
       // Moves before renames, so both can name the item by the path it has now.
