@@ -40,9 +40,6 @@ A task lives in exactly one section; verified tasks are deleted.
   are removed. Which features: not looked into yet.
 - **Song editor: your own instruments.** Upload your own instruments and
   use them in a song.
-- **Video sparks in the Sparks app.** Video from a file, a screen
-  recording or the camera in the app's panel, and sharing a video to
-  it (the site has them).
 - **Video sparks: Similar, Sort, Place and Dedupe.** Image and audio
   sparks have them; video would need frames sampled for the picture
   model, or a third model.
@@ -59,6 +56,10 @@ _(none)_
 
 ## Verify
 
+- **Video sparks in the Sparks app.** Run in an Android 14 emulator against a stand-in server: Record screen gave a 1:46 video with sound that uploaded as one video spark, and File attached a picked video. Not run: Video (the emulator's camera app crashes when asked for a video), sharing a video from another app, the 200 MB stop, a real phone, your real server and Drive.
+  1. Install the new app. Bubble → Record screen → Start now → use the phone → bubble → Stop: a Video chip is attached. Save: on the site it is under Sparks → Video and plays with sound.
+  2. Video: record with the camera, confirm: a Video chip is attached.
+  3. File: pick a video. Share a video from the gallery to Store Sparks: the panel opens with it attached.
 - **Video sparks on the site.** Run in Chrome on the local app with stand-ins for the upload, the browser's screen picker and the camera: Record screen and Record camera each gave a clip, both saved as one video spark and played from the Video view; the pencil listed both. Not run: the browser's real picker and a real camera, picking a video file, a phone, sharing a video to the installed site, the 200 MB stop, your real store.
   1. Sparks → New spark → Record screen: pick a window, wait, Stop: the video is attached and plays. Record camera does the same from the webcam.
   2. Video: pick a video file. Add: it is under the Video view, with Play; the pencil adds and removes videos.

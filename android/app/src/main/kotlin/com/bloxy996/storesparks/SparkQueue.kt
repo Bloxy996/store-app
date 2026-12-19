@@ -81,7 +81,7 @@ object SparkQueue {
 
     fun pendingDir(context: Context): File = File(context.filesDir, "pending").apply { mkdirs() }
 
-    // The draft's pictures and clips: [{ path, kind: "image"|"audio", mime }].
+    // The draft's pictures and clips: [{ path, kind: "image"|"audio"|"video", mime }].
     @Synchronized
     fun draftFiles(context: Context): JSONArray = JSONArray(prefs(context).getString("draftFiles", "[]"))
 
@@ -123,8 +123,8 @@ object SparkQueue {
         val edit = prefs(context).edit()
         var count = lines.size
         if (files.length() > 0) {
-            // A spark holds pictures or clips, not both (as on the site):
-            // with both attached it is two sparks with the same caption.
+            // A spark holds one kind, pictures, clips or videos (as on the
+            // site): each kind attached is its own spark with the same caption.
             val kinds = (0 until files.length()).map { files.getJSONObject(it) }.groupBy { it.getString("kind") }
             // And at most 20 files each, the most the server keeps.
             val groups = kinds.values.flatMap { it.chunked(MAX_FILES_PER_SPARK) }
@@ -203,7 +203,7 @@ object SparkQueue {
         out.remove("files")
         val sent = files(spark).filter { it.has("id") }
         fun ids(kind: String) = JSONArray(sent.filter { it.getString("kind") == kind }.map { it.getString("id") })
-        if (sent.isNotEmpty()) out.put("imageFileIds", ids("image")).put("audioFileIds", ids("audio"))
+        if (sent.isNotEmpty()) out.put("imageFileIds", ids("image")).put("audioFileIds", ids("audio")).put("videoFileIds", ids("video"))
         return out
     }
 

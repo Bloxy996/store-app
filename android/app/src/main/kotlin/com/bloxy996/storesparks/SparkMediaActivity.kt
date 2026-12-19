@@ -18,7 +18,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 // ---------------------------------------------------------------------------
-// The panel's Photo, File, Record and Phone sound buttons. Each needs an
+// The panel's Photo, File, Record, Phone sound, Video and Record screen buttons. Each needs an
 // activity (a camera or picker result, a permission prompt), which the
 // panel as an overlay is not, so the panel closes and starts this
 // invisible one with what to do. What comes back is copied into
@@ -30,11 +30,13 @@ const val DO_PHOTO = "photo"
 const val DO_FILE = "file"
 const val DO_MIC = "mic"
 const val DO_PHONE = "phone"
+const val DO_VIDEO = "video"
+const val DO_SCREEN = "screen"
 
 fun Context.mediaIntent(what: String): Intent =
     Intent(this, SparkMediaActivity::class.java).putExtra(DO, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-// Copies a picked picture or clip into the draft; anything else is left out.
+// Copies a picked picture, clip or video into the draft; anything else is left out.
 // Its exact type is what its provider reports, or else what the sender
 // shared it as (`saidType`), or else what its file name ends in; a file
 // known only as "image/*" is left out rather than given a guessed format.
@@ -47,9 +49,9 @@ fun Context.takeIntoDraft(uri: Uri, n: Int, saidType: String? = null) {
         null
     }?.substringAfterLast('.', "")?.lowercase()?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
     val mime = listOf(contentResolver.getType(uri), saidType, byName).firstOrNull {
-        it != null && (it.startsWith("image/") || it.startsWith("audio/")) && !it.endsWith("/*")
+        it != null && (it.startsWith("image/") || it.startsWith("audio/") || it.startsWith("video/")) && !it.endsWith("/*")
     } ?: return
-    val kind = if (mime.startsWith("image/")) "image" else "audio"
+    val kind = mime.substringBefore('/')
     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
     val file = File(SparkQueue.pendingDir(this), "$kind-${System.currentTimeMillis()}-$n.$ext")
     try {
@@ -85,8 +87,9 @@ class SparkMediaActivity : Activity() {
         }
         when (intent.getStringExtra(DO)) {
             DO_PHOTO -> takePhoto()
+            DO_VIDEO -> takeVideo()
             DO_FILE -> pickFiles()
-            DO_MIC, DO_PHONE -> askToRecord()
+            DO_MIC, DO_PHONE, DO_SCREEN -> askToRecord()
             else -> done()
         }
     }
@@ -119,10 +122,28 @@ class SparkMediaActivity : Activity() {
         }
     }
 
+    // The camera app in video mode; it is asked to stop at the size limit.
+    @Suppress("DEPRECATION")
+    private fun takeVideo() {
+        val file = File(SparkQueue.pendingDir(this), "video-${System.currentTimeMillis()}.mp4")
+        photo = file
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        val camera = Intent(MediaStore.ACTION_VIDEO_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .putExtra(MediaStore.EXTRA_SIZE_LIMIT, SparkQueue.MAX_FILE_BYTES)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        camera.clipData = ClipData.newRawUri("", uri)
+        try {
+            startActivityForResult(camera, 5)
+        } catch (e: ActivityNotFoundException) {
+            say(R.string.media_no_camera)
+            done()
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun pickFiles() {
         val pick = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "audio/*"))
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "audio/*", "video/*"))
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         try {
             startActivityForResult(pick, 2)
@@ -148,11 +169,30 @@ class SparkMediaActivity : Activity() {
                     runOnUiThread { done() }
                 }.start()
             }
+            5 -> {
+                val file = photo
+                val saved = data?.data
+                if (file != null && resultCode == RESULT_OK && file.length() > 0) {
+                    SparkQueue.addDraftFile(this, file, "video", "video/mp4")
+                } else {
+                    file?.delete()
+                    // Some camera apps save the video themselves and hand back where.
+                    if (resultCode == RESULT_OK && saved != null) {
+                        Thread {
+                            takeIntoDraft(saved, 0, "video/mp4")
+                            runOnUiThread { done() }
+                        }.start()
+                        return
+                    }
+                }
+                done()
+            }
             3 -> {
                 if (resultCode == RESULT_OK && data != null) {
-                    record(Intent(this, SparkRecordService::class.java).putExtra("mode", DO_PHONE).putExtra("code", resultCode).putExtra("data", data))
-                    say(R.string.media_recording_phone)
-                    // Not back to the panel: the sound to record is in another app.
+                    val screen = intent.getStringExtra(DO) == DO_SCREEN
+                    record(Intent(this, SparkRecordService::class.java).putExtra("mode", if (screen) DO_SCREEN else DO_PHONE).putExtra("code", resultCode).putExtra("data", data))
+                    say(if (screen) R.string.media_recording_screen else R.string.media_recording_phone)
+                    // Not back to the panel: what to record is in another app.
                     done(reopen = false)
                 } else {
                     done()
@@ -184,7 +224,7 @@ class SparkMediaActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun startRecording() {
-        if (intent.getStringExtra(DO) == DO_PHONE && Build.VERSION.SDK_INT >= 29) {
+        if (intent.getStringExtra(DO) != DO_MIC && Build.VERSION.SDK_INT >= 29) {
             // Android asks each time before another app's sound may be recorded.
             startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 3)
         } else {

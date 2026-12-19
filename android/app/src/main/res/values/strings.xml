@@ -34,6 +34,10 @@
     <string name="panel_file">File</string>
     <string name="panel_record">Record</string>
     <string name="panel_phone_sound">Phone sound</string>
+    <string name="panel_video">Video</string>
+    <string name="panel_screen_rec">Record screen</string>
+    <string name="panel_video_chip">Video</string>
+    <string name="media_recording_screen">Recording the screen. Open the spark panel to stop.</string>
     <string name="panel_stop">Stop</string>
     <string name="panel_clip">Clip</string>
     <string name="panel_recording">Recording %1$s</string>

@@ -63,7 +63,7 @@
             android:taskAffinity=""
             android:theme="@style/Theme.SparkTransparent" />
 
-        <!-- Share from other apps: pictures, audio and text (invisible). -->
+        <!-- Share from other apps: pictures, audio, video and text (invisible). -->
         <activity
             android:name=".SparkShareActivity"
             android:exported="true"
@@ -77,12 +77,14 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
 

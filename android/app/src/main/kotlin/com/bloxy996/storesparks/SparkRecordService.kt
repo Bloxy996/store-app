@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
@@ -34,9 +36,15 @@ import java.io.File
 //
 // Both sources are read as plain samples and written as AAC in an .m4a
 // into filesDir/pending, then added to the draft like a picked file.
+//
+// "screen" mode makes a video spark instead: the screen, mirrored into an
+// H.264 encoder, with the phone's sound beside it in an .mp4. It stops by
+// itself shortly before the size one spark file may have.
 // ---------------------------------------------------------------------------
 private const val RATE = 44100
 private const val MAX_MS = 30 * 60 * 1000L
+private const val VIDEO_SIDE = 1280
+private const val VIDEO_BITS = 2_500_000
 
 class SparkRecordService : Service() {
     companion object {
@@ -54,6 +62,7 @@ class SparkRecordService : Service() {
     private var running = false
     private var worker: Thread? = null
     private var projection: MediaProjection? = null
+    private var screen = false
     private val main = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -65,7 +74,8 @@ class SparkRecordService : Service() {
             return START_NOT_STICKY
         }
         if (worker != null) return START_NOT_STICKY
-        val phone = intent.getStringExtra("mode") == DO_PHONE && Build.VERSION.SDK_INT >= 29
+        screen = intent.getStringExtra("mode") == DO_SCREEN && Build.VERSION.SDK_INT >= 29
+        val phone = (screen || intent.getStringExtra("mode") == DO_PHONE) && Build.VERSION.SDK_INT >= 29
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(1, notification(), if (phone) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -110,9 +120,10 @@ class SparkRecordService : Service() {
     }
 
     private fun capture(record: AudioRecord) {
-        val file = File(SparkQueue.pendingDir(this), "clip-${System.currentTimeMillis()}.m4a")
+        val file = File(SparkQueue.pendingDir(this), if (screen) "video-${System.currentTimeMillis()}.mp4" else "clip-${System.currentTimeMillis()}.m4a")
         var samples = 0L
         var written = false
+        var display: VirtualDisplay? = null
         try {
             val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
             codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 1).apply {
@@ -124,18 +135,76 @@ class SparkRecordService : Service() {
             val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             var track = -1
             val info = MediaCodec.BufferInfo()
+            // The screen, when it is recorded too. Its frames carry the
+            // system's clock, the sound counts from 0: `videoShift` puts
+            // the first frame at the sound's time.
+            var video: MediaCodec? = null
+            var videoTrack = -1
+            var videoShift = Long.MIN_VALUE
+            var videoEnded = false
+            var started = false
+            var bytes = 0L
+            if (screen) {
+                val metrics = resources.displayMetrics
+                val scale = minOf(1f, VIDEO_SIDE.toFloat() / maxOf(metrics.widthPixels, metrics.heightPixels))
+                val width = (metrics.widthPixels * scale).toInt() / 2 * 2
+                val height = (metrics.heightPixels * scale).toInt() / 2 * 2
+                val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                encoder.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BITS)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                val surface = encoder.createInputSurface()
+                encoder.start()
+                display = projection!!.createVirtualDisplay("spark", width, height, metrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null)
+                video = encoder
+            }
+            // The file takes samples only once every track is known.
+            fun begin() {
+                if (!started && track >= 0 && (video == null || videoTrack >= 0)) {
+                    muxer.start()
+                    started = true
+                }
+            }
+            fun drainVideo(end: Boolean) {
+                val encoder = video ?: return
+                var waits = 0
+                while (!videoEnded) {
+                    if (videoTrack >= 0 && !started) return
+                    val out = encoder.dequeueOutputBuffer(info, if (end) 10000 else 0)
+                    if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        videoTrack = muxer.addTrack(encoder.outputFormat)
+                        begin()
+                    } else if (out >= 0) {
+                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0 && started) {
+                            if (videoShift == Long.MIN_VALUE) videoShift = samples * 1_000_000 / RATE - info.presentationTimeUs
+                            info.presentationTimeUs += videoShift
+                            muxer.writeSampleData(videoTrack, encoder.getOutputBuffer(out)!!, info)
+                            bytes += info.size
+                        }
+                        encoder.releaseOutputBuffer(out, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) videoEnded = true
+                    } else if (!end || ++waits > 200) {
+                        return
+                    }
+                }
+            }
             // Moves what the encoder has ready into the file. At the end it
             // waits for the encoder's last piece (at most about 2 seconds).
             fun drain(end: Boolean) {
                 var waits = 0
                 while (true) {
+                    if (track >= 0 && !started) return
                     val out = codec.dequeueOutputBuffer(info, if (end) 10000 else 0)
                     if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         track = muxer.addTrack(codec.outputFormat)
-                        muxer.start()
+                        begin()
                     } else if (out >= 0) {
-                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0 && track >= 0) {
+                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0 && started) {
                             muxer.writeSampleData(track, codec.getOutputBuffer(out)!!, info)
+                            bytes += info.size
                             written = true
                         }
                         codec.releaseOutputBuffer(out, false)
@@ -147,7 +216,7 @@ class SparkRecordService : Service() {
             }
             val buffer = ByteArray(4096)
             record.startRecording()
-            while (running && System.currentTimeMillis() - startedAt < MAX_MS) {
+            while (running && System.currentTimeMillis() - startedAt < MAX_MS && bytes < SparkQueue.MAX_FILE_BYTES - 8 * 1024 * 1024) {
                 val n = record.read(buffer, 0, buffer.size)
                 if (n < 0) break
                 if (n == 0) continue
@@ -158,22 +227,28 @@ class SparkRecordService : Service() {
                     samples += n / 2
                 }
                 drain(false)
+                drainVideo(false)
             }
             val slot = codec.dequeueInputBuffer(100000)
             if (slot >= 0) codec.queueInputBuffer(slot, 0, 0, samples * 1_000_000 / RATE, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             drain(true)
+            video?.signalEndOfInputStream()
+            drainVideo(true)
             record.stop()
             codec.stop()
             codec.release()
-            if (track >= 0) muxer.stop()
+            video?.stop()
+            video?.release()
+            if (started) muxer.stop()
             muxer.release()
         } catch (e: Exception) {
             written = false
         } finally {
+            display?.release()
             record.release()
         }
         // Under half a second is a slip of the finger, not a clip.
-        if (written && samples > RATE / 2) SparkQueue.addDraftFile(this, file, "audio", "audio/mp4") else file.delete()
+        if (written && samples > RATE / 2) SparkQueue.addDraftFile(this, file, if (screen) "video" else "audio", if (screen) "video/mp4" else "audio/mp4") else file.delete()
         main.post { finish() }
     }
 

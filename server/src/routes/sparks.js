@@ -115,13 +115,14 @@ router.post('/api/sparks/append', express.json({ limit: '2mb' }), requireLinkKey
     incoming.forEach((s) => {
       const id = clean(s?.id, 64);
       const text = clean(s?.text, MAX_TEXT);
-      // An image or audio spark: its text is the caption and may be empty.
+      // An image, audio or video spark: its text is the caption and may be empty.
       const images = fileIds(s?.imageFileIds);
       const audio = fileIds(s?.audioFileIds);
-      if (!id || (!text && !images.length && !audio.length) || have.has(id)) return;
+      const video = fileIds(s?.videoFileIds);
+      if (!id || (!text && !images.length && !audio.length && !video.length) || have.has(id)) return;
       have.add(id);
       // id, createdAt, category, links, pictures, ~meta (in the Inbox; clips), text
-      const meta = `~u=1${audio.length ? `;a=${audio.join(',')}` : ''}`;
+      const meta = `~u=1${audio.length ? `;a=${audio.join(',')}` : ''}${video.length ? `;v=${video.join(',')}` : ''}`;
       lines.push([id, Number(s.createdAt) || Date.now(), clean(s.category, 200), '', images.join(','), meta, text].join('\t'));
     });
     if (lines.length) {
@@ -143,8 +144,8 @@ router.post('/api/sparks/upload-session', express.json(), requireLinkKey, async 
   const name = clean(req.body?.name, 200).replace(/[\\/]/g, '_');
   const mimeType = clean(req.body?.mimeType, 100);
   const size = Number(req.body?.size);
-  if (!name || !/^(image|audio)\/[\w.+-]+$/.test(mimeType) || !Number.isInteger(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
-    res.status(400).json({ error: 'Needs a name, an image or audio type, and a size' });
+  if (!name || !/^(image|audio|video)\/[\w.+-]+$/.test(mimeType) || !Number.isInteger(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
+    res.status(400).json({ error: 'Needs a name, an image, audio or video type, and a size' });
     return;
   }
   try {

@@ -63,7 +63,7 @@ two sparks):
   and the bubble. Android 11 or newer, and the bubble's accessibility
   service must be on; after updating from a version without it, turn the
   service off and on once.
-- **File** picks pictures and audio files.
+- **File** picks pictures, audio files and videos.
 - **Record** records the microphone (asks for the permission the first
   time). It keeps going with the panel closed; **Stop** is in the panel
   and in the notification. Longest clip: 30 minutes.
@@ -71,20 +71,26 @@ two sparks):
   newer). Android asks every time. Apps can refuse to be recorded, and
   most music and video streaming apps do: those come out silent. Calls
   are never recorded.
+- **Video** opens the camera app in video mode.
+- **Record screen** records the screen with the phone's sound as a video
+  (Android 10 or newer; `SparkRecordService.kt`'s "screen" mode: H.264
+  and AAC in an .mp4). Android asks every time; **Stop** is in the panel
+  and in the notification. It stops by itself after 30 minutes or just
+  before 200 MB, the most one spark file can be. Apps that refuse to be
+  recorded come out black.
 
 They wait on the phone like text does and upload when it is online: each
 file goes straight to Drive through a one-time address from
 `POST /api/sparks/upload-session`, into `.store/spark-attachments/`.
-The site's capture form has the same: Photo on a phone, and on a computer
-Screenshot and "Record what's playing" (`src/lib/screenCapture.js`).
-Phone browsers have no way to capture the screen or its sound, so on a
-phone those two are in this app only.
+The site's capture form has the same: Photo and Record camera on a phone,
+and on a computer Screenshot, "Record what's playing" and Record screen
+(`src/lib/screenCapture.js`). Phone browsers have no way to capture the
+screen or its sound, so on a phone those three are in this app only.
 
 **Share** in any other app lists Store Sparks ("New spark") for
-pictures, audio and text, selected text included
+pictures, audio, video and text, selected text included
 (`SparkShareActivity.kt`): the panel opens with it attached or typed in,
-so only the category is left. Video is not taken; there are no video
-sparks yet. The installed site takes the same three (`public/share-target-sw.js`).
+so only the category is left. The installed site takes the same four (`public/share-target-sw.js`).
 
 **More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
 panel by its top bar to move it; it opens there next time (also from

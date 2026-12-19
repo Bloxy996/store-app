@@ -277,8 +277,8 @@ Phone link: the Android panel has no browser session, so
 cookie-authed: the refresh token, the `.store` folder id and
 `spark.txt`'s id sealed with
 `SESSION_SECRET`) and accepts `POST /api/sparks/append` and
-`GET /api/sparks/categories` with that key as a Bearer token. An image or audio spark from the panel
-(photo, screenshot, picked file, microphone or phone-sound recording:
+`GET /api/sparks/categories` with that key as a Bearer token. An image, audio or video spark from the panel
+(photo, screenshot, picked file, microphone or phone-sound recording, camera video, screen recording:
 `SparkMediaActivity.kt`, `SparkRecordService.kt`) first uploads each file
 through `POST /api/sparks/upload-session` (a one-time Drive upload URL
 into `.store/spark-attachments/`; the bytes never pass through the

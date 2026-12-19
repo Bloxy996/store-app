@@ -6,7 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 
 // ---------------------------------------------------------------------------
-// "Share" from any other app: pictures, audio, or text (selected text
+// "Share" from any other app: pictures, audio, video, or text (selected text
 // too). Invisible. What was shared goes into the panel's draft (pictures
 // and clips as attachments, text after whatever was already typed) and the
 // panel opens, so only the category is left to pick before Save.
