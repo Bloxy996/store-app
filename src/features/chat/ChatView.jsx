@@ -741,9 +741,11 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       });
       try {
         let out = null;
+        // One conversation across retries: a retry goes on from the lookups already answered.
+        const convo = prompt.slice();
         for (let tries = 0; !out; tries += 1) {
           try {
-            out = await askRounds(prompt.slice(), step, { key: `${key}look` });
+            out = await askRounds(convo, step, { key: `${key}look${tries}-` });
           } catch (err) {
             // Paced to the service: wait out a rate limit it gave a time for, a few times.
             if (!(err.retryAfter > 0) || err.retryAfter > 120 || tries >= 3) throw err;
