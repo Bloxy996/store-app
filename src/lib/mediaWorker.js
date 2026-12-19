@@ -137,11 +137,12 @@ function placeOrder(vecs, freshCount) {
   return working;
 }
 
-function copies(vecs, floor) {
+// A copy has as many files as the spark it repeats, so none are lost with it.
+function copies(vecs, floor, sizes) {
   const of = new Array(vecs.length).fill(-1);
   for (let i = 1; i < vecs.length; i++) {
     for (let j = 0; j < i; j++) {
-      if (of[j] === -1 && closeness(vecs[i], vecs[j]) >= floor) {
+      if (of[j] === -1 && sizes[i] === sizes[j] && closeness(vecs[i], vecs[j]) >= floor) {
         of[i] = j;
         break;
       }
@@ -170,7 +171,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ id, progress: { label: 'Loading the model for words', done: 0, total: 0 } });
       const q = await readWords(kind, data.query);
       result = Float32Array.from(vecs, (v) => Math.max(0, closeness(q, v)));
-    } else if (op === 'copies') result = copies(await sparkVectors(kind, data.sparks), data.floor);
+    } else if (op === 'copies') result = copies(await sparkVectors(kind, data.sparks), data.floor, data.sparks.map((s) => s.length));
     else throw new Error(`Unknown job: ${op}`);
     self.postMessage({ id, result });
   } catch (err) {
