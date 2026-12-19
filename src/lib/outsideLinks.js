@@ -33,10 +33,11 @@ function unlink(text, urls) {
     const e = esc(u);
     out = out
       .replace(new RegExp(`\\[([^\\]]*)\\]\\(\\s*<?${e}>?(?:\\s+"[^"]*")?\\s*\\)`, 'g'), '$1')
-      .replace(new RegExp(`<${e}>`, 'g'), '')
-      .replace(new RegExp(`${e}(?![\\w/#?=&%-])`, 'g'), '');
+      .replace(new RegExp(`<${e}>`, 'g'), '');
   });
-  return out;
+  // A bare address goes only when it is that address whole, not a longer one that starts the same.
+  const gone = new Set(urls);
+  return out.replace(URL_RE, (found) => (gone.has(trimUrl(found)) ? found.slice(trimUrl(found).length) : found));
 }
 
 // The same changes with every link to one of `urls` taken out. An edit left with nothing to change is dropped.
