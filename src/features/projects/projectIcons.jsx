@@ -1,7 +1,7 @@
 import { Svg } from '../../components/icons.jsx';
 
 // Monoline icons a game project can use, keyed by the id saved in
-// `.store/workspace.json`. `general` is the General space's own icon.
+// `.store/workspace.json`. `general` and `drafts` are those spaces' own icons.
 const PATHS = {
   gamepad: <><rect x="2.5" y="7" width="19" height="11" rx="5" /><line x1="7" y1="11" x2="7" y2="14" /><line x1="5.5" y1="12.5" x2="8.5" y2="12.5" /><circle cx="15.5" cy="11.5" r="0.6" /><circle cx="17.8" cy="13.6" r="0.6" /></>,
   sword: <><path d="M14.5 3H21v6.5L9.5 21" /><path d="M21 3L8 16" /><path d="M5 13l6 6" /><path d="M7.5 16.5L3 21" /></>,
@@ -31,10 +31,11 @@ const PATHS = {
   sprout: <><path d="M12 21v-9" /><path d="M12 13c0-4-2.5-6-7-6 0 4 2.5 6 7 6z" /><path d="M12 11c0-3.5 2.3-5.5 7-6 0 4-2.5 6.5-7 6z" /></>,
   heart: <><path d="M12 20.5C5.5 16 3 12.5 3 9a4.5 4.5 0 0 1 9-1.5A4.5 4.5 0 0 1 21 9c0 3.5-2.5 7-9 11.5z" /></>,
   bolt: <><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z" /></>,
+  drafts: <><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z" strokeDasharray="2.6 2.2" /><line x1="9" y1="12" x2="15" y2="12" /><line x1="9" y1="16" x2="13" y2="16" /></>,
   general: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" /><line x1="8.5" y1="7.5" x2="15.5" y2="7.5" /><line x1="8.5" y1="11" x2="13.5" y2="11" /></>
 };
 
-const PROJECT_ICONS = Object.keys(PATHS).filter((k) => k !== 'general');
+const PROJECT_ICONS = Object.keys(PATHS).filter((k) => k !== 'general' && k !== 'drafts');
 const DEFAULT_PROJECT_ICON = PROJECT_ICONS[0];
 
 function ProjectIcon({ icon, size = 18 }) {

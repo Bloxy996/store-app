@@ -19,7 +19,7 @@ import { mergeTimelines, parseTimeline } from './features/timeline/timelineState
 import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
-import { CODEX_FOLDER_NAME, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
+import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
 import { mergeLocalTypes, schemaWithNoteTypes } from './lib/frontmatterSchema.js';
 import { VAULT_ROOT_LABEL, applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
@@ -1661,12 +1661,34 @@ export default function App() {
     [sync, token, folder]
   );
   const setScope = useCallback(
-    (id) => {
+    async (id) => {
+      // Drafts' folder is made the first time the space is opened.
+      if (id === DRAFTS_SCOPE) {
+        try {
+          await ensureFolder(folder.id, DRAFTS_FOLDER_NAME);
+        } catch (err) {
+          window.alert(`Couldn't open Drafts: ${err.message}`);
+          return;
+        }
+      }
       setScopeId(id);
       if (folder?.id) localStorage.setItem(`${SCOPE_STORAGE_PREFIX}${folder.id}`, id);
       setActiveSideView('explorer');
     },
-    [folder?.id]
+    [folder?.id, ensureFolder]
+  );
+  // "Move to" another space puts the items at the top level of that space.
+  const otherSpaces = useMemo(() => scope.otherSpaces((id) => workspaceStore.workspace.projects[id] || { icon: '' }), [scope, workspaceStore.workspace.projects]);
+  const handleMoveToSpace = useCallback(
+    async (items, spaceId) => {
+      try {
+        const targetId = spaceId === GENERAL_SCOPE ? folder.id : spaceId === DRAFTS_SCOPE ? await ensureFolder(folder.id, DRAFTS_FOLDER_NAME) : spaceId;
+        await handleMoveNodes(items, targetId);
+      } catch (err) {
+        window.alert(`Couldn't move: ${err.message}`);
+      }
+    },
+    [folder, ensureFolder, handleMoveNodes]
   );
   const workspaceApi = useMemo(() => {
     const { workspace, update } = workspaceStore;
@@ -1778,6 +1800,14 @@ export default function App() {
             const parentId = await ensureFolder(codexId, kind.plural);
             const name = sparkNoteName(spark);
             return createNoteQuietly(parentId, name, codexEntryTemplate(kind, name).replace(/(\n# [^\n]*\n\n)/, `$1${spark.text}\n\n`));
+          }
+        : null,
+      // One note in Drafts holding the sparks' text, to be written out there.
+      makeDraft: ready
+        ? async (fromSparks) => {
+            const draftsId = await ensureFolder(folder.id, DRAFTS_FOLDER_NAME);
+            const name = sparkNoteName(fromSparks[0]);
+            return createNoteQuietly(draftsId, name, `# ${name}\n\n${fromSparks.map((s) => s.text).filter(Boolean).join('\n\n')}\n`);
           }
         : null,
       looseImages
@@ -2223,7 +2253,9 @@ export default function App() {
             {activeSideView === 'explorer' && (
               <ExplorerPanel
                 tree={tree}
-                title={scope.id === GENERAL_SCOPE ? 'General' : scope.name}
+                title={scope.name}
+                otherSpaces={otherSpaces}
+                onMoveToSpace={handleMoveToSpace}
                 vaultRootId={scope.rootId}
                 currentIds={currentOpenIds}
                 onOpenFile={handleSidebarOpenFile}

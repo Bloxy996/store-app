@@ -292,16 +292,18 @@ function useVaultSync(token, folder) {
   const moveMany = useCallback(
     (items, newParentId) => {
       const ids = new Set(items.map((it) => it.id));
-      const apply = (list, store) => {
+      // From the current lists, not this render's: the target folder may
+      // have been created (registerNewFolder) just before this call.
+      const apply = (store) => (list) => {
         if (!list.some((f) => ids.has(f.id))) return list;
         const next = list.map((f) => (ids.has(f.id) ? { ...f, parents: [newParentId] } : f));
         next.forEach((f) => ids.has(f.id) && idbPut(store, f));
         return next;
       };
-      setFilesMeta(apply(filesMeta, STORE_FILES));
-      setFoldersMeta(apply(foldersMeta, STORE_FOLDERS));
+      setFilesMeta(apply(STORE_FILES));
+      setFoldersMeta(apply(STORE_FOLDERS));
     },
-    [filesMeta, foldersMeta]
+    []
   );
 
   const registerNewFolder = useCallback(

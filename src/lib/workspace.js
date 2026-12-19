@@ -1,5 +1,10 @@
 // ---------------------------------------------------------------------------
-// Workspace model: the General space plus game projects.
+// Workspace model: the General space, the Drafts space and game projects.
+//
+// Drafts is General's unfinished counterpart: write-ups too long for a
+// spark that are not settled yet. Its files live in an app-managed
+// `.drafts/` folder at the vault root, created the first time it is used;
+// a draft is finished by moving it to General or a project.
 //
 // A project is its own object in the app (Home cards, the scope switcher),
 // never a folder in the file tree. On Drive each project's files live in
@@ -21,7 +26,9 @@
 // ---------------------------------------------------------------------------
 const PROJECTS_FOLDER_NAME = '.projects';
 const WORKSPACE_FILE_NAME = 'workspace.json';
+const DRAFTS_FOLDER_NAME = '.drafts';
 const GENERAL_SCOPE = 'general';
+const DRAFTS_SCOPE = 'drafts';
 const CODEX_PROPERTY = 'codex'; // older frontmatter key for a note's type; still read
 const TYPE_PROPERTY = 'type'; // frontmatter key that names a note's type
 const CODEX_FOLDER_NAME = 'Codex';
@@ -140,17 +147,18 @@ function codexKindsFor(workspace, scopeId) {
 }
 
 // Splits the vault's folders/files into what the given scope shows.
-// Returns { id, name, rootId, folders, files, fileIds, projects, projectsRootId }.
+// Returns { id, name, rootId, folders, files, fileIds, projects, projectsRootId, draftsRootId }.
 function buildScope(scopeId, vaultRoot, folders, files) {
   const rootId = vaultRoot?.id;
   const parentOf = (f) => (f.parents && f.parents[0]) || rootId;
   const projectsRoot = folders.find((f) => f.name === PROJECTS_FOLDER_NAME && parentOf(f) === rootId) || null;
   const projects = projectsRoot ? folders.filter((f) => parentOf(f) === projectsRoot.id).sort((a, b) => a.name.localeCompare(b.name)) : [];
   const projectIds = new Set(projects.map((p) => p.id));
+  const draftsRoot = folders.find((f) => f.name === DRAFTS_FOLDER_NAME && parentOf(f) === rootId) || null;
   const folderById = new Map(folders.map((f) => [f.id, f]));
 
-  // Owner of a folder id: a project id, 'hidden' for `.projects` itself
-  // (and loose things in it), or null for the General space.
+  // Owner of a folder id: a project id, DRAFTS_SCOPE for `.drafts`, 'hidden'
+  // for `.projects` itself (and loose things in it), or null for General.
   const ownerCache = new Map();
   const ownerOf = (folderId) => {
     if (!folderId || folderId === rootId) return null;
@@ -158,6 +166,7 @@ function buildScope(scopeId, vaultRoot, folders, files) {
     ownerCache.set(folderId, null); // guards against a parent cycle
     let owner = null;
     if (projectIds.has(folderId)) owner = folderId;
+    else if (draftsRoot && folderId === draftsRoot.id) owner = DRAFTS_SCOPE;
     else if (projectsRoot && folderId === projectsRoot.id) owner = 'hidden';
     else {
       const f = folderById.get(folderId);
@@ -168,20 +177,29 @@ function buildScope(scopeId, vaultRoot, folders, files) {
   };
 
   const project = projectIds.has(scopeId) ? folderById.get(scopeId) : null;
-  const want = project ? project.id : null;
-  const scopedFolders = folders.filter((f) => ownerOf(f.id) === want && f.id !== want);
+  // Drafts before its folder exists falls back to General, like a project
+  // that is gone.
+  const drafts = !project && scopeId === DRAFTS_SCOPE && !!draftsRoot;
+  const id = project ? project.id : drafts ? DRAFTS_SCOPE : GENERAL_SCOPE;
+  const want = id === GENERAL_SCOPE ? null : id;
+  const scopeRootId = project ? project.id : drafts ? draftsRoot.id : rootId;
+  const scopedFolders = folders.filter((f) => ownerOf(f.id) === want && f.id !== scopeRootId);
   const scopedFiles = files.filter((f) => ownerOf(parentOf(f)) === want);
   return {
-    id: project ? project.id : GENERAL_SCOPE,
-    name: project ? project.name : 'General',
-    rootId: project ? project.id : rootId,
+    id,
+    name: project ? project.name : drafts ? 'Drafts' : 'General',
+    rootId: scopeRootId,
     folders: scopedFolders,
     files: scopedFiles,
     fileIds: new Set(scopedFiles.map((f) => f.id)),
     projects,
     projectsRootId: projectsRoot?.id || null,
+    draftsRootId: draftsRoot?.id || null,
     // How many files each project (and General) holds, for the Home cards.
-    countFiles: (id) => files.filter((f) => ownerOf(parentOf(f)) === (id === GENERAL_SCOPE ? null : id)).length
+    countFiles: (id) => files.filter((f) => ownerOf(parentOf(f)) === (id === GENERAL_SCOPE ? null : id)).length,
+    // The other spaces a selection can be moved to: [{ id, name, icon }].
+    otherSpaces: (meta) =>
+      [{ id: GENERAL_SCOPE, name: 'General', icon: 'general' }, { id: DRAFTS_SCOPE, name: 'Drafts', icon: 'drafts' }, ...projects.map((p) => ({ id: p.id, name: p.name, icon: meta(p.id).icon }))].filter((s) => s.id !== id)
   };
 }
 
@@ -199,4 +217,4 @@ function codexEntryTemplate(kind, name) {
   return `---\n${TYPE_PROPERTY}: ${kind.id}\n${props ? `${props}\n` : ''}---\n# ${name}\n\n${headings}`;
 }
 
-export { mergeWorkspaces, PROJECTS_FOLDER_NAME, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };
+export { mergeWorkspaces, PROJECTS_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };

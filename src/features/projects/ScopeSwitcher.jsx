@@ -2,11 +2,11 @@ import { useRef, useState } from 'react';
 
 import { IconCheck, IconChevronsUpDown, IconLayoutGrid, IconPlus } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
-import { GENERAL_SCOPE } from '../../lib/workspace.js';
+import { DRAFTS_SCOPE, GENERAL_SCOPE } from '../../lib/workspace.js';
 import { ProjectIcon } from './projectIcons.jsx';
 import './workspace.css';
 
-// Top of the side dock: picks General or one game project.
+// Top of the side dock: picks General, Drafts or one game project.
 function ScopeSwitcher({ ws, onOpenHome }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -25,14 +25,15 @@ function ScopeSwitcher({ ws, onOpenHome }) {
   );
   return (
     <div className="scope-switcher" ref={ref}>
-      <button className="scope-button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Switch between General and game projects">
-        <span className="scope-icon"><ProjectIcon icon={current ? ws.meta(current.id).icon : 'general'} size={16} /></span>
-        <span className="scope-name">{current ? current.name : 'General'}</span>
+      <button className="scope-button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Switch between General, Drafts and game projects">
+        <span className="scope-icon"><ProjectIcon icon={current ? ws.meta(current.id).icon : ws.scopeId === DRAFTS_SCOPE ? 'drafts' : 'general'} size={16} /></span>
+        <span className="scope-name">{current ? current.name : ws.scopeName}</span>
         <IconChevronsUpDown size={14} />
       </button>
       {open && (
         <div className="scope-menu" role="menu">
           {row(GENERAL_SCOPE, 'general', 'General')}
+          {ws.canEdit && row(DRAFTS_SCOPE, 'drafts', 'Drafts')}
           {ws.projects.length > 0 && <div className="scope-sep" />}
           {ws.projects.map((p) => row(p.id, ws.meta(p.id).icon, p.name))}
           <div className="scope-sep" />
