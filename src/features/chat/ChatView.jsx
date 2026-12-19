@@ -722,6 +722,8 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       step(`${key}${round}`, `Looking up: ${wanted.map((l) => l.name).join(', ')}…`);
       store = store || (await lookupStore());
       const res = await runLookups(store, wanted);
+      // Stop pressed while the lookups ran: no further request is sent.
+      if (abortRef.current?.signal.aborted) throw new DOMException('Stopped', 'AbortError');
       step(`${key}${round}`, `Looked up ${res.ran.map((r) => `${r.label} (${r.chars.toLocaleString()} characters${r.failed ? ', failed' : ''})`).join(' · ')}`, res.ran.some((r) => r.failed) ? 'warn' : 'done');
       convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.text });
       if (round + 1 >= MAX_ROUNDS) return { reply, limitHit: true };
@@ -750,7 +752,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     const { files, folders } = flattenVaultTree(tree);
     const named = resolveMentions(question, roots, chats.list);
     const notes = files.filter((f) => named.note(f.id));
-    const instruction = question.replace(MENTION_RE, ' ').replace(/\s+/g, ' ').trim();
+    const instruction = question.replace(MENTION_RE, '').replace(/[ \t]+$/gm, '').trim();
     if (!notes.length || !instruction) {
       patch(id, { pending: false, note: true, text: !notes.length ? 'Name the notes to run this for with @: a note, or a folder (@[[Folder/]]) for every note in it.' : 'Write the instruction to run for each note, next to the @ references.' });
       return;
@@ -778,9 +780,11 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       });
       try {
         let out = null;
+        // One conversation across retries: a retry goes on from the lookups already answered.
+        const convo = prompt.slice();
         for (let tries = 0; !out; tries += 1) {
           try {
-            out = await askRounds(prompt.slice(), step, { key: `${key}look` });
+            out = await askRounds(convo, step, { key: `${key}look${tries}-` });
           } catch (err) {
             // Paced to the service: wait out a rate limit it gave a time for, a few times.
             if (!(err.retryAfter > 0) || err.retryAfter > 120 || tries >= 3) throw err;
