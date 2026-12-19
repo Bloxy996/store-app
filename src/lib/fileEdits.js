@@ -52,6 +52,8 @@ function cellValue(col, text) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) throw new Error(`Not changed: "${col.name}" takes a date as YYYY-MM-DD, not "${text}"`);
     return text;
   }
+  // A link cell is drawn as a link: only a web address goes in one.
+  if (col.type === 'url' && !/^https?:\/\//i.test(text)) throw new Error(`Not changed: "${col.name}" takes a web address starting with http:// or https://`);
   // "\n" written out is a line break in a multi-line cell.
   return col.type === 'text_multiline' ? text.replace(/\\n/g, '\n') : text;
 }
