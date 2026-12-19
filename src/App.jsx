@@ -673,11 +673,15 @@ export default function App() {
     async (fileId, change) => {
       const buf = buffersRef.current[fileId];
       if (buf?.dirty) throw new Error('unsaved changes open in the editor; save it first');
-      const before = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
-      const after = change(before);
+      const open = buf && !buf.loading && !buf.loadError;
+      const before = open ? buf.content : await driveGetFileContent(token, fileId);
+      // A closed note is read fresh: let the index catch up, so a caller that refuses stale text can list it again.
+      if (!open && vaultIndex.getBody(fileId) !== before) vaultIndex.updateBody(fileId, before);
+      let after = change(before);
       if (after !== before) {
         await writeNoteText(fileId, after);
-        vaultIndex.updateBody(fileId, after);
+        // The save may have merged in an edit made elsewhere; what was written is in the buffer.
+        after = buffersRef.current[fileId]?.content ?? after;
       }
       return { before, after };
     },
