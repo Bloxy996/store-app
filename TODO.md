@@ -44,12 +44,6 @@ A task lives in exactly one section; verified tasks are deleted.
   user's decisions before design starts: which commands, whether any may
   run without approval, and a cap on rounds (Groq's free plan allows
   about 8,000 tokens a minute).
-- **Details: unmade links and unlinked mentions.** In the Details sidebar,
-  list links that point to notes that do not exist, with near-duplicate
-  names grouped (Polyship / Polyships) so they can be pointed at one note,
-  and list places where a note's name appears as plain text without being
-  a link, so they can be linked. With a file open they cover that file;
-  with no file chosen they cover the whole store.
 - **Spell check for any file with text.** Spelling, with a dictionary the
   user can add words to, on every file that holds text, not only sparks.
 - **Chat: full control of the store.** Chat should be able to see all the
@@ -80,6 +74,11 @@ _(none)_
 
 ## Verify
 
+- **Details: unmade links and unlinked mentions (Links tab).** Run in Chrome on the local app with a stand-in backend (5 notes): the whole-space lists with no note open, Point to… for a near-duplicate and for a note that exists, Link on one mention, Link all, and the lists for one open note. Not run: Create, a real store on Drive, a large store, phone width.
+  1. Close every tab, open the Details sidebar, pick Links: Unmade links lists every link to a note that does not exist, near-duplicate names together.
+  2. In a group, pick a name under "Point all to…": the other spellings' links now point to it, and the group shrinks.
+  3. Open Unlinked mentions: each line shows a note's name written as plain text. Press Link on one: it becomes a link in that note.
+  4. Open a note: the same two lists, for that note only (its own name in other notes included).
 - **Find and replace across notes (Search → Replace).** Run in Chrome on the local app with a stand-in backend (3 notes): one match, Replace all, Undo, a regular expression with `$1`, and a bad pattern's message; whole word was run in a script only. Not run: a real store on Drive, phone width, a note open with unsaved edits.
   1. Open Search in the sidebar, pick Replace, type a word that is in several notes: every match is listed, nothing has changed yet.
   2. Type a replacement: each line shows the old text struck through and the new text beside it.

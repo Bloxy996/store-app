@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 
 import { IconGraph, IconX } from '../../components/icons.jsx';
 import { extractHeadings, parseFrontmatter } from '../../lib/markdownParse.js';
+import { LinkReports } from './LinkReports.jsx';
 import './RightSidebar.css';
 
 // ---------------------------------------------------------------------------
@@ -92,7 +93,7 @@ function FileRows({ files, empty, onOpen }) {
   ));
 }
 
-const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex, outgoingIds, incomingIds, filesById, onOpenFile, onOpenFullGraph, onNavigate, onClose, width, tab, onTab: setTab }) {
+const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex, outgoingIds, incomingIds, filesById, onOpenFile, onOpenFullGraph, onNavigate, onClose, width, tab, onTab: setTab, reports }) {
   const isNote = file?.kind === 'note';
   const headings = useMemo(() => (isNote && tab === 'outline' ? extractHeadings(content) : []), [isNote, tab, content]);
   const toFiles = (ids) => ids.map((id) => filesById.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
@@ -120,7 +121,11 @@ const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex
       </div>
       <div className="rs-body">
         {!file || ['graph', 'assetlib', 'home', 'codex', 'sparks', 'chat', 'settings', 'timelinepage'].includes(file.kind) ? (
-          <p className="muted small empty-hint">Open a file to see its details.</p>
+          tab === 'links' && reports ? (
+            <LinkReports file={null} linkIndex={linkIndex} onOpenFile={onOpenFile} {...reports} />
+          ) : (
+            <p className="muted small empty-hint">{reports ? 'Open a file to see its details. The Links tab lists unmade links and unlinked mentions for the whole space.' : 'Open a file to see its details.'}</p>
+          )
         ) : tab === 'outline' ? (
           !isNote ? (
             <p className="muted small empty-hint">Outlines are for notes.</p>
@@ -139,6 +144,7 @@ const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex
             <FileRows files={incoming} empty="Nothing links here yet." onOpen={onOpenFile} />
             <div className="rs-section-title">Outgoing links <span className="rs-count">{outgoing.length}</span></div>
             <FileRows files={outgoing} empty="This file links to nothing yet." onOpen={onOpenFile} />
+            {isNote && reports && <LinkReports file={file} linkIndex={linkIndex} onOpenFile={onOpenFile} {...reports} />}
           </>
         ) : tab === 'graph' ? (
           <LocalGraph file={file} outgoing={outgoing} incoming={incoming} onOpen={onOpenFile} onOpenFull={() => onOpenFullGraph(file.id)} />

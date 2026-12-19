@@ -1791,6 +1791,19 @@ export default function App() {
     },
     [sync, token, vaultIndex]
   );
+  // The Links tab's unmade links and unlinked mentions (features/rightbar/LinkReports.jsx).
+  const linkReports = useMemo(
+    () => ({
+      files: scope.files,
+      linksByFileId: sync.linksByFileId,
+      getBody: vaultIndex.getBody,
+      indexVersion: vaultIndex.version,
+      ensureIndexed: vaultIndex.ensureIndexed,
+      onRewriteNote: token ? rewriteNote : null,
+      onCreateNote: token ? async (name) => openFileInPane(activePaneId, await createNoteQuietly(scope.rootId, name, '')) : null
+    }),
+    [scope.files, scope.rootId, sync.linksByFileId, vaultIndex.getBody, vaultIndex.version, vaultIndex.ensureIndexed, token, rewriteNote, createNoteQuietly, openFileInPane, activePaneId]
+  );
   const [assetLibraryDir, setAssetLibraryDir] = useState(null);
   const sparkTriage = useMemo(() => {
     const ready = !!token && !!folder;
@@ -2465,6 +2478,7 @@ export default function App() {
               }}
               tab={detailsTab}
               onTab={setDetailsTab}
+              reports={linkReports}
               onNavigate={handlers.onNavigateToHeading}
               onClose={toggleDetails}
               width={detailsWidth}
