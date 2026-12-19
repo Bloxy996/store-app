@@ -100,6 +100,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, selectable, sel
 const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, onTagRequestHandled, autoOpenCapture, page, triage, similarity, dictionary = [], renameCategory, saveCategoryOrder }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
+  const [captureError, setCaptureError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
   // Triage (page only): a kind filter and the ticked sparks.
@@ -367,8 +368,18 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             autoFocus={autoOpenCapture}
             canAttachImages={!isProxy(token) && !!uploadSparkImages}
             suggestSimilar={similarity?.suggestSimilar}
-            onSubmit={(payload) => addSparkCapture(payload)}
+            onSubmit={async (payload) => {
+              setCaptureError('');
+              try {
+                return await addSparkCapture(payload);
+              } catch (err) {
+                // The draft stays in the form; say why it was not saved.
+                setCaptureError(err.message || 'The spark could not be saved.');
+                throw err;
+              }
+            }}
           />
+          {captureError && <div className="small" role="alert" style={{ color: 'var(--danger)' }}>{captureError}</div>}
         </div>
       )}
       {importOpen && (
