@@ -755,11 +755,14 @@ export default function App() {
         });
       }
 
+      // A file the reply meant to make new and could not: the rows or cards meant for it are not put in the file already there.
+      const notMade = new Set();
       for (const given of creates) {
         // A bare name (no folder) means the root, which every other path spells out.
         const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
         if (pathToId.has(create.path) || nodes.some((n) => n.path === create.path)) {
           results.push({ path: create.path, ok: false, message: 'Create skipped — a file already exists at this path' });
+          notMade.add(create.path);
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
@@ -882,7 +885,8 @@ export default function App() {
       for (const a of actions.filter((x) => isFileEdit(x.type))) {
         const item = itemAt(a.path);
         const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`;
-        if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
+        if (notMade.has(full(a.path))) results.push({ path: label, ok: false, message: 'Skipped — this was for a new file, and a file of that name is already there' });
+        else if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
         else editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label }]);
       }
       for (const [fileId, edits] of editsByFile) {
