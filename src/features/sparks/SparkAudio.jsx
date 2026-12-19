@@ -75,15 +75,20 @@ function useRecorder(onDone) {
   const [seconds, setSeconds] = useState(null); // null: not recording
   const [error, setError] = useState('');
   const recRef = useRef(null);
+  const goneRef = useRef(false);
   const stop = () => recRef.current?.state === 'recording' && recRef.current.stop();
   // Leaving the form mid-recording releases the source and drops the clip.
   useEffect(
-    () => () => {
-      const rec = recRef.current;
-      if (!rec) return;
-      rec.ondataavailable = null;
-      rec.onstop = null;
-      rec.stream.getTracks().forEach((t) => t.stop());
+    () => {
+      goneRef.current = false;
+      return () => {
+        goneRef.current = true;
+        const rec = recRef.current;
+        if (!rec) return;
+        rec.ondataavailable = null;
+        rec.onstop = null;
+        rec.stream.getTracks().forEach((t) => t.stop());
+      };
     },
     []
   );
@@ -98,6 +103,8 @@ function useRecorder(onDone) {
       else if (err.message === 'silent') setError('No sound was shared. In Chrome or Edge, pick a tab or screen and tick the box to share its sound; other browsers cannot share sound.');
       return;
     }
+    // The form was left while the browser was still asking.
+    if (goneRef.current) return stream.getTracks().forEach((t) => t.stop());
     const [type, ext] = RECORDING_TYPES[kind].find(([t]) => MediaRecorder.isTypeSupported(t)) || ['', 'webm'];
     const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks = [];
