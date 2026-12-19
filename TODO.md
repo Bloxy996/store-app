@@ -33,23 +33,10 @@ A task lives in exactly one section; verified tasks are deleted.
   reading view, with the text in them still editable as markdown and
   their own syntax still shown greyed. Today they are boxed one under
   the other.
-- **Chat works in steps, like an agent.** Instead of one prompt and one
-  answer, Chat should be able to run commands while it works, to get more
-  information and to do more: for example search the store again (words
-  or meaning), open a whole note or file, list a folder, a tag or a
-  note's links, look up sparks, then decide what to do next from what
-  came back, several rounds per question. Its changes keep today's
-  preview and approval. Today Chat picks its passages once, before the
-  model is asked, and the model cannot ask for anything more. Needs the
-  user's decisions before design starts: which commands, whether any may
-  run without approval, and a cap on rounds (Groq's free plan allows
-  about 8,000 tokens a minute).
-- **Chat: full control of the store.** Chat should be able to see all the
-  information about everything in the store and do anything a person can
-  do in the app. As features are added to the app, Chat is kept able to
-  use them (a standing rule in `CLAUDE.md`). The step-by-step way of
-  working (entry above) should also work through "Copy for Claude", as a
-  back and forth.
+- **Chat: the rest of what a person can do.** Chat cannot yet write
+  databases, boards, flowcharts, vector files, songs or timelines,
+  reorder spark categories, move things between spaces (General, Drafts,
+  a game), or look up and change more than the space it is in.
 - **Chat: batch run.** One instruction run over many notes (a folder, a
   selection), with the proposed changes collected for approval.
 - **Chat: external link suggestions.** Chat suggests links to outside
@@ -86,11 +73,15 @@ _(none)_
 
 ## Verify
 
-- **Chat: saved instructions and one send button.** Run in Chrome on the local app with a stand-in backend and a stand-in model: Send, picking a saved prompt in Chat, Look up, then copy (the copied prompt starts with the saved prompt). Not run: making, renaming and deleting a prompt in Settings, a real model's lookups, phone width.
+- **Chat: saved instructions and one send button.** Run in Chrome on the local app with a stand-in backend and a stand-in model: Send, picking a saved prompt in Chat. Not run: making, renaming and deleting a prompt in Settings, a real model's lookups, phone width.
   1. Settings → Chat model → Instructions to the model → New from this, name it, change the text.
   2. Chat: the list left of Send shows Default and your prompt; pick yours, ask, and the answer follows it.
   3. Arrow beside Send → Copy for Claude: the button now copies; paste the prompt into Claude, paste the reply back.
-  4. Arrow → Look up, then copy: the steps list the searches the model asked for; the copied prompt holds passages from them.
+- **Chat works in steps and can do more.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: two rounds of lookups (files, unmade, properties, read, spelling, links, meaning, sparks), a proposal with a new folder, a note in it, two properties, a rename and a dictionary word, Apply and Undo; the pause after 10 rounds and Continue; a hand-off; a pasted reply asking for a lookup, then one with a rename. Not run: a real model, move, spark edit and delete, removing a property, a real store on Drive, phone width.
+  1. Chat, Send: ask something that needs the whole store, for example "which links point to notes that don't exist, and which look like typos of each other?". "How this was answered" lists the lookups it ran.
+  2. Ask for a change beyond text: "rename X to Y", "move X into folder Z", "set category to Info on the notes in Folder". The card lists each; Apply, then Undo puts them back.
+  3. Arrow → Send, hand off if needed, with instructions saying "always look things up, then hand off": the hand-off is copied; paste it into Claude and paste the reply back.
+  4. If Claude's reply asks for lookups, Use reply copies their results; paste them into Claude and paste its next reply.
 - **Spelling tab in the Details sidebar.** Run in Chrome on the local app with a stand-in backend (7 notes, 1 database): the check with no file open, a suggestion applied to two notes (the database left alone, with a message), a word added to the dictionary, and the check of one open note. Not run: boards and flowcharts, the dictionary applied to the sparks' Spelling, a real store on Drive, a large store, phone width.
   1. Close every tab, open the Details sidebar, pick Spelling, press Check spelling: misspelt words are listed with a count; click a word to see its files.
   2. Press a suggestion: the word is replaced in the notes it is in. A database, board or flowchart is not changed; open it to fix the word there.

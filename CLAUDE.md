@@ -389,10 +389,37 @@ answer lists every passage sent, the cited ones marked.
 
 One send control, three ways out (`SEND_MODES`, `settings.sendMode`):
 `key` asks the model; `copy` copies the prompt for another assistant,
-whose reply is pasted back; `hybrid` first asks the model which searches
-to run (`buildLookupMessages` → `parseLookups`), runs each through
-`retrieve`, mixes the results (`mergePicked`) and then copies as `copy`
-does. A new way of sending is one more entry in `SEND_MODES`.
+whose reply is pasted back; `hybrid` asks the model, which may write a `<handoff>`
+(`HANDOFF_PROMPT`, `parseHandoff`): the conversation so far, lookups
+included, is then copied as `copy` does. When it hands off is the user's
+to steer in their instructions. A new way of sending is one more entry
+in `SEND_MODES`.
+
+Chat works in steps. `chatTools.js` (no React) holds `LOOKUPS`, the one
+list of what the model can read by itself (`<lookup name="…" …/>` tags:
+files, read, search, meaning, links, tags, properties, sparks,
+categories, unmade, mentions, spelling, spaces, dictionary), each an
+entry `{ name, args, about, run(store, args) }`; `LOOKUP_PROMPT` is built
+from the list and added by `buildMessages`. `ChatView.jsx`'s `run` asks,
+runs the lookups of the reply (`runLookups` over `lookupStore()`), sends
+the results back and asks again, up to `MAX_ROUNDS`, then offers
+Continue. A pasted reply that holds lookups gets their results copied to
+carry back (`usePasted`). Lookups run without approval; every change
+still waits for Apply. What Chat may change is the command list in
+`compileVault.js` (`APPLY_FORMAT_PROMPT`, `parseApplyXml`; the
+single-tag ones are `ACTION_TAGS`, parsed into `actions`), carried out
+and undone by `App.jsx`'s `applyCompiledChanges` /
+`undoAppliedChanges`.
+
+**Standing rule: Chat keeps up with the app.** A feature that adds
+information to the store gets a lookup in `LOOKUPS` (or is covered by
+an existing one); a feature that adds something a person can do gets a
+command (format in `APPLY_FORMAT_PROMPT`, parsing in `parseApplyXml`,
+apply and undo in `App.jsx`, a row in `ChatView.jsx`'s `actionRow`), in
+the same PR as the feature, with the Chat Help entry updated. Not yet
+reachable from Chat (add when touched): writing databases, boards,
+flowcharts, vector files, songs and timelines; spark category order;
+moving between spaces; uploads; app settings.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
 and spark categories, ticks stored per store and project in
@@ -539,7 +566,7 @@ src/
     graph/          useForceGraph.js (d3-force simulation, Barnes-Hut repulsion,
                      so thousands of nodes stay smooth), graphSettings.js, graphPaneFile.js (3.6),
                      GraphView.jsx
-    chat/           chatEngine.js (passages, ranking, prompt, Groq call), ChatView.jsx
+    chat/           chatEngine.js (passages, ranking, prompt, Groq call), chatTools.js (the lookups Chat runs by itself), ChatView.jsx
     compile/        compileVault.js (vault <-> XML for LLM mass-editing), CompilePanel.jsx
     palette/        PaletteModal.jsx
     help/           HelpPages.jsx — keep in sync, section 6

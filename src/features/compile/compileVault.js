@@ -22,19 +22,21 @@ const VAULT_ROOT_LABEL = 'vault';
 function flattenVaultTree(tree) {
   const folders = []; // { id, path }
   const files = []; // { id, path }
-  const walk = (nodes, prefix) => {
-    nodes.forEach((node) => {
+  const nodes = []; // every file, whatever its kind: { id, path, name, kind, doc, parentId }
+  const walk = (list, prefix, parentId) => {
+    list.forEach((node) => {
       const path = `${prefix}/${node.name}`;
       if (node.type === 'folder') {
-        folders.push({ id: node.id, path });
-        walk(node.children || [], path);
-      } else if (node.kind === 'note') {
-        files.push({ id: node.id, path });
+        folders.push({ id: node.id, path, parentId });
+        walk(node.children || [], path, node.id);
+      } else {
+        nodes.push({ id: node.id, path, name: node.name, kind: node.kind, doc: node.doc, parentId });
+        if (node.kind === 'note') files.push({ id: node.id, path });
       }
     });
   };
-  walk(tree || [], VAULT_ROOT_LABEL);
-  return { folders, files };
+  walk(tree || [], VAULT_ROOT_LABEL, null);
+  return { folders, files, nodes };
 }
 
 // Resolves a folder path (e.g. from splitNotePath below) to a Drive folder
@@ -110,7 +112,28 @@ To delete a note, use a self-closing <delete>.
 To add a spark (a one-line idea), use <spark>. One spark per line of text. Both attributes are optional: category is a path such as "Ideas/Bosses", tags is a comma-separated list.
 <spark category="Ideas/Bosses" tags="combat,later">
 [One line of text per spark]
-</spark>`;
+</spark>
+
+To rename a file or folder, use <rename>. "to" is the new name only, not a path; a file keeps its extension. Links written to the old name are not rewritten for you: update the notes that hold them as well.
+<rename path="vault/Projects/Old Name.md" to="New Name" />
+
+To move a file or folder into another folder that already exists, use <move>. "to" is the folder's path.
+<move path="vault/Ideas/Note.md" to="vault/Projects" />
+
+To make a new, empty folder, use <folder>. Its parent must exist; folders are made before notes, so a note can be created in one made in the same reply.
+<folder path="vault/Projects/New Folder" />
+
+To set one property (frontmatter) of a note without quoting its text, use <property>. An empty value removes the property.
+<property path="vault/Projects/App.md" key="category" value="Info" />
+
+To change an existing spark, use <edit-spark> with its id. Give only what changes: category, tags (the full new list), and/or new text as the content.
+<edit-spark id="abc123" category="Ideas/Bosses" tags="combat">New text of the spark</edit-spark>
+
+To delete a spark, use <delete-spark> with its id.
+<delete-spark id="abc123" />
+
+To add a word to the spelling dictionary, use <dictionary>.
+<dictionary word="Zorgon" />`;
 
 // `files`: [{ path, content }]. CDATA keeps every note's raw content
 // (including its own literal `<`/`&`/wikilinks) safe without per-character
@@ -172,7 +195,20 @@ function findBlocks(text, names) {
   return out;
 }
 
-const DELETE_RE = /<delete\b([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
+// The single-tag commands: [tag, attributes]. Parsed into `actions` as { type, ...attributes }.
+const ACTION_TAGS = [
+  ['rename', ['path', 'to']],
+  ['move', ['path', 'to']],
+  ['folder', ['path']],
+  ['property', ['path', 'key', 'value']],
+  ['delete-spark', ['id']],
+  ['dictionary', ['word']]
+];
+const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b([^>]*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
+// <edit-spark> with no content (only attributes change).
+const EDIT_SPARK_EMPTY_RE = /<edit-spark\b([^>]*?)\/>/g;
+
+const DELETE_RE = /<delete(?![\w-])([^>]*?)\/?>(?:\s*<\/delete\s*>)?/g;
 
 function xmlAttr(attrs, name) {
   const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs || '');
@@ -210,9 +246,10 @@ function parseApplyXml(xmlText) {
   const creates = [];
   const deletes = [];
   const sparks = [];
+  const actions = [];
   let prose = '';
   let last = 0;
-  const blocks = findBlocks(text, ['update', 'create', 'spark']);
+  const blocks = findBlocks(text, ['update', 'create', 'spark', 'edit-spark']);
   // A <delete> is its own tag; one written inside another block is that block's content.
   // Nor is one inside a CDATA section, closed or cut off: that is quoted text.
   const cdata = [...text.matchAll(/<!\[CDATA\[[\s\S]*?(?:\]\]>|$)/g)].map((c) => ({ start: c.index, end: c.index + c[0].length }));
@@ -221,13 +258,35 @@ function parseApplyXml(xmlText) {
       blocks.push({ tag: 'delete', attrs: d[1], body: '', start: d.index, end: d.index + d[0].length });
     }
   }
+  const outside = (m) => ![...blocks, ...cdata].some((b) => m.index >= b.start && m.index < b.end);
+  for (const m of text.matchAll(ACTION_RE)) {
+    if (outside(m)) blocks.push({ tag: m[1], attrs: m[2], body: '', start: m.index, end: m.index + m[0].length });
+  }
+  for (const m of text.matchAll(EDIT_SPARK_EMPTY_RE)) {
+    if (outside(m)) blocks.push({ tag: 'edit-spark', attrs: m[1], body: '', start: m.index, end: m.index + m[0].length });
+  }
+  const has = (attrs, name) => new RegExp(`\\b${name}\\s*=`).test(attrs || '');
   blocks.sort((a, b) => a.start - b.start);
   for (const { tag, attrs, body, start, end } of blocks) {
     prose += text.slice(last, start);
     last = end;
     if (tag === 'delete') deletes.push({ path: xmlAttr(attrs, 'path') });
     else if (tag === 'create') creates.push({ path: xmlAttr(attrs, 'path'), content: xmlBlockText(body) });
-    else if (tag === 'spark') {
+    else if (tag === 'edit-spark') {
+      const newText = xmlBlockText(body).trim().split('\n')[0] || '';
+      actions.push({
+        type: tag,
+        id: xmlAttr(attrs, 'id'),
+        // null = left as it is
+        category: has(attrs, 'category') ? xmlAttr(attrs, 'category') : null,
+        tags: has(attrs, 'tags') ? xmlAttr(attrs, 'tags').split(',').map((t) => t.trim()).filter(Boolean) : null,
+        text: newText || null
+      });
+    } else if (ACTION_TAGS.some((t) => t[0] === tag)) {
+      const action = { type: tag };
+      ACTION_TAGS.find((t) => t[0] === tag)[1].forEach((name) => (action[name] = xmlAttr(attrs, name)));
+      actions.push(action);
+    } else if (tag === 'spark') {
       sparks.push({
         category: xmlAttr(attrs, 'category'),
         tags: xmlAttr(attrs, 'tags').split(',').map((t) => t.trim()).filter(Boolean),
@@ -248,14 +307,15 @@ function parseApplyXml(xmlText) {
   prose += text.slice(last);
   // Fences left empty once their block was lifted out.
   prose = prose.replace(/```[a-z]*\s*```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
-  const found = updates.length + creates.length + deletes.length + sparks.length;
+  const found = updates.length + creates.length + deletes.length + sparks.length + actions.length;
   return {
     updates,
     creates,
     deletes,
     sparks,
+    actions,
     prose,
-    parseError: found ? null : 'No <update>, <create>, <delete> or <spark> blocks found in this text.'
+    parseError: found ? null : 'No <update>, <create>, <delete>, <spark> or other command blocks found in this text.'
   };
 }
 

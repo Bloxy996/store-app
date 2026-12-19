@@ -6,6 +6,7 @@
 // other assistant.
 // ---------------------------------------------------------------------------
 import { APPLY_FORMAT_PROMPT } from '../compile/compileVault.js';
+import { LOOKUP_PROMPT } from './chatTools.js';
 import { runSimilarityJob } from '../../lib/similarity.js';
 import { buildPassages } from '../../lib/passages.js';
 import { BACKEND_URL } from '../../lib/vaultConfig.js';
@@ -110,7 +111,7 @@ const retrievalSettings = (settings) => ({
 const SEND_MODES = [
   { id: 'key', label: 'Send', hint: 'The model set in Settings answers here.' },
   { id: 'copy', label: 'Copy for Claude', hint: 'Copies the question, its sources and the command list to paste into Claude or any assistant; paste its reply back.' },
-  { id: 'hybrid', label: 'Look up, then copy', hint: 'The model set in Settings decides what to look up in the store; the question and everything found are then copied for Claude.' }
+  { id: 'hybrid', label: 'Send, hand off if needed', hint: 'The model set in Settings works on it first and, when it judges the job is beyond it, hands off: the question and everything it found are copied for Claude.' }
 ];
 
 function promptSettings(saved) {
@@ -188,70 +189,48 @@ async function retrieve(question, passages, onProgress, { pinned = () => false, 
 const DEFAULT_RULES = `You are the assistant built into "store", a personal notes app for game development. You answer from the user's own store and can change it.
 
 Answering:
-- Use only the numbered sources given with the question. They are passages from the user's notes and sparks (one-line ideas).
-- After each fact, cite its source number in square brackets, like [2]. Several: [1][4]. Use exactly that form: plain square brackets with only the number, no line ranges and no other bracket style.
-- If the sources do not contain the answer, say so plainly. Do not use outside knowledge to fill the gap unless the user asks for your own ideas.
+- Use only the numbered sources given with the question and what you looked up yourself. The sources are passages from the user's notes and sparks (one-line ideas).
+- After each fact from a numbered source, cite its number in square brackets, like [2]. Several: [1][4]. Use exactly that form: plain square brackets with only the number, no line ranges and no other bracket style.
+- If neither the sources nor your lookups contain the answer, say so plainly. Do not use outside knowledge to fill the gap unless the user asks for your own ideas.
 - Be brief. Plain text or simple markdown.
 
 Changing the store:
 - Only when the user asks for a change, output commands in the XML format below, after one short sentence saying what they do. Never output commands otherwise.
 - The user sees a preview and must approve it, so do not ask for confirmation first.
-- A <search> block must be copied exactly from a source passage of that note. If the text to change is not in the sources, say you could not find it instead of guessing.
+- A <search> block must be copied exactly from the note's text: a source passage of it, or the note as you read it with a lookup. Read the note first if you have not seen the text to change.
 - New notes go in a folder from the folder list.`;
+
+// Hybrid sending: the model may pass the job on to a stronger assistant.
+// When it does is the user's to steer in their instructions.
+const HANDOFF_PROMPT = `A stronger assistant (Claude) is available through the user, who carries messages to it by hand, so use it sparingly. Do the work yourself when you can do it well. When the job is beyond you (it needs long or careful writing, judgment over many notes, or more than you can hold at once), first look up what that assistant will need, then write a hand-off instead of an answer:
+<handoff>
+[What is left to do and what you found out, in a few lines]
+</handoff>
+The app then gives the question, every lookup result so far and your hand-off to that assistant. Write no commands in a reply that hands off.`;
+
+const HANDOFF_RE = /<handoff\b[^>]*>([\s\S]*?)(?:<\/handoff\s*>|$)/i;
+// The hand-off a reply holds: its text, or null.
+const parseHandoff = (text) => {
+  const m = HANDOFF_RE.exec(String(text || ''));
+  return m ? m[1].trim() || 'No notes given.' : null;
+};
 
 // The whole prompt as [{ role, content }]. `history` is earlier turns
 // ({ role, text }), `folders` the folder paths a note can be created in.
 // `rules` replaces DEFAULT_RULES when the user has written their own; the
 // command format and folder list are always added after it.
-function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = null }) {
+function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = null, handOff = false }) {
   const sources = passages.length
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
     : '(nothing in the part of the store the user selected matches)';
   const folderList = ['vault', ...folders].slice(0, 80).join('\n');
-  const system = `${rules?.trim() || DEFAULT_RULES}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
+  const system = `${rules?.trim() || DEFAULT_RULES}\n\n--- Looking things up ---\n${LOOKUP_PROMPT}${handOff ? `\n\n--- Handing off ---\n${HANDOFF_PROMPT}` : ''}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
   const past = (historyTurns > 0 ? history.slice(-historyTurns) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
   return [
     { role: 'system', content: system },
     ...past,
     { role: 'user', content: `Sources:\n\n${sources}\n\nQuestion: ${question}` }
   ];
-}
-
-// "Look up, then copy": asks the model for the searches worth running.
-// `rules` are the instructions in use, so a saved prompt can steer it.
-const MAX_LOOKUPS = 5;
-function buildLookupMessages({ question, history = [], rules = null, historyTurns = DEFAULT_RETRIEVAL.historyTurns }) {
-  const system = `You prepare a question for another assistant, which will answer it from passages of the user's store (their notes and one-line ideas, for game development). You cannot see the store. Write the searches that would find the passages it needs: at most ${MAX_LOOKUPS}, one per line, each a short phrase or question about one thing, covering different parts of what is asked. Output only the searches, no numbering and no other text.\n\nThe other assistant's instructions, for context:\n${rules?.trim() || DEFAULT_RULES}`;
-  // No more earlier messages than the user's setting allows (0 = none).
-  const past = (historyTurns > 0 ? history.slice(-Math.min(2, historyTurns)) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 600) }));
-  return [{ role: 'system', content: system }, ...past, { role: 'user', content: question }];
-}
-
-function parseLookups(text) {
-  const seen = new Set();
-  return String(text || '')
-    .split('\n')
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').replace(/^["'`]+|["'`]+$/g, '').trim())
-    .filter((line) => line.length > 1 && line.length <= 200 && !seen.has(line.toLowerCase()) && seen.add(line.toLowerCase()))
-    .slice(0, MAX_LOOKUPS);
-}
-
-// Several ranked lists as one: first of each, then second of each, within the limits.
-function mergePicked(lists, { maxPassages, contextChars }) {
-  const out = [];
-  const seen = new Set();
-  let used = 0;
-  const longest = Math.max(0, ...lists.map((l) => l.length));
-  for (let i = 0; i < longest && out.length < maxPassages; i += 1) {
-    for (const list of lists) {
-      const p = list[i];
-      if (!p || seen.has(p) || out.length >= maxPassages || used + p.text.length > contextChars) continue;
-      seen.add(p);
-      out.push(p);
-      used += p.text.length;
-    }
-  }
-  return out;
 }
 
 // The same prompt as one block of text, for pasting into another assistant.
@@ -493,9 +472,6 @@ export {
   DEFAULT_RULES,
   SEND_MODES,
   activeRules,
-  buildLookupMessages,
-  parseLookups,
-  mergePicked,
   providerInfo,
   providerSettings,
   retrievalSettings,
@@ -510,5 +486,6 @@ export {
   retrieve,
   buildMessages,
   messagesToText,
+  parseHandoff,
   askModel
 };
