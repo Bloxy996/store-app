@@ -113,7 +113,19 @@ function LinkReports({ file, files, linksByFileId, linkIndex, getBody, indexVers
   const groups = useMemo(() => {
     if (!unmadeOpen) return [];
     const all = unmadeLinkGroups(notes, linksByFileId, linkIndex);
-    return fileId ? all.filter((g) => g.names.some((n) => n.sources.some((s) => s.file.id === fileId))) : all;
+    if (!fileId) return all;
+    // With a note open, only its own links are listed and repointed.
+    return all
+      .map((g) => ({
+        ...g,
+        names: g.names
+          .map((n) => {
+            const sources = n.sources.filter((s) => s.file.id === fileId);
+            return { ...n, sources, total: sources.reduce((sum, s) => sum + s.count, 0) };
+          })
+          .filter((n) => n.sources.length)
+      }))
+      .filter((g) => g.names.length);
   }, [unmadeOpen, notes, linksByFileId, linkIndex, fileId]);
   const unmadeCount = groups.reduce((n, g) => n + g.names.length, 0);
 
