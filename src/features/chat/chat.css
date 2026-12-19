@@ -775,3 +775,73 @@
 .chat-save-error {
   margin: 6px 12px 0;
 }
+
+/* Composer: instructions switcher on the left, one send control with its modes. */
+.chat-composer-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.chat-prompt-select {
+  max-width: 190px;
+  margin-right: auto;
+}
+.chat-send {
+  position: relative;
+  display: flex;
+  order: 1;
+}
+.chat-send-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.chat-send-more {
+  padding: 0 6px;
+  border-left: 1px solid var(--bg-1);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.chat-send-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, calc(100vw - 24px));
+  padding: 4px;
+}
+.chat-send-option {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+.chat-send-option:hover,
+.chat-send-option.active {
+  background: var(--bg-hover);
+}
+.chat-send-check {
+  flex: 0 0 14px;
+  padding-top: 2px;
+}
+.chat-send-label,
+.chat-send-hint {
+  display: block;
+}
+.chat-send-hint {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.chat-prompt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-prompt-bar .ui-select {
+  flex: 1 1 160px;
+}

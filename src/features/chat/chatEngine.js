@@ -98,9 +98,38 @@ const retrievalSettings = (settings) => ({
   historyTurns: clampInt(settings.retrieval?.historyTurns, 0, 50, DEFAULT_RETRIEVAL.historyTurns)
 });
 
-// { provider, providers: { [id]: {...} }, retrieval, rules }. `rules` is the
-// user's own text in place of DEFAULT_RULES (null, or blank, = the default). Kept in this browser
+// { provider, providers: { [id]: {...} }, retrieval, rules, prompts, promptId, sendMode }.
+// `rules` is the user's own text in place of DEFAULT_RULES (null, or blank,
+// = the default): the instructions called "Default". `prompts` are further
+// saved instructions [{ id, name, text }] and `promptId` the one in use
+// (null = Default). `sendMode` is one of SEND_MODES. Kept in this browser
 // only; keys go nowhere but to their own provider.
+// How a question leaves Chat: to the model behind the API key, as a prompt
+// copied for another assistant, or both (the model plans the lookups, the
+// other assistant gets what they found).
+const SEND_MODES = [
+  { id: 'key', label: 'Send', hint: 'The model set in Settings answers here.' },
+  { id: 'copy', label: 'Copy for Claude', hint: 'Copies the question, its sources and the command list to paste into Claude or any assistant; paste its reply back.' },
+  { id: 'hybrid', label: 'Look up, then copy', hint: 'The model set in Settings decides what to look up in the store; the question and everything found are then copied for Claude.' }
+];
+
+function promptSettings(saved) {
+  const prompts = (Array.isArray(saved.prompts) ? saved.prompts : [])
+    .filter((p) => p && typeof p.id === 'string' && typeof p.text === 'string')
+    .map((p) => ({ id: p.id, name: String(p.name || 'Untitled').slice(0, 60), text: p.text }));
+  return {
+    prompts,
+    promptId: prompts.some((p) => p.id === saved.promptId) ? saved.promptId : null,
+    sendMode: SEND_MODES.some((m) => m.id === saved.sendMode) ? saved.sendMode : 'key'
+  };
+}
+
+// The instructions in use: the chosen saved prompt, else the Default ones (null = DEFAULT_RULES).
+function activeRules(settings) {
+  const chosen = (settings.prompts || []).find((p) => p.id === settings.promptId);
+  return chosen ? chosen.text : settings.rules;
+}
+
 function loadChatSettings() {
   let saved = null;
   try {
@@ -109,13 +138,13 @@ function loadChatSettings() {
     saved = null;
   }
   if (saved && typeof saved === 'object' && saved.providers) {
-    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {}, rules: typeof saved.rules === 'string' ? saved.rules : null };
+    return { provider: providerInfo(saved.provider).id, providers: saved.providers, retrieval: saved.retrieval || {}, rules: typeof saved.rules === 'string' ? saved.rules : null, ...promptSettings(saved) };
   }
   // Before there were settings there was one Groq key and model.
   const groq = {};
   if (readSetting(OLD_KEY_STORAGE)) groq.key = readSetting(OLD_KEY_STORAGE);
   if (readSetting(OLD_MODEL_STORAGE)) groq.model = readSetting(OLD_MODEL_STORAGE);
-  return { provider: 'groq', providers: { groq }, retrieval: {}, rules: null };
+  return { provider: 'groq', providers: { groq }, retrieval: {}, rules: null, ...promptSettings({}) };
 }
 const settingsListeners = new Set();
 
@@ -186,6 +215,42 @@ function buildMessages({ question, passages, history = [], folders = [], history
     ...past,
     { role: 'user', content: `Sources:\n\n${sources}\n\nQuestion: ${question}` }
   ];
+}
+
+// "Look up, then copy": asks the model for the searches worth running.
+// `rules` are the instructions in use, so a saved prompt can steer it.
+const MAX_LOOKUPS = 5;
+function buildLookupMessages({ question, history = [], rules = null }) {
+  const system = `You prepare a question for another assistant, which will answer it from passages of the user's store (their notes and one-line ideas, for game development). You cannot see the store. Write the searches that would find the passages it needs: at most ${MAX_LOOKUPS}, one per line, each a short phrase or question about one thing, covering different parts of what is asked. Output only the searches, no numbering and no other text.\n\nThe other assistant's instructions, for context:\n${rules?.trim() || DEFAULT_RULES}`;
+  const past = history.slice(-2).map((h) => ({ role: h.role, content: h.text.slice(0, 600) }));
+  return [{ role: 'system', content: system }, ...past, { role: 'user', content: question }];
+}
+
+function parseLookups(text) {
+  const seen = new Set();
+  return String(text || '')
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').replace(/^["'`]+|["'`]+$/g, '').trim())
+    .filter((line) => line.length > 1 && line.length <= 200 && !seen.has(line.toLowerCase()) && seen.add(line.toLowerCase()))
+    .slice(0, MAX_LOOKUPS);
+}
+
+// Several ranked lists as one: first of each, then second of each, within the limits.
+function mergePicked(lists, { maxPassages, contextChars }) {
+  const out = [];
+  const seen = new Set();
+  let used = 0;
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest && out.length < maxPassages; i += 1) {
+    for (const list of lists) {
+      const p = list[i];
+      if (!p || seen.has(p) || out.length >= maxPassages || used + p.text.length > contextChars) continue;
+      seen.add(p);
+      out.push(p);
+      used += p.text.length;
+    }
+  }
+  return out;
 }
 
 // The same prompt as one block of text, for pasting into another assistant.
@@ -425,6 +490,11 @@ export {
   SERVICE_TIERS,
   DEFAULT_RETRIEVAL,
   DEFAULT_RULES,
+  SEND_MODES,
+  activeRules,
+  buildLookupMessages,
+  parseLookups,
+  mergePicked,
   providerInfo,
   providerSettings,
   retrievalSettings,

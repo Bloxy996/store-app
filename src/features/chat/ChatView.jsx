@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidElement } from 'react';
 
-import { IconCheck, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
+import { IconCheck, IconChevronDown, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
+import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED } from '../../lib/similarity.js';
-import { normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, onChatSettingsChange, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
+import { SEND_MODES, activeRules, buildLookupMessages, mergePicked, parseLookups, normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, onChatSettingsChange, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
@@ -11,6 +12,8 @@ import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
+
+const MANAGE = '\u0000manage';
 
 // The conversation outlives the tab being closed and reopened; it is not
 // kept across a page reload, and belongs to one store (`savedFor`).
@@ -487,7 +490,8 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
 
   // Finds the passages for `question` and builds the prompt around them.
   // `step(key, label, state)` reports each thing done, as it is done.
-  const prepare = async (question, step) => {
+  // `lookups`: further searches ("Look up, then copy"); their passages are mixed in with the question's.
+  const prepare = async (question, step, lookups = []) => {
     if (!indexReady) {
       step('load', 'Loading the text of every note…');
       await ensureIndexed();
@@ -554,31 +558,44 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     }
     step('scope', `Searching ${noteCount.toLocaleString()} of ${files.length.toLocaleString()} notes${docs.length ? `, ${docs.length.toLocaleString()} other file${docs.length === 1 ? '' : 's'}` : ''} and ${pool.length.toLocaleString()} of ${sparks.length.toLocaleString()} sparks (scope panel${named.any ? ' plus your @ references' : ''})`, 'done');
     const { maxPassages, contextChars, historyTurns } = retrievalSettings(settings);
-    const picked = await retrieve(
-      question,
-      buildPassages([...notes, ...[...chatTexts].map(([id, c]) => ({ id, ...c }))], pool).map((p) => (chatTexts.has(p.id) ? { ...p, kind: 'chat' } : p)),
-      (p) => step('score', p.total ? `${p.label} ${p.done.toLocaleString()}/${p.total.toLocaleString()}…` : `${p.label}…`),
-      {
+    const all = buildPassages([...notes, ...[...chatTexts].map(([id, c]) => ({ id, ...c }))], pool).map((p) => (chatTexts.has(p.id) ? { ...p, kind: 'chat' } : p));
+    const limits = { maxPassages, contextChars };
+    const find = (query, onStage) =>
+      retrieve(query, all, (p) => step('score', p.total ? `${p.label} ${p.done.toLocaleString()}/${p.total.toLocaleString()}…` : `${p.label}…`), {
         pinned: (p) => p.kind === 'chat' || (p.kind === 'note' ? named.note(p.id) : pinnedSparks.has(p.id)),
-        maxPassages,
-        contextChars,
-        onStage: (name, d) => {
-          if (name === 'split') step('split', `Cut into ${d.passages.toLocaleString()} passages (${d.fromNotes.toLocaleString()} from notes, ${d.sparks.toLocaleString()} sparks)`, 'done');
-          if (name === 'scored') step('score', `Scored ${d.count.toLocaleString()} passages by meaning`, 'done');
-          if (name === 'picked') step('pick', `Picked the best ${d.count} (${d.chars.toLocaleString()} characters; limits ${maxPassages} passages, ${contextChars.toLocaleString()} characters)${d.pinned ? `, ${d.pinned} of them referenced with @ and placed first` : ''}`, 'done');
-        }
+        ...limits,
+        onStage
+      });
+    let picked = await find(question, (name, d) => {
+      if (name === 'split') step('split', `Cut into ${d.passages.toLocaleString()} passages (${d.fromNotes.toLocaleString()} from notes, ${d.sparks.toLocaleString()} sparks)`, 'done');
+      if (name === 'scored') step('score', `Scored ${d.count.toLocaleString()} passages by meaning`, 'done');
+      if (name === 'picked') step('pick', `Picked the best ${d.count} (${d.chars.toLocaleString()} characters; limits ${maxPassages} passages, ${contextChars.toLocaleString()} characters)${d.pinned ? `, ${d.pinned} of them referenced with @ and placed first` : ''}`, 'done');
+    });
+    if (lookups.length) {
+      const lists = [picked];
+      for (let i = 0; i < lookups.length; i += 1) {
+        step('lookups', `Looking up ${i + 1} of ${lookups.length}: ${lookups[i]}`);
+        lists.push(await find(lookups[i]));
       }
-    );
+      picked = mergePicked(lists, limits);
+      step('lookups', `Ran ${lookups.length} lookup${lookups.length === 1 ? '' : 's'} and kept ${picked.length} passages from them and the question`, 'done');
+    }
     const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: settings.rules });
+    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: activeRules(settings) });
     return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
   };
 
-  const run = async (viaCopy) => {
+  const mode = settings.sendMode;
+  const sendMode = SEND_MODES.find((m) => m.id === mode) || SEND_MODES[0];
+  const [sendOpen, setSendOpen] = useState(false);
+  const sendRef = useRef(null);
+  useClickOutside(sendRef, () => setSendOpen(false));
+  const run = async () => {
+    const viaCopy = mode !== 'key';
     const question = input.trim();
     if (!question || status) return;
     // A local server may need no key; the hosted services all do.
-    if (!viaCopy && (!cfg.model || !cfg.baseUrl || (!cfg.key && settings.provider !== 'custom'))) {
+    if (mode !== 'copy' && (!cfg.model || !cfg.baseUrl || (!cfg.key && settings.provider !== 'custom'))) {
       onOpenSettings('chat');
       return;
     }
@@ -605,7 +622,23 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
     let sentAt = performance.now();
     const info = { service: provider.label, asked: cfg.model };
     try {
-      const prep = await prepare(question, step);
+      let lookups = [];
+      if (mode === 'hybrid') {
+        step('plan', `Asking ${provider.label}, model ${cfg.model}, what to look up…`);
+        abortRef.current = new AbortController();
+        const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
+        const plan = await askModel({
+          providerId: settings.provider,
+          cfg,
+          messages: buildLookupMessages({ question, history, rules: activeRules(settings) }),
+          signal: abortRef.current.signal,
+          onLimits: (h) => noteLimits(settings.provider, h)
+        });
+        abortRef.current = null;
+        lookups = parseLookups(plan.text);
+        step('plan', lookups.length ? `${provider.label} asked for ${lookups.length} lookup${lookups.length === 1 ? '' : 's'}: ${lookups.join(' · ')}` : `${provider.label} asked for no lookups; using the question alone`, lookups.length ? 'done' : 'warn');
+      }
+      const prep = await prepare(question, step, lookups);
       picked = prep.picked;
       const promptChars = prep.prompt.reduce((n, m) => n + m.content.length, 0);
       const unknownNote = prep.unknown.length ? `Nothing in this store is called ${prep.unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` : '';
@@ -890,19 +923,48 @@ function ChatView({ tree, storeId, scopeId, sparks, sparkCategories, chats, mark
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              run(false);
+              run();
             }
           }}
         />
         <div className="chat-composer-actions">
+          <select
+            className="ui-select chat-prompt-select"
+            value={settings.promptId || ''}
+            disabled={!!status}
+            title="Instructions the model is given. Write and save more in Settings."
+            aria-label="Instructions"
+            onChange={(e) => (e.target.value === MANAGE ? onOpenSettings('chat') : saveChatSettings({ ...loadChatSettings(), promptId: e.target.value || null }))}
+          >
+            <option value="">Default instructions</option>
+            {settings.prompts.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+            <option value={MANAGE}>Edit instructions…</option>
+          </select>
           {status ? (
             <button className="ui-btn" onClick={() => abortRef.current?.abort()} disabled={!abortRef.current}>Stop</button>
           ) : (
-            <button className="ui-btn primary" onClick={() => run(false)} disabled={!input.trim()}>Send</button>
+            <div className="chat-send" ref={sendRef}>
+              <button className="ui-btn primary chat-send-main" onClick={run} disabled={!input.trim()} title={sendMode.hint}>{sendMode.label}</button>
+              <button className="ui-btn primary chat-send-more" onClick={() => setSendOpen((o) => !o)} aria-haspopup="menu" aria-expanded={sendOpen} aria-label="How to send" title="How to send">
+                <IconChevronDown size={12} />
+              </button>
+              {sendOpen && (
+                <div className="chat-send-menu ui-pop" role="menu">
+                  {SEND_MODES.map((m) => (
+                    <button key={m.id} role="menuitemradio" aria-checked={m.id === mode} className={`chat-send-option ${m.id === mode ? 'active' : ''}`} onClick={() => { saveChatSettings({ ...loadChatSettings(), sendMode: m.id }); setSendOpen(false); inputRef.current?.focus(); }}>
+                      <span className="chat-send-check">{m.id === mode && <IconCheck size={12} />}</span>
+                      <span>
+                        <span className="chat-send-label">{m.label}</span>
+                        <span className="muted chat-send-hint">{m.hint}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
-          <button className="ui-btn" onClick={() => run(true)} disabled={!input.trim() || !!status} title="Copy the question, its sources and the command list, to paste into Claude">
-            Copy for Claude
-          </button>
           <button className="ui-btn ghost" onClick={openPaste} disabled={!!status || !!pasteFor} title="Paste a reply written by another assistant (for example to a Compile export); its changes are listed for you to approve">
             Paste a reply
           </button>
