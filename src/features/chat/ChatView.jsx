@@ -11,6 +11,7 @@ import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
+import { checkOutsideLinks, dropLinks, newOutsideLinks } from '../../lib/outsideLinks.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
 
@@ -306,6 +307,8 @@ function ChangeCard({ msg, onApply, onDismiss, onUndo }) {
     ...(changes.actions || []).map(actionRow)
   ];
   const busy = changeState === 'applying' || changeState === 'undoing';
+  const checking = msg.links === 'checking';
+  const links = Array.isArray(msg.links) ? msg.links : [];
   return (
     <div className="chat-changes">
       <div className="chat-changes-title">
@@ -327,11 +330,23 @@ function ChangeCard({ msg, onApply, onDismiss, onUndo }) {
           <span>{r.message}</span>
         </div>
       ))}
+      {changeState === 'pending' && (checking || links.length > 0) && (
+        <div className="chat-links">
+          <div className="chat-links-title">{checking ? 'Checking that the outside links load…' : 'Outside links'}</div>
+          {links.map((l) => (
+            <div key={l.url} className={`chat-result ${l.state === 'gone' ? 'error' : ''}`}>
+              {l.state === 'ok' ? <IconCheck size={12} /> : null}
+              <a className="chat-change-path" href={l.url} target="_blank" rel="noreferrer noopener">{l.url}</a>
+              <span>{l.state === 'ok' ? 'Loads' : l.state === 'gone' ? 'No such page: link removed' : l.state === 'unknown' ? 'Could not be checked: open it yourself' : 'Not checked (needs Google sign-in)'}</span>
+            </div>
+          ))}
+        </div>
+      )}
       {msg.changeError && <div className="chat-result error">{msg.changeError}</div>}
       <div className="chat-changes-actions">
         {changeState === 'pending' || changeState === 'applying' ? (
           <>
-            <button className="ui-btn primary" disabled={busy} onClick={onApply}>
+            <button className="ui-btn primary" disabled={busy || checking} onClick={onApply}>
               {busy ? 'Applying…' : 'Apply'}
             </button>
             <button className="ui-btn ghost" disabled={busy} onClick={onDismiss}>
@@ -494,6 +509,30 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     };
   };
   const addReply = (replyText, sources) => push({ role: 'assistant', ...replyFields(replyText, sources) });
+
+  // Outside links in a proposal are checked before it can be applied: one
+  // whose page does not exist is taken out of the changes.
+  const linkChecks = useRef(new Set());
+  useEffect(() => {
+    messages.forEach((m) => {
+      if (!m.changes || m.changeState !== 'pending' || Array.isArray(m.links) || linkChecks.current.has(m.id)) return;
+      const urls = newOutsideLinks(m.changes);
+      if (!urls.length) {
+        if (m.links !== undefined) patch(m.id, { links: [] });
+        return;
+      }
+      linkChecks.current.add(m.id);
+      patch(m.id, { links: 'checking' });
+      checkOutsideLinks(urls).then((res) => {
+        linkChecks.current.delete(m.id);
+        const links = res || urls.map((url) => ({ url, state: 'unchecked' }));
+        const kept = dropLinks(m.changes, links.filter((l) => l.state === 'gone').map((l) => l.url));
+        const left = kept.updates.length + kept.creates.length + kept.deletes.length + kept.sparks.length + (kept.actions || []).length;
+        patch(m.id, { links, changes: kept, ...(left ? {} : { changeState: 'dismissed', changeError: 'Nothing is left to change: every link it proposed points to a page that does not exist.' }) });
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
 
   // A reply written elsewhere (to "Copy for Claude" or a Compile export) with no prompt of ours before it.
   const openPaste = () => {

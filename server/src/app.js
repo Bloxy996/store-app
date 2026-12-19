@@ -5,6 +5,7 @@ import express from 'express';
 import { config } from './config.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
+import { linksRouter } from './routes/links.js';
 import { driveRouter } from './routes/drive.js';
 import { sparksRouter } from './routes/sparks.js';
 
@@ -46,6 +47,7 @@ function createApp() {
   app.use(driveRouter);
   app.use(sparksRouter);
   app.use(chatRouter);
+  app.use(linksRouter);
 
   app.use((err, req, res, next) => {
     console.error('Unhandled error:', err);
