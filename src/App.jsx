@@ -1018,7 +1018,12 @@ export default function App() {
         const face = (sp) => JSON.stringify([sp.text || '', sp.category || '', [...(sp.tags || [])]]);
         const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, face(sp)])) : null;
         const asApplied = (sp) => !after || after.get(sp.id) === face(sp);
-        const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => (before.has(sp.id) && asApplied(sp) ? before.get(sp.id) : sp));
+        const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => {
+            if (!before.has(sp.id) || !asApplied(sp)) return sp;
+            // Only what Chat changed goes back; links or clips changed since stay.
+            const old = before.get(sp.id);
+            return { ...sp, text: old.text, category: old.category, tags: old.tags };
+          });
         const have = new Set(kept.map((sp) => sp.id));
         await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id))]);
       }
