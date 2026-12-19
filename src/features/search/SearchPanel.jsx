@@ -190,6 +190,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
     const undo = [];
     const failed = [];
     let count = 0;
+    let changed = 0;
     for (let i = 0; i < jobs.length; i += 1) {
       const { file, match } = jobs[i];
       setReplacing(`Replacing… ${i + 1}/${jobs.length}`);
@@ -208,7 +209,9 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
           return replaceMatches(current, findRe, replacement, { regex: useRegex, only: match ? new Set([match.n]) : null });
         });
         if (r && r.before !== r.after) {
-          undo.push({ id: file.id, ...r });
+          // A save that merged in someone else's edit has no "before" to go back to.
+          if (!r.merged) undo.push({ id: file.id, ...r });
+          changed += 1;
           count += n;
         }
       } catch (err) {
@@ -218,7 +221,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
     setReplacing('');
     setConfirmAll(false);
     setReplaceNote({
-      text: `Replaced ${count.toLocaleString()} in ${undo.length} note${undo.length === 1 ? '' : 's'}.${failed.length ? ` Not changed: ${failed.join('; ')}` : ''}`,
+      text: `Replaced ${count.toLocaleString()} in ${changed} note${changed === 1 ? '' : 's'}.${failed.length ? ` Not changed: ${failed.join('; ')}` : ''}`,
       undo
     });
   };

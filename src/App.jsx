@@ -667,7 +667,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, folder, workspaceStore.loaded]);
   // Rewrites a note's text from outside the editor (Search's Replace):
-  // `change(current)` returns the new text. -> { before, after }. Throws
+  // `change(current)` returns the new text. -> { before, after, merged }. Throws
   // when the note has unsaved edits or the save fails.
   const rewriteNote = useCallback(
     async (fileId, change) => {
@@ -677,13 +677,12 @@ export default function App() {
       const before = open ? buf.content : await driveGetFileContent(token, fileId);
       // A closed note is read fresh: let the index catch up, so a caller that refuses stale text can list it again.
       if (!open && vaultIndex.getBody(fileId) !== before) vaultIndex.updateBody(fileId, before);
-      let after = change(before);
-      if (after !== before) {
-        await writeNoteText(fileId, after);
-        // The save may have merged in an edit made elsewhere; what was written is in the buffer.
-        after = buffersRef.current[fileId]?.content ?? after;
-      }
-      return { before, after };
+      const wanted = change(before);
+      if (wanted === before) return { before, after: before };
+      await writeNoteText(fileId, wanted);
+      // What Drive now holds: not `wanted` when the save merged in an edit made elsewhere.
+      const after = buffersRef.current[fileId]?.baseContent ?? wanted;
+      return { before, after, merged: after !== wanted };
     },
     [token, writeNoteText, vaultIndex]
   );
