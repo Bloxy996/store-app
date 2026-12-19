@@ -757,12 +757,14 @@ export default function App() {
 
       // A file the reply meant to make new and could not: the rows or cards meant for it are not put in the file already there.
       const notMade = new Set();
+      const made = new Set();
       for (const given of creates) {
         // A bare name (no folder) means the root, which every other path spells out.
         const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
         if (pathToId.has(create.path) || nodes.some((n) => n.path === create.path)) {
           results.push({ path: create.path, ok: false, message: 'Create skipped — a file already exists at this path' });
-          notMade.add(create.path);
+          // The same new file asked for twice (Send for each note joins replies) was made by the first.
+          if (!made.has(create.path)) notMade.add(create.path);
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
@@ -793,6 +795,7 @@ export default function App() {
             vaultIndex.updateBody(createdFile.id, content);
             pathToId.set(create.path, createdFile.id);
           }
+          made.add(create.path);
           undo.created.push(createdFile.id);
           results.push({ path: create.path, ok: true, message: 'Created' });
         } catch (err) {
