@@ -180,6 +180,8 @@ function findBlocks(text, names) {
   const out = [];
   let m;
   while ((m = open.exec(text))) {
+    // A self-closed tag (<edit-spark … />) has no body: it must not pair with a later closing tag.
+    if (m[2].trimEnd().endsWith('/')) continue;
     const close = new RegExp(`<!\\[CDATA\\[|<\\/${m[1]}\\s*>`, 'g');
     close.lastIndex = open.lastIndex;
     let c;
