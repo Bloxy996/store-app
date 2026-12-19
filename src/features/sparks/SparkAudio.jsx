@@ -65,7 +65,7 @@ function useRecorder(onDone) {
       stream = source === 'playing' ? await playingSoundStream() : await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       if (source !== 'playing') setError('The microphone is blocked or missing.');
-      else if (err.message === 'silent') setError('Nothing to record: pick a tab or screen and tick the box to share its sound.');
+      else if (err.message === 'silent') setError('No sound was shared. In Chrome or Edge, pick a tab or screen and tick the box to share its sound; other browsers cannot share sound.');
       return;
     }
     const [type, ext] = RECORDING_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t)) || ['', 'webm'];
@@ -151,7 +151,7 @@ function SparkAudioPicker({ token, ids = [], files, onIds, onFiles, onRecording,
                 <IconAudio size={14} /> Record
               </button>
               {canCaptureScreen() && (
-                <button className="btn-secondary" onClick={() => recorder.start('playing')} disabled={disabled} title={disabled ? disabledWhy : 'Record the sound a tab or the computer is playing: pick it and tick the box to share its sound'}>
+                <button className="btn-secondary" onClick={() => recorder.start('playing')} disabled={disabled} title={disabled ? disabledWhy : 'Record the sound a tab or the computer is playing (Chrome and Edge): pick it and tick the box to share its sound'}>
                   <IconAudio size={14} /> Record what's playing
                 </button>
               )}
