@@ -40,12 +40,6 @@ A task lives in exactly one section; verified tasks are deleted.
   are removed. Which features: not looked into yet.
 - **Song editor: your own instruments.** Upload your own instruments and
   use them in a song.
-- **Site: the capture ways the Sparks app has.** The app's panel can
-  take a screenshot, take a photo and record the sound the phone is
-  playing; the site's capture form cannot yet (it picks pictures and
-  clips and records the microphone). Add them where the browser allows.
-  Also sharing audio and text to the installed site; it takes a shared
-  picture only.
 - **Video sparks.** A spark whose content is a video, captured from a
   file, a screen recording or the camera, on the site and in the Sparks
   app; sharing a video to the app then opens the panel with it attached
@@ -63,6 +57,11 @@ _(none)_
 
 ## Verify
 
+- **Site: Screenshot, Photo, Record what's playing; shared audio and text.** Run in Chrome on the local app with a stand-in for the browser's screen picker: Screenshot attaches a picture, Record what's playing gives a 3-second clip that plays. The installed site's share was run in two halves (a posted form is parked and the form opens; parked text is typed in). Not run: the browser's real picker, Photo, a real share from Android, saving to the real store.
+  1. On a computer, Sparks → New spark → Screenshot: the browser asks what to share; pick a window. A picture of it is attached.
+  2. Record what's playing: pick a tab that is playing sound and tick "Also share tab audio", then Stop: the clip plays. Picking a window with no sound says there is nothing to record.
+  3. On a phone, Photo opens the camera; the photo is attached.
+  4. Reinstall the site on Android, then share text and an audio file to store from another app: the form opens with it typed in or attached.
 - **Sparks app: share to it.** Run in an Android 14 emulator: a picture shared from the Files app, and text sent to it (with the panel closed and open). Not run: a real phone, sharing audio, several pictures at once, selected text from a real app.
   1. In any app, Share a picture → Store Sparks ("New spark"): the panel opens with it attached. Pick a category, Save.
   2. Select text in a browser → Share → Store Sparks: the panel opens with the text typed in, after anything that was already there.

@@ -88,14 +88,22 @@ export default defineConfig({
         // derives them from `base` above, so this works at both '/' (local
         // dev) and '/<repo>/' (GitHub Pages project site) without edits.
         categories: ['productivity', 'utilities'],
-        // "Share" on an Android screenshot offers the installed app; the
+        // "Share" on a picture, an audio file or text (Android) offers the installed app; the
         // POST is answered by public/share-target-sw.js, which opens the
-        // spark capture form with the picture attached.
+        // spark capture form with it attached or typed in.
         share_target: {
           action: `${base}share-target`,
           method: 'POST',
           enctype: 'multipart/form-data',
-          params: { files: [{ name: 'screenshot', accept: ['image/*'] }] }
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [
+              { name: 'screenshot', accept: ['image/*'] },
+              { name: 'audio', accept: ['audio/*'] }
+            ]
+          }
         },
         icons: [
           // Icon `src` here is NOT automatically base-prefixed by

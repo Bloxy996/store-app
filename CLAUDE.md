@@ -292,12 +292,15 @@ hands the key to the app through `storesparks://link`.
 The compact view also has a Find tab (`SparkFinder.jsx`: search, edit,
 delete existing sparks). While a spark is typed, `SparkCaptureForm.jsx`
 lists the closest existing sparks (`useSparkSimilarity.js`'s
-`suggestSimilar`, a quiet worker lookup with no progress bar). An image
-shared to the installed PWA (manifest `share_target`) is caught by
+`suggestSimilar`, a quiet worker lookup with no progress bar). Pictures,
+audio files or text shared to the installed PWA (manifest `share_target`) are caught by
 `public/share-target-sw.js` (pulled into the generated worker with
 workbox `importScripts`, so caching stays with `generateSW`), parked in
-a Cache entry and handed to the capture form by
-`lib/sharedScreenshot.js`.
+Cache entries and handed to the capture form by
+`lib/sharedScreenshot.js`. The form's Screenshot and "Record what's
+playing" buttons go through `lib/screenCapture.js` (`getDisplayMedia`,
+so computers only); Photo is a file input with `capture`, shown on
+touch devices.
 
 Similarity tools are part of the normal list, not a per-category mode.
 A spark carries a `sorted` flag (`s=1` in its metadata field). Sorted
