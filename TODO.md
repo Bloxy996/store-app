@@ -67,6 +67,12 @@ A task lives in exactly one section; verified tasks are deleted.
   popup only takes text now. It should also make image sparks and audio
   sparks: record the phone's audio, take a screenshot, take a photo with
   the camera. Every mode is reached from the popup.
+- **Sparks APK: share to it.** Sharing an image, a video, audio or
+  copied/selected text from any app to the Sparks app opens its capture
+  window with that already filled in, so only the category is left to
+  pick before it is added to the store.
+- **Video sparks.** A spark that carries video, like image and audio
+  sparks, captured from a file, a screen recording or the camera.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
