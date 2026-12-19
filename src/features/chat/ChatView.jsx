@@ -713,7 +713,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     const { files, folders } = flattenVaultTree(tree);
     const named = resolveMentions(question, roots, chats.list);
     const notes = files.filter((f) => named.note(f.id));
-    const instruction = question.replace(MENTION_RE, ' ').replace(/\s+/g, ' ').trim();
+    const instruction = question.replace(MENTION_RE, '').replace(/[ \t]+$/gm, '').trim();
     if (!notes.length || !instruction) {
       patch(id, { pending: false, note: true, text: !notes.length ? 'Name the notes to run this for with @: a note, or a folder (@[[Folder/]]) for every note in it.' : 'Write the instruction to run for each note, next to the @ references.' });
       return;
