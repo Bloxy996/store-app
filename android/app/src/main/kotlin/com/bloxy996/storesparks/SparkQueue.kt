@@ -126,8 +126,10 @@ object SparkQueue {
             // A spark holds pictures or clips, not both (as on the site):
             // with both attached it is two sparks with the same caption.
             val kinds = (0 until files.length()).map { files.getJSONObject(it) }.groupBy { it.getString("kind") }
-            kinds.values.forEach { queue.put(entry(lines.joinToString(" ")).put("files", JSONArray(it))) }
-            count = kinds.size
+            // And at most 20 files each, the most the server keeps.
+            val groups = kinds.values.flatMap { it.chunked(MAX_FILES_PER_SPARK) }
+            groups.forEach { queue.put(entry(lines.joinToString(" ")).put("files", JSONArray(it))) }
+            count = groups.size
             edit.putString("draftFiles", "[]")
         } else {
             lines.forEach { queue.put(entry(it)) }
