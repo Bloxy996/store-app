@@ -398,6 +398,14 @@ named with @, the note given whole as the only source, and merges every
 reply's commands into one proposal; a 429 that names a wait
 (`err.retryAfter`, set by `askModel`) is waited out and retried.
 
+Outside links: `lib/outsideLinks.js` lists the web addresses a proposal
+would add (`newOutsideLinks`) and asks `POST /api/links/check`
+(`server/src/routes/links.js`: signed-in only, public addresses only,
+never a private network) whether each loads. `ChatView.jsx` does this for
+every pending proposal, holds Apply meanwhile, and takes a link whose page
+does not exist out of the changes (`dropLinks`). A new command that
+carries text must be added to both functions.
+
 Chat works in steps. `chatTools.js` (no React) holds `LOOKUPS`, the one
 list of what the model can read by itself (`<lookup name="…" …/>` tags:
 files, read, search, meaning, links, tags, properties, sparks,
@@ -587,7 +595,7 @@ server/                              — Node/Express backend (2)
   src/index.js                       — long-running entrypoint (local dev / any plain Node host)
   api/index.js                       — Vercel serverless entrypoint (no .listen())
   src/config.js, session.js, googleAuth.js, driveClient.js
-  src/routes/auth.js, drive.js, chat.js (Groq relay for Chat's limit bars)
+  src/routes/auth.js, drive.js, chat.js (Groq relay for Chat's limit bars), links.js (does a web address load: Chat's outside links)
   README.md                          — setup/deploy
 
 vercel.json                          — Vercel build+rewrite config for hosting frontend + the Node

@@ -209,6 +209,8 @@ const HANDOFF_PROMPT = `A stronger assistant (Claude) is available through the u
 </handoff>
 The app then gives the question, every lookup result so far and your hand-off to that assistant. Write no commands in a reply that hands off.`;
 
+const OUTSIDE_LINKS_PROMPT = `Only when the user asks for links to outside pages: in your edits, link a term that may be unfamiliar as [term](https://address), to whichever site explains it best (an encyclopedia, official documentation, a well-known reference). Link a term once per note, never inside code, and never a term that has its own note. The app checks every address and removes a link whose page does not exist, so write only addresses you are confident of.`;
+
 const HANDOFF_RE = /<handoff\b[^>]*>([\s\S]*?)(?:<\/handoff\s*>|$)/i;
 // The hand-off a reply holds: its text, or null.
 const parseHandoff = (text) => {
@@ -225,7 +227,7 @@ function buildMessages({ question, passages, history = [], folders = [], history
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
     : '(nothing in the part of the store the user selected matches)';
   const folderList = ['vault', ...folders].slice(0, 80).join('\n');
-  const system = `${rules?.trim() || DEFAULT_RULES}\n\n--- Looking things up ---\n${LOOKUP_PROMPT}${handOff ? `\n\n--- Handing off ---\n${HANDOFF_PROMPT}` : ''}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
+  const system = `${rules?.trim() || DEFAULT_RULES}\n\n--- Looking things up ---\n${LOOKUP_PROMPT}${handOff ? `\n\n--- Handing off ---\n${HANDOFF_PROMPT}` : ''}\n\n--- Outside links ---\n${OUTSIDE_LINKS_PROMPT}\n\n--- Command format ---\n${APPLY_FORMAT_PROMPT}\n\n--- Folders ---\n${folderList}`;
   const past = (historyTurns > 0 ? history.slice(-historyTurns) : []).map((h) => ({ role: h.role, content: h.text.slice(0, 1200) }));
   return [
     { role: 'system', content: system },

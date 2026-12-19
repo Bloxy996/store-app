@@ -37,8 +37,6 @@ A task lives in exactly one section; verified tasks are deleted.
   databases, boards, flowcharts, vector files, songs or timelines,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
-- **Chat: external link suggestions.** Chat suggests links to outside
-  pages for terms that may be unfamiliar; any site, not only Wikipedia.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
 - **Song editor: more like Online Sequencer.** Bring the music editor
@@ -70,6 +68,11 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Chat: outside links checked before Apply.** Run in Chrome on the local app with a stand-in backend, a scripted stand-in model and a stand-in for the check's reply: three links proposed, one reported missing and taken out of the changes, one "could not be checked", one "Loads", then Apply. The server's check itself was run by hand against real sites (Wikipedia, MDN, GitHub, a missing page, a made-up site, localhost and private addresses refused). Not run: the two together signed in with Google, a real model, phone width.
+  1. Signed in with Google, in Chat ask: "add outside links for unfamiliar terms in @[[a note]]".
+  2. Under the proposed changes, Outside links lists each address with Loads, No such page: link removed, or Could not be checked.
+  3. A removed link's words stay in the change as plain text. Apply, and open a link from the note.
 
 - **Chat: Send for each note.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: three notes named with @, one rate-limit reply waited out, two property changes collected, Apply. Not run: a folder reference, Stop part-way, more than 20 notes, a real model and its real limits, phone width.
   1. Chat, arrow beside Send → Send for each note.
