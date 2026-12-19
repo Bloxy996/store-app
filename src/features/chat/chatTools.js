@@ -1,7 +1,7 @@
 import { extractTags, parseFrontmatter } from '../../lib/markdownParse.js';
 import { resolveLinkTarget } from '../../lib/linkGraph.js';
 import { buildMentionMatcher, findMentions, unmadeLinkGroups } from '../../lib/linkReports.js';
-import { isTextSpark } from '../../lib/sparkStore.js';
+import { isTextSpark, sparkMediaKind } from '../../lib/sparkStore.js';
 
 // ---------------------------------------------------------------------------
 // What Chat can look up in the store by itself, between the question and
@@ -175,9 +175,10 @@ const LOOKUPS = [
   },
   {
     name: 'sparks',
-    args: 'category (optional), tag (optional), text (optional), from (optional row to start at)',
-    about: 'Sparks (one-line ideas) with their ids, filtered by category path, tag or contained text.',
-    run: (store, { category, tag, text, from }) => {
+    args: 'category (optional), tag (optional), text (optional), kind (optional: "text", "image", "audio" or "video"), from (optional row to start at)',
+    about: 'Sparks (one-line ideas, or pictures, audio clips or videos with a caption) with their ids, filtered by category path, tag, contained text or kind.',
+    run: (store, { category, tag, text, kind, from }) => {
+      const k = String(kind || '').toLowerCase().replace(/s$/, '');
       const cat = clean(category).toLowerCase();
       const t = String(tag || '').replace(/^#/, '').toLowerCase();
       const needle = String(text || '').toLowerCase();
@@ -185,7 +186,8 @@ const LOOKUPS = [
         (s) =>
           (!cat || (s.category || '').toLowerCase() === cat || (s.category || '').toLowerCase().startsWith(`${cat}/`)) &&
           (!t || (s.tags || []).some((x) => x.toLowerCase() === t)) &&
-          (!needle || (s.text || '').toLowerCase().includes(needle))
+          (!needle || (s.text || '').toLowerCase().includes(needle)) &&
+          (!k || (sparkMediaKind(s) || 'text') === k)
       );
       const start = Math.max(0, parseInt(from, 10) || 0);
       const shown = rows.slice(start, start + 80);
@@ -271,7 +273,7 @@ const LOOKUPS = [
 ];
 
 function sparkLine(s) {
-  const body = isTextSpark(s) ? s.text : `(${s.audioFileIds?.length ? 'audio' : 'image'} spark) ${s.text || ''}`;
+  const body = isTextSpark(s) ? s.text : `(${sparkMediaKind(s)} spark) ${s.text || ''}`;
   return `${s.id} | ${s.category || ''} | ${(s.tags || []).join(',')} | ${body}`;
 }
 

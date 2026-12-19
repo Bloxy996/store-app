@@ -13,7 +13,7 @@ import { SparkFinder } from './SparkFinder.jsx';
 // companion's SparkCaptureActivity, which closes the sheet / opens the app.
 const EMBED_SPARK = new URLSearchParams(window.location.search).get('embed') === 'spark';
 
-// Opened by sharing a picture, audio or text to the installed app (lib/sharedScreenshot.js)
+// Opened by sharing a picture, audio, a video or text to the installed app (lib/sharedScreenshot.js)
 // rather than by the companion: there is no sheet to close, so both ways
 // out lead to the full app.
 function leave(host) {
@@ -77,7 +77,7 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             }}
           />
           {!loaded && <div className="muted small">Loading your sparks…</div>}
-          {shared && isProxy(token) && shared.imageFiles.length + shared.audioFiles.length > 0 && <div className="muted small">What was shared was not attached: pictures and audio require direct Google sign-in.</div>}
+          {shared && isProxy(token) && shared.imageFiles.length + shared.audioFiles.length + shared.videoFiles.length > 0 && <div className="muted small">What was shared was not attached: pictures, audio and video require direct Google sign-in.</div>}
         </>
       )}
       {error && <div className="small" style={{ color: 'var(--danger)' }}>{error}</div>}

@@ -42,7 +42,7 @@ function DaySparks({ fileName, sparks, onOpenSpark, docked }) {
       {list.slice(0, DAY_SPARKS_SHOWN).map((s) => (
         <button key={s.id} className="day-spark" onClick={() => onOpenSpark?.(s.text ? { query: s.text.slice(0, 80) } : { id: s.id })} title="Show in Sparks">
           <time>{new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-          <span>{s.text || (s.audioFileIds?.length ? 'Audio' : s.imageFileIds?.length ? 'Picture' : '')}</span>
+          <span>{s.text || (s.videoFileIds?.length ? 'Video' : s.audioFileIds?.length ? 'Audio' : s.imageFileIds?.length ? 'Picture' : '')}</span>
           {s.category && <small>{s.category}</small>}
         </button>
       ))}

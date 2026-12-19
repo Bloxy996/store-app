@@ -1,8 +1,8 @@
 // What the browser can take from the screen for a spark, the site's
-// counterpart of the Sparks app's Screenshot and Phone sound buttons
-// (android/README.md). Both go through getDisplayMedia: the browser asks
+// counterpart of the Sparks app's Screenshot, Phone sound and Screen
+// recording buttons (android/README.md). All go through getDisplayMedia: the browser asks
 // which screen, window or tab to share. Phone browsers do not have it, so
-// neither is offered there.
+// none is offered there.
 const canCaptureScreen = () => !!navigator.mediaDevices?.getDisplayMedia;
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -52,4 +52,15 @@ async function playingSoundStream() {
   return new MediaStream(audio);
 }
 
-export { canCaptureScreen, takeScreenshot, playingSoundStream, stamp };
+// The picture of a screen, window or tab the person picks, with its sound
+// where the browser shares it (Chrome and Edge, with the box ticked).
+// Throws 'none' when they cancel.
+async function screenVideoStream() {
+  try {
+    return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+  } catch {
+    throw new Error('none');
+  }
+}
+
+export { screenVideoStream, canCaptureScreen, takeScreenshot, playingSoundStream, stamp };

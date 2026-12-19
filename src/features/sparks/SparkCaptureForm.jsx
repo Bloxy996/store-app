@@ -143,10 +143,11 @@ function CaptureReport({ report }) {
 // `suggestSimilar(text)` (optional) -> [{ spark, score }] or null: the
 // existing sparks most like the line being typed, shown live so a duplicate
 // is noticed before it is added. `initial` ({ imageFiles, audioFiles,
-// text }) fills in what was handed in from outside (the Android share
-// sheet); pictures win over clips, as a spark holds one kind. With one or more
+// videoFiles, text }) fills in what was handed in from outside (the Android share
+// sheet); pictures win over videos and videos over clips, as a spark holds one kind. With one or more
 // pictures attached the capture is one image spark and the text its caption;
-// with one or more audio clips (recorded or picked) it is one audio spark.
+// with one or more audio clips (recorded or picked) it is one audio spark,
+// with one or more videos one video spark.
 const SIMILAR_MIN_CHARS = 4;
 const SIMILAR_DELAY_MS = 450;
 
@@ -159,16 +160,20 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   const [linkedFileIds, setLinkedFileIds] = useState([]);
   const [imageFiles, setImageFiles] = useState([]);
   const [audioFiles, setAudioFiles] = useState([]);
+  const [videoFiles, setVideoFiles] = useState([]);
   useEffect(() => {
     if (!initial) return;
     if (initial.imageFiles?.length) setImageFiles(initial.imageFiles);
+    else if (initial.videoFiles?.length) setVideoFiles(initial.videoFiles);
     else if (initial.audioFiles?.length) setAudioFiles(initial.audioFiles);
     if (initial.text) setTextLines((t) => (t.trim() ? `${t.trimEnd()}\n${initial.text}` : initial.text));
   }, [initial]);
   const hasAudio = audioFiles.length > 0;
-  const [recording, setRecording] = useState(false);
-  // Pictures or clips: the capture is one spark and the text its caption.
-  const hasImages = imageFiles.length > 0 || hasAudio;
+  const hasVideo = videoFiles.length > 0;
+  // Which recorder is running: 'audio', 'video' or ''.
+  const [recording, setRecording] = useState('');
+  // Pictures, clips or videos: the capture is one spark and the text its caption.
+  const hasImages = imageFiles.length > 0 || hasAudio || hasVideo;
 
   // The line the caret is on is the spark being written.
   const [caretLine, setCaretLine] = useState('');
@@ -212,12 +217,13 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     setLinkedFileIds([]);
     setImageFiles([]);
     setAudioFiles([]);
+    setVideoFiles([]);
     setCaretLine('');
   };
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, tags });
+    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags });
     setReport(result?.report || null);
     reset();
   };
@@ -244,7 +250,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
         }}
         onSelect={(e) => trackCaret(e.target)}
         onPaste={(e) => {
-          const pasted = canAttachImages && !hasAudio ? imagesFromPaste(e) : [];
+          const pasted = canAttachImages && !hasAudio && !hasVideo && !recording ? imagesFromPaste(e) : [];
           if (!pasted.length) return;
           e.preventDefault();
           setImageFiles((f) => [...f, ...pasted]);
@@ -268,9 +274,10 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
       <div className="spark-capture-actions">
-        {/* A spark holds pictures or clips, not both; a take that is running is a clip. */}
-        {!hasAudio && !recording && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
-        {!imageFiles.length && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
+        {/* A spark holds pictures, clips or videos, one kind; a take that is running already counts as its kind. */}
+        {!hasAudio && !hasVideo && !recording && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
+        {!imageFiles.length && !hasVideo && recording !== 'video' && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={(on) => setRecording((r) => (on ? 'audio' : r === 'audio' ? '' : r))} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
+        {!imageFiles.length && !hasAudio && recording !== 'audio' && <SparkAudioPicker kind="video" files={videoFiles} onFiles={setVideoFiles} onRecording={(on) => setRecording((r) => (on ? 'video' : r === 'video' ? '' : r))} disabled={!canAttachImages} disabledWhy="Video requires direct Google sign-in" />}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {busy ? <IconLoader size={14} /> : null} Add
         </button>

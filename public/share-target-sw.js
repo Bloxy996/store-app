@@ -1,6 +1,6 @@
 // Loaded into the generated service worker (vite.config.js, workbox
 // importScripts). Receives what is shared to the installed app from the
-// Android share sheet (manifest share_target): pictures, audio files, or
+// Android share sheet (manifest share_target): pictures, audio files, videos, or
 // text. Each file is parked in a cache entry, the text in one more, and
 // the app is opened on the spark capture form, which picks them up
 // (src/lib/sharedScreenshot.js) and removes them.
@@ -18,7 +18,7 @@ self.addEventListener('fetch', (event) => {
         // A new share replaces one that was never picked up.
         await caches.delete(SHARE_CACHE);
         const cache = await caches.open(SHARE_CACHE);
-        const files = [...form.getAll('screenshot'), ...form.getAll('audio')].filter((f) => f && typeof f !== 'string' && f.size > 0);
+        const files = [...form.getAll('screenshot'), ...form.getAll('audio'), ...form.getAll('video')].filter((f) => f && typeof f !== 'string' && f.size > 0);
         await Promise.all(
           files.map((file, i) =>
             cache.put(`shared-file-${i}`, new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'shared') } }))

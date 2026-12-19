@@ -105,6 +105,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  align-items: flex-end;
 }
 
 .spark-file-input-hidden {
@@ -1303,4 +1304,13 @@ button.spark-tag-name:hover {
 .spark-image-pick .btn-secondary,
 .spark-audio-pick .btn-secondary {
   white-space: nowrap;
+}
+
+/* Video sparks: the audio sparks' layout with a picture. */
+.spark-video-player {
+  width: 320px;
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: var(--radius-sm);
+  background: #000;
 }

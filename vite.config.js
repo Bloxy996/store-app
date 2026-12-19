@@ -88,7 +88,7 @@ export default defineConfig({
         // derives them from `base` above, so this works at both '/' (local
         // dev) and '/<repo>/' (GitHub Pages project site) without edits.
         categories: ['productivity', 'utilities'],
-        // "Share" on a picture, an audio file or text (Android) offers the installed app; the
+        // "Share" on a picture, an audio file, a video or text (Android) offers the installed app; the
         // POST is answered by public/share-target-sw.js, which opens the
         // spark capture form with it attached or typed in.
         share_target: {
@@ -101,7 +101,8 @@ export default defineConfig({
             url: 'url',
             files: [
               { name: 'screenshot', accept: ['image/*'] },
-              { name: 'audio', accept: ['audio/*'] }
+              { name: 'audio', accept: ['audio/*'] },
+            { name: 'video', accept: ['video/*'] }
             ]
           }
         },
