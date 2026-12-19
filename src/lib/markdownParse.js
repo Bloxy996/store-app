@@ -193,10 +193,20 @@ function extractHeadings(content) {
 // code, links, addresses), keeping every index and line break.
 function maskNonProse(text) {
   const blank = (s) => s.replace(/[^\n]/g, '\u0000');
-  return text
-    .replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, blank)
-    // `(?![\s\S])` is the end of the text: with the m flag `$` is any line's end.
-    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:\n\1[^\n]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, blank)
+  // Fenced code line by line, as the renderer reads it: a fence may be indented, and one left open runs to the end.
+  let fence = null;
+  const fenced = (s) =>
+    s
+      .split('\n')
+      .map((line) => {
+        const mark = /^\s*(```|~~~)/.exec(line)?.[1];
+        if (!fence && !mark) return line;
+        if (!fence) fence = mark;
+        else if (mark === fence) fence = null;
+        return blank(line);
+      })
+      .join('\n');
+  return fenced(text.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, blank))
     .replace(/`[^`\n]*`/g, blank)
     .replace(/!?\[\[[^[\]]*\]\]/g, blank)
     .replace(/!?\[[^[\]\n]*\]\([^()\n]*\)/g, blank)
