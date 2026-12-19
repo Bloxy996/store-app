@@ -37,7 +37,7 @@ class SparkShareActivity : Activity() {
         if (uris.isEmpty()) return open()
         // Copied while this activity still holds the sender's read grant.
         Thread {
-            uris.forEachIndexed { n, uri -> takeIntoDraft(uri, n) }
+            uris.forEachIndexed { n, uri -> takeIntoDraft(uri, n, intent.type) }
             runOnUiThread { open() }
         }.start()
     }
