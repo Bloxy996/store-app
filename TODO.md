@@ -62,6 +62,9 @@ _(none)_
   2. New spark, Audio, pick an audio file: same result. The pencil on an audio spark adds and removes clips.
   3. Not checked: recording on a phone and in Safari.
 
+- **The asset library has a PDFs tab.** Run in Chrome on the local app with one PDF in the store: PDFs showed 1 and listed it, Other showed 0.
+  1. Open the asset library: PDFs are under the PDFs tab, no longer under Other; clicking one opens it in the PDF viewer.
+
 - **A PDF opens in a viewer inside its tab.** Run in Chrome on the local app with a 5-page PDF: the tab showed the browser's PDF viewer with page thumbnails, page number and zoom, filling the tab.
   1. Click a PDF in the file tree: it opens in the tab with the browser's PDF toolbar; scroll, zoom and download work.
   2. Not checked: a phone (it should show Open and Download buttons instead of the viewer), Safari and Firefox, a PDF of 50 MB or more.
