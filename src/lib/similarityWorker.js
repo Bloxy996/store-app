@@ -1,13 +1,13 @@
 // Web Worker that runs the similarity engine (statementsEngine.js: model
 // download, embeddings, sorting) off the main thread, so the page stays
 // responsive while thousands of sparks are processed. One job per message:
-//   in:  { id, op: 'sort' | 'place' | 'search' | 'rank' | 'lookup' | 'spell' | 'warm' | 'unread' | 'pack', ...args }
+//   in:  { id, op: 'sort' | 'place' | 'search' | 'rank' | 'lookup' | 'spell' | 'spellDocs' | 'warm' | 'unread' | 'pack', ...args }
 //   out: { id, progress: { label, done, total } }*, then { id, result } or { id, error }
 // It also asks the page to start and stop the workers that run the model
 // ({ helper: 'start' | 'stop', helperId, port }) and hears of their failures
 // ({ helperError: helperId, message }); see statementsEmbeddings.js.
 import { lookupMatches, placeOrder, semanticScores, similarityScores, sortOrder } from './statementsEngine.js';
-import { spellcheckPhrases } from './spellcheck.js';
+import { spellcheckDocs, spellcheckPhrases } from './spellcheck.js';
 import { embed, helperFailed, notSaved, packShared, unpackShared } from './statementsEmbeddings.js';
 
 self.onmessage = async ({ data }) => {
@@ -22,7 +22,8 @@ self.onmessage = async ({ data }) => {
     else if (op === 'search') result = await similarityScores(data.query, data.texts, null, onProgress);
     else if (op === 'rank') result = await semanticScores(data.query, data.texts, onProgress);
     else if (op === 'lookup') result = await lookupMatches(data.queries, data.texts, data.n, null, onProgress);
-    else if (op === 'spell') result = await spellcheckPhrases(data.phrases, onProgress);
+    else if (op === 'spell') result = await spellcheckPhrases(data.phrases, onProgress, data.known);
+    else if (op === 'spellDocs') result = await spellcheckDocs(data.docs, data.known, onProgress);
     // Reads texts ahead of need, giving way to any other job. `shared` are
     // files of vectors saved by another device; the result's `fresh` are
     // such files for the texts the model had to read here.

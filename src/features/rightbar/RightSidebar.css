@@ -218,3 +218,9 @@
   border-radius: 2px;
   padding: 0 1px;
 }
+.rs-spell-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 4px;
+}

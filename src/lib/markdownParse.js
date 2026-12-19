@@ -189,4 +189,20 @@ function extractHeadings(content) {
   return headings;
 }
 
-export { parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };
+// Blanks out the parts of a note that are not prose (frontmatter,
+// code, links, addresses), keeping every index and line break.
+function maskNonProse(text) {
+  const blank = (s) => s.replace(/[^\n]/g, '\u0000');
+  return text
+    .replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, blank)
+    // `(?![\s\S])` is the end of the text: with the m flag `$` is any line's end.
+    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:\n\1[^\n]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, blank)
+    .replace(/`[^`\n]*`/g, blank)
+    .replace(/!?\[\[[^[\]]*\]\]/g, blank)
+    .replace(/!?\[[^[\]\n]*\]\([^()\n]*\)/g, blank)
+    .replace(/<[^<>\n]+>/g, blank)
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, blank);
+}
+
+
+export { maskNonProse, parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };

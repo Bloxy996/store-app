@@ -115,7 +115,7 @@ function useSparkSimilarity(sparks, saveSparks, busy) {
   }, []);
 
   // Resolves to [{ phrase, issues: [{ word, suggestion }] }], or null.
-  const checkSpelling = useCallback((phrases) => run('Checking spelling', 'spell', { phrases }), [run]);
+  const checkSpelling = useCallback((phrases, known = []) => run('Checking spelling', 'spell', { phrases, known }), [run]);
 
   return useMemo(
     () => ({ job, error, sortSparks, findSimilar, lookupSimilar, suggestSimilar, checkSpelling, cancel: cancelSimilarityJobs }),

@@ -97,7 +97,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, selectable, sel
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, onTagRequestHandled, autoOpenCapture, page, triage, similarity, renameCategory, saveCategoryOrder }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, onTagRequestHandled, autoOpenCapture, page, triage, similarity, dictionary = [], renameCategory, saveCategoryOrder }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [importOpen, setImportOpen] = useState(false);
@@ -319,7 +319,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const checkSpelling = async () => {
     const targets = sortTargets.filter((s) => s.text);
     setSpelling(null);
-    const found = await similarity.checkSpelling(targets.map((s) => s.text));
+    const found = await similarity.checkSpelling(targets.map((s) => s.text), dictionary);
     // One result per text, in order (sparks never have blank text here).
     if (found) setSpelling(found.map((r, i) => ({ id: targets[i].id, issues: r.issues })).filter((r) => r.issues.length));
   };

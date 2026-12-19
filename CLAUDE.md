@@ -133,6 +133,8 @@ not a rule to route around.
 | Unmade links (near-duplicate names grouped), unlinked mentions, and the rewrites that repoint or link them (the Details sidebar's Links tab, `features/rightbar/LinkReports.jsx`; saved through `App.jsx`'s `rewriteNote`) | `lib/linkReports.js` |
 | Search matching + ranking (notes, structured files via `lib/fileText.js`, sparks; Meaning mode ranks `lib/passages.js` passages in the similarity worker) | `lib/search.js` |
 | Find and replace across notes (Search's Replace mode: `buildFindRegex`, `findMatches`, `replaceMatches`; `App.jsx`'s `rewriteNote` does the write) | `lib/search.js` |
+| Spell check: the dictionary and the checks (`spellcheckPhrases` for sparks, `spellcheckDocs` for files; run in the similarity worker) | `lib/spellcheck.js` |
+| Which words of a file are checked, replacing one (`proseWords`, `replaceWord`; skips what `markdownParse.js`'s `maskNonProse` masks). The user's dictionary is `dictionary` in `.store/workspace.json` | `lib/spellText.js` |
 | Split-pane tree math | `lib/paneTree.js` |
 | File-kind classification | `lib/vaultConfig.js` |
 | Offline root expansion / conflict-copy names | `lib/offlineRules.js` |

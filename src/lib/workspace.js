@@ -17,7 +17,8 @@
 //   { version: 1,
 //     projects: { [projectFolderId]: { icon, description } },
 //     codex: { kinds: [kind], byProject: { [projectFolderId]: [kind] } },
-//     timelines: { general: doc, [projectFolderId]: doc } }
+//     timelines: { general: doc, [projectFolderId]: doc },
+//     dictionary: [word] }   words added to the spelling dictionary
 //   doc = a timeline document (features/timeline/timelineState.js): one
 //   built-in timeline for General and one per project.
 // The file is written whole, so useWorkspace re-reads it before each save
@@ -88,6 +89,9 @@ function cleanKinds(list) {
     .filter(Boolean);
 }
 
+// The spelling dictionary: words the user added, lower case, sorted.
+const cleanWords = (list) => Array.from(new Set((Array.isArray(list) ? list : []).map((w) => String(w).trim().toLowerCase()).filter(Boolean))).sort();
+
 function parseWorkspace(text) {
   let raw = {};
   try {
@@ -114,7 +118,7 @@ function parseWorkspace(text) {
   Object.entries(raw.timelines || {}).forEach(([id, doc]) => {
     if (doc && typeof doc === 'object') timelines[id] = doc;
   });
-  return { version: 1, projects, codex: { v: NOTE_TYPES_VERSION, kinds, byProject }, timelines };
+  return { version: 1, projects, codex: { v: NOTE_TYPES_VERSION, kinds, byProject }, timelines, dictionary: cleanWords(raw.dictionary) };
 }
 
 // Two tabs or devices changed the file: `mine` is this tab's workspace,
@@ -137,7 +141,9 @@ function mergeWorkspaces(base, mine, theirs) {
     version: 1,
     projects: pickMap(base.projects, mine.projects, theirs.projects),
     codex: { v: NOTE_TYPES_VERSION, kinds: pick(base.codex.kinds, mine.codex.kinds, theirs.codex.kinds), byProject: pickMap(base.codex.byProject, mine.codex.byProject, theirs.codex.byProject) },
-    timelines: pickMap(base.timelines, mine.timelines, theirs.timelines)
+    timelines: pickMap(base.timelines, mine.timelines, theirs.timelines),
+    // Words either side added are kept; a word either side removed is gone.
+    dictionary: cleanWords([...(mine.dictionary || []), ...(theirs.dictionary || [])]).filter((w) => !(base.dictionary || []).includes(w) || ((mine.dictionary || []).includes(w) && (theirs.dictionary || []).includes(w)))
   };
 }
 
@@ -217,4 +223,4 @@ function codexEntryTemplate(kind, name) {
   return `---\n${TYPE_PROPERTY}: ${kind.id}\n${props ? `${props}\n` : ''}---\n# ${name}\n\n${headings}`;
 }
 
-export { mergeWorkspaces, PROJECTS_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };
+export { cleanWords, mergeWorkspaces, PROJECTS_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, WORKSPACE_FILE_NAME, GENERAL_SCOPE, CODEX_PROPERTY, TYPE_PROPERTY, CODEX_FOLDER_NAME, noteTypeId, DEFAULT_CODEX_KINDS, slug, cleanKinds, parseWorkspace, codexKindsFor, buildScope, codexEntryTemplate };
