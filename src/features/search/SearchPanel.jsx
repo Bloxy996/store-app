@@ -195,7 +195,10 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
       setReplacing(`Replacing… ${i + 1}/${jobs.length}`);
       try {
         let n = 0;
+        const listed = getBody(file.id) || '';
         const r = await onRewriteNote(file.id, (current) => {
+          // Only what was listed is replaced.
+          if (current !== listed) throw new Error('the note changed since the search; look at its matches again');
           const now = findMatches(current, findRe);
           if (match) {
             const same = now[match.n];
