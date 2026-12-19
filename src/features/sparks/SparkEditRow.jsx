@@ -2,29 +2,35 @@ import { useMemo, useState } from 'react';
 
 import { allSparkCategoryPaths, cleanCategoryPath, sanitizeSparkField } from '../../lib/sparkStore.js';
 import { CategoryField, NoteLinker } from './SparkCaptureForm.jsx';
+import { SparkAudioPicker } from './SparkAudio.jsx';
 import { SparkImagePicker, imagesFromPaste } from './SparkImages.jsx';
 
 // A spark opened for editing in the list: its text, category and linked
-// notes/files, and for an image spark its pictures (text is the caption).
-// `onSave(changes, newImageFiles)` gets the changed fields; the caller
-// uploads the new pictures and appends their ids. `uploadImages` being
+// notes/files, and for an image or audio spark its pictures or clips (text
+// is the caption). `onSave(changes, newImageFiles, newAudioFiles)` gets the
+// changed fields; the caller uploads the new files and appends their ids. `uploadImages` being
 // absent (no direct Google sign-in) leaves pictures removable only.
 function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddImages, onSave, onCancel }) {
   // The spark as it was when editing began.
   const [spark0] = useState(spark);
   const [links0] = useState(spark.linkedFileIds || []);
   const [images0] = useState(spark.imageFileIds || []);
-  const isImage = images0.length > 0;
+  const [audio0] = useState(spark.audioFileIds || []);
+  const isAudio = audio0.length > 0;
+  const isImage = !isAudio && images0.length > 0;
+  const [audioIds, setAudioIds] = useState(audio0);
+  const [audioFiles, setAudioFiles] = useState([]);
   const [imageIds, setImageIds] = useState(images0);
   const [imageFiles, setImageFiles] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [text, setText] = useState(spark.text);
   const [category, setCategory] = useState(spark.category);
   const [linkedFileIds, setLinkedFileIds] = useState(links0);
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
   const cleanText = sanitizeSparkField(text);
   const cleanCategory = cleanCategoryPath(category);
-  const canSave = !busy && !saving && cleanCategory && (isImage ? imageIds.length + imageFiles.length > 0 : cleanText);
+  const canSave = !busy && !saving && !recording && cleanCategory && (isAudio ? audioIds.length + audioFiles.length > 0 : isImage ? imageIds.length + imageFiles.length > 0 : cleanText);
   // Only what was changed here, so a save made elsewhere meanwhile (a
   // spelling fix, a move) is not undone by this one.
   const save = async () => {
@@ -34,9 +40,10 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
     if (category !== spark0.category) changes.category = cleanCategory;
     if (linkedFileIds !== links0) changes.linkedFileIds = linkedFileIds;
     if (imageIds !== images0) changes.imageFileIds = imageIds;
+    if (audioIds !== audio0) changes.audioFileIds = audioIds;
     setSaving(true);
     try {
-      await onSave(changes, imageFiles);
+      await onSave(changes, imageFiles, audioFiles);
     } finally {
       setSaving(false);
     }
@@ -45,12 +52,13 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
   return (
     <div className="spark-edit-row">
       {isImage && <SparkImagePicker token={token} ids={imageIds} files={imageFiles} onIds={setImageIds} onFiles={setImageFiles} disabled={!canAddImages} disabledWhy="Adding images requires direct Google sign-in" />}
+      {isAudio && <SparkAudioPicker token={token} ids={audioIds} files={audioFiles} onIds={setAudioIds} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAddImages} disabledWhy="Adding audio requires direct Google sign-in" />}
       <textarea
         className="spark-textarea"
         rows={2}
         autoFocus
-        aria-label={isImage ? 'Caption' : 'Spark text'}
-        placeholder={isImage ? 'Caption (optional)…' : undefined}
+        aria-label={isImage || isAudio ? 'Caption' : 'Spark text'}
+        placeholder={isImage || isAudio ? 'Caption (optional)…' : undefined}
         onPaste={(e) => {
           const pasted = isImage && canAddImages ? imagesFromPaste(e) : [];
           if (!pasted.length) return;

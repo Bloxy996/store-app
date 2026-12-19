@@ -282,6 +282,7 @@
   opacity: 0;
 }
 .spark-row:hover .spark-delete-btn,
+.spark-audio-card:hover .spark-delete-btn,
 .spark-delete-btn:focus-visible {
   opacity: 1;
 }
@@ -1234,4 +1235,72 @@ button.spark-tag-name:hover {
   .day-sparks.docked {
     padding: 8px 18px 10px;
   }
+}
+
+/* Audio sparks */
+.spark-audio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: var(--row-py) 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.spark-audio-card.selected {
+  background: var(--bg-2);
+}
+.spark-audio-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spark-audio-caption {
+  overflow-wrap: anywhere;
+}
+.spark-audio-body .spark-row-meta {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.spark-audio-clips,
+.spark-audio-pick,
+.spark-audio-pick-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.spark-audio-pick {
+  flex-basis: 100%;
+}
+.spark-audio-pick-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+.spark-audio-player {
+  height: 36px;
+  width: 280px;
+  max-width: 100%;
+}
+.spark-audio-load {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.spark-audio-recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.spark-audio-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger, #c0392b);
+}
+.spark-image-pick .btn-secondary,
+.spark-audio-pick .btn-secondary {
+  white-space: nowrap;
 }
