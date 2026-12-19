@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
-// Sparks — quick one-line captures (text, or one or more images with a
-// caption: an "image spark"), each
+// Sparks — quick one-line captures (text, or one or more images, audio
+// clips or videos with a caption: an image, audio or video spark), each
 // filed under a nested category (same "a/b/c" convention as tags) and
 // optionally linked to one or more vault notes/files.
 //
@@ -22,7 +22,8 @@
 //
 // `~meta` is an optional extra field, written only when a spark has triage
 // data: `~u=1;n=<noteFileId>;t=<tag>,<tag>;a=<audioFileId>,<audioFileId>`
-// (a: the clips of an audio spark, kept in spark-attachments like pictures;
+// (a: the clips of an audio spark, v: the videos of a video spark, both
+// kept in spark-attachments like pictures;
 // an old `k=<kind>` is read as a
 // tag, see SPARK_KINDS, and not written back;
 // u: waiting in the triage inbox; n: the note this spark was promoted to;
@@ -57,6 +58,10 @@ const SPARK_KINDS = [
   ['rule', 'setting rule']
 ];
 const SPARK_KIND_TAGS = Object.fromEntries(SPARK_KINDS);
+
+// The largest picture, clip or video a spark takes, on the site and from
+// the Sparks app (server/src/routes/sparks.js, SparkQueue.kt).
+const SPARK_MAX_FILE_BYTES = 200 * 1024 * 1024;
 
 const FIELD_SEP = '\t';
 const LINE_SEP = '\n';
@@ -103,10 +108,14 @@ function allSparkTags(sparks) {
 
 // An image spark's main content is its images; its text is their caption.
 // An audio spark's main content is its clips (`audioFileIds`); it is listed
-// under Audio even if it also has pictures.
-const isAudioSpark = (s) => (s?.audioFileIds?.length || 0) > 0;
-const isImageSpark = (s) => !isAudioSpark(s) && (s?.imageFileIds?.length || 0) > 0;
-const isTextSpark = (s) => !isAudioSpark(s) && !isImageSpark(s);
+// under Audio even if it also has pictures. A video spark's is its videos
+// (`videoFileIds`), listed under Video whatever else it has.
+const isVideoSpark = (s) => (s?.videoFileIds?.length || 0) > 0;
+const isAudioSpark = (s) => !isVideoSpark(s) && (s?.audioFileIds?.length || 0) > 0;
+const isImageSpark = (s) => !isVideoSpark(s) && !isAudioSpark(s) && (s?.imageFileIds?.length || 0) > 0;
+const isTextSpark = (s) => !isVideoSpark(s) && !isAudioSpark(s) && !isImageSpark(s);
+// 'video', 'audio', 'image', or '' for a text spark.
+const sparkMediaKind = (s) => (isVideoSpark(s) ? 'video' : isAudioSpark(s) ? 'audio' : isImageSpark(s) ? 'image' : '');
 
 function parseSparkFile(raw) {
   if (!raw) return [];
@@ -141,6 +150,7 @@ function parseSparkFile(raw) {
         linkedFileIds: (linkedIds || '').split(',').map((s) => s.trim()).filter(Boolean),
         imageFileIds: (imageIds || '').split(',').map((s) => s.trim()).filter(Boolean),
         audioFileIds: String(meta.a || '').split(',').map((s) => s.trim()).filter(Boolean),
+        videoFileIds: String(meta.v || '').split(',').map((s) => s.trim()).filter(Boolean),
         // The text itself may legitimately contain the field separator if a
         // very old/foreign line ever had one — rejoin defensively.
         text: rest.join(FIELD_SEP)
@@ -156,6 +166,7 @@ function sparkMetaField(s) {
   const tags = cleanSparkTags(s.tags);
   if (tags.length) parts.push(`t=${tags.join(',')}`);
   if (s.audioFileIds?.length) parts.push(`a=${s.audioFileIds.join(',')}`);
+  if (s.videoFileIds?.length) parts.push(`v=${s.videoFileIds.join(',')}`);
   return parts.length ? [`~${parts.join(';')}`] : [];
 }
 
@@ -300,11 +311,11 @@ function mergeSparkCopies(sparks, pairs) {
   return mergeSparkGroups(sparks, Array.from(groups.values()));
 }
 
-function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, tags }) {
+function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags }) {
   const cleanCategory = sanitizeSparkField(category);
   const cleanTags = cleanSparkTags(tags);
   const now = Date.now();
-  if (imageFileIds?.length || audioFileIds?.length) {
+  if (imageFileIds?.length || audioFileIds?.length || videoFileIds?.length) {
     return [
       {
         id: makeSparkId(),
@@ -313,6 +324,7 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileI
         linkedFileIds: linkedFileIds || [],
         imageFileIds: imageFileIds || [],
         audioFileIds: audioFileIds || [],
+        videoFileIds: videoFileIds || [],
         untriaged: true,
         tags: cleanTags,
         text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
@@ -351,6 +363,7 @@ function mergeSparks(sparks, ids) {
     noteId: first.noteId || others.find((s) => s.noteId)?.noteId || '',
     imageFileIds: Array.from(new Set(picked.flatMap((s) => s.imageFileIds || []))),
     audioFileIds: Array.from(new Set(picked.flatMap((s) => s.audioFileIds || []))),
+    videoFileIds: Array.from(new Set(picked.flatMap((s) => s.videoFileIds || []))),
     tags: cleanSparkTags(picked.flatMap((s) => s.tags || [])),
     linkedFileIds: Array.from(new Set(picked.flatMap((s) => s.linkedFileIds || [])))
   };
@@ -535,7 +548,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { isImageSpark, isAudioSpark, isTextSpark, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

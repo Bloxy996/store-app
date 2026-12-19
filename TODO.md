@@ -40,10 +40,12 @@ A task lives in exactly one section; verified tasks are deleted.
   are removed. Which features: not looked into yet.
 - **Song editor: your own instruments.** Upload your own instruments and
   use them in a song.
-- **Video sparks.** A spark whose content is a video, captured from a
-  file, a screen recording or the camera, on the site and in the Sparks
-  app; sharing a video to the app then opens the panel with it attached
-  (pictures, audio and text already do).
+- **Video sparks in the Sparks app.** Video from a file, a screen
+  recording or the camera in the app's panel, and sharing a video to
+  it (the site has them).
+- **Video sparks: Similar, Sort, Place and Dedupe.** Image and audio
+  sparks have them; video would need frames sampled for the picture
+  model, or a third model.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -57,6 +59,11 @@ _(none)_
 
 ## Verify
 
+- **Video sparks on the site.** Run in Chrome on the local app with stand-ins for the upload, the browser's screen picker and the camera: Record screen and Record camera each gave a clip, both saved as one video spark and played from the Video view; the pencil listed both. Not run: the browser's real picker and a real camera, picking a video file, a phone, sharing a video to the installed site, the 200 MB stop, your real store.
+  1. Sparks → New spark → Record screen: pick a window, wait, Stop: the video is attached and plays. Record camera does the same from the webcam.
+  2. Video: pick a video file. Add: it is under the Video view, with Play; the pencil adds and removes videos.
+  3. On a phone, Record camera opens the camera in video mode.
+  4. Reinstall the site on Android and share a video to store: the form opens with it attached.
 - **Site: Screenshot, Photo, Record what's playing; shared audio and text.** Run in Chrome on the local app with a stand-in for the browser's screen picker: Screenshot attaches a picture, Record what's playing gives a 3-second clip that plays. The installed site's share was run in two halves (a posted form is parked and the form opens; parked text is typed in). Not run: the browser's real picker, Photo, a real share from Android, saving to the real store.
   1. On a computer, Sparks → New spark → Screenshot: the browser asks what to share; pick a window. A picture of it is attached.
   2. Record what's playing: pick a tab that is playing sound and tick "Also share tab audio", then Stop: the clip plays. Picking a window with no sound says there is nothing to record.

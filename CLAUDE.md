@@ -236,13 +236,18 @@ caption. Both are stored tab-separated in `.store/spark.txt`
 one screenshot id, so old screenshot sparks are image sparks); pictures
 go to `.store/spark-attachments/` as normal Drive image uploads
 (`useSparks.js`'s `uploadSparkImages`). The Sparks list has a Text /
-Images / Audio switch for the current selection; image sparks render as a card
+Images / Audio / Video switch for the current selection; image sparks render as a card
 grid with a full-size viewer (`features/sparks/SparkImages.jsx`). An
 **audio spark** has one or more clips (`audioFileIds`, kept in the `~meta`
 field as `a=id,id`; `isAudioSpark`), recorded in the capture form or
 picked as files, uploaded to the same attachments folder and shown as
 rows with a player per clip, fetched on Play
-(`features/sparks/SparkAudio.jsx`). A spark has pictures or clips, not both. The
+(`features/sparks/SparkAudio.jsx`). A **video spark** is the same with
+videos (`videoFileIds`, `v=id,id` in `~meta`; `isVideoSpark`), picked,
+or recorded from the screen or the camera; it reuses the audio picker,
+recorder and card (`kind="video"`) and has no similarity tools. A spark
+holds one kind (`sparkMediaKind`): pictures, clips or videos. A file is
+at most `SPARK_MAX_FILE_BYTES` (200 MB, the server's limit too). The
 Lookup and Spelling only see text sparks. In the Images and Audio views
 Similar, Sort, Place and Dedupe go by the files themselves:
 `lib/mediaSimilarity.js` (main thread: fetches blobs, decodes clips to

@@ -63,7 +63,7 @@ function SparkFinder({ sparks, busy, saveSparks, deleteSpark }) {
             </div>
           ) : (
             <button className="spark-finder-row" key={s.id} onClick={() => setEditing({ id: s.id, text: s.text, category: s.category })}>
-              <span className="spark-finder-text">{s.text || (s.audioFileIds?.length ? '(audio)' : `(${s.imageFileIds.length} image${s.imageFileIds.length === 1 ? '' : 's'})`)}</span>
+              <span className="spark-finder-text">{s.text || (s.videoFileIds?.length ? '(video)' : s.audioFileIds?.length ? '(audio)' : `(${s.imageFileIds.length} image${s.imageFileIds.length === 1 ? '' : 's'})`)}</span>
               <span className="spark-finder-cat">{s.category}</span>
             </button>
           )

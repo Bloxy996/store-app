@@ -1,5 +1,5 @@
 // What public/share-target-sw.js parked when something was shared to the
-// installed app: resolves to { imageFiles, audioFiles, text }, or null if
+// installed app: resolves to { imageFiles, audioFiles, videoFiles, text }, or null if
 // there is nothing; the parked copies are removed once read.
 const SHARE_CACHE = 'store-share-target';
 
@@ -10,6 +10,7 @@ async function readShared() {
   const cache = await caches.open(SHARE_CACHE);
   const imageFiles = [];
   const audioFiles = [];
+  const videoFiles = [];
   let text = '';
   const keys = await cache.keys();
   // In the order they were shared (shared-file-0, -1, …).
@@ -26,9 +27,10 @@ async function readShared() {
     const file = new File([blob], decodeURIComponent(res.headers.get('X-File-Name') || 'shared'), { type });
     if (type.startsWith('image/')) imageFiles.push(file);
     else if (type.startsWith('audio/')) audioFiles.push(file);
+    else if (type.startsWith('video/')) videoFiles.push(file);
   }
   await caches.delete(SHARE_CACHE);
-  return imageFiles.length || audioFiles.length || text ? { imageFiles, audioFiles, text } : null;
+  return imageFiles.length || audioFiles.length || videoFiles.length || text ? { imageFiles, audioFiles, videoFiles, text } : null;
 }
 
 // Read once per page load: every caller gets the same answer.

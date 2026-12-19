@@ -17,7 +17,8 @@ import {
   parseSparkFile,
   renameInCategoryOrder,
   renameSparkCategory,
-  serializeSparkFile
+  serializeSparkFile,
+  SPARK_MAX_FILE_BYTES
 } from '../lib/sparkStore.js';
 import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/sortedCategories.js';
 
@@ -254,13 +255,16 @@ function useSparks(token, folder, sync) {
   // more new sparks (see buildSparksFromCapture for the split-vs-single
   // rule) and uploads the images, if any, first.
   const addSparkCapture = useCallback(
-    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, tags }) => {
+    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags }) => {
       setBusy(true);
       setError('');
       try {
+        // Files shared to the installed site get here without the pickers' check.
+        if ([imageFiles, audioFiles, videoFiles].some((list) => list?.some((f) => f.size > SPARK_MAX_FILE_BYTES))) throw new Error('A file is over 200 MB, the most one spark file can be. Remove it and save again.');
         const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles) : [];
         const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles) : [];
-        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, tags });
+        const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles) : [];
+        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
