@@ -26,8 +26,8 @@ function useVaultSync(token, folder) {
   // hands them the new list.
   const filesRef = useRef(filesMeta);
   const setFilesMeta = useCallback((next) => {
-    filesRef.current = next;
-    setFilesState(next);
+    filesRef.current = typeof next === 'function' ? next(filesRef.current) : next;
+    setFilesState(filesRef.current);
   }, []);
   const [foldersMeta, setFoldersMeta] = useState([]);
   // The vault's internal `.store/` folder (spark.txt + attachments) and its
