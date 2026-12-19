@@ -35,13 +35,20 @@ fun Context.mediaIntent(what: String): Intent =
     Intent(this, SparkMediaActivity::class.java).putExtra(DO, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 // Copies a picked picture or clip into the draft; anything else is left out.
-// `saidType` is what the sender called it, used when its provider only
-// reports a generic type (or none).
+// Its exact type is what its provider reports, or else what the sender
+// shared it as (`saidType`), or else what its file name ends in; a file
+// known only as "image/*" is left out rather than given a guessed format.
 fun Context.takeIntoDraft(uri: Uri, n: Int, saidType: String? = null) {
-    val isMedia = { type: String? -> type != null && (type.startsWith("image/") || type.startsWith("audio/")) }
-    val mime = listOf(contentResolver.getType(uri), saidType).firstOrNull { isMedia(it) && !it!!.endsWith("/*") }
-        ?: listOf(contentResolver.getType(uri), saidType).firstOrNull(isMedia)?.let { if (it.startsWith("image/")) "image/jpeg" else "audio/mpeg" }
-        ?: return
+    val byName = try {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
+    }?.substringAfterLast('.', "")?.lowercase()?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+    val mime = listOf(contentResolver.getType(uri), saidType, byName).firstOrNull {
+        it != null && (it.startsWith("image/") || it.startsWith("audio/")) && !it.endsWith("/*")
+    } ?: return
     val kind = if (mime.startsWith("image/")) "image" else "audio"
     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
     val file = File(SparkQueue.pendingDir(this), "$kind-${System.currentTimeMillis()}-$n.$ext")
