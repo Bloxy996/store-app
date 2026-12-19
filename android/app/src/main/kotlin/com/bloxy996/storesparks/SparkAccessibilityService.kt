@@ -132,8 +132,17 @@ class SparkAccessibilityService : AccessibilityService() {
         if (panel != null) return
         val screen = resources.displayMetrics
         val view = buildSparkPanel(this) { closePanel() }
+        val width = minOf(screen.widthPixels - px(24), px(420))
+        // Above the keyboard once the panel knows its height and the
+        // keyboard's; until then, the top half of the screen.
+        fun room(v: View? = null): Int {
+            val ime = if (android.os.Build.VERSION.SDK_INT >= 30) v?.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0 else 0
+            val keyboard = if (ime > 0) ime else screen.heightPixels * 45 / 100
+            return screen.heightPixels - keyboard - (v?.height?.takeIf { it > 0 } ?: px(220))
+        }
+        val at = savedPanelOffset(this, width, room())
         val params = WindowManager.LayoutParams(
-            minOf(screen.widthPixels - px(24), px(420)),
+            width,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             // Focusable, so the keyboard works; taps outside still reach the
@@ -142,15 +151,25 @@ class SparkAccessibilityService : AccessibilityService() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = px(64)
+            x = at.first
+            y = px(64) + at.second
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
         }
         view.setOnTouchListener { _, e ->
             if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) closePanel()
             false
         }
+        view.place = { dx, dy ->
+            panelOffset(this, width, room(view), dx, dy).also {
+                params.x = it.first
+                params.y = px(64) + it.second
+                if (panel === view) windows.updateViewLayout(view, params)
+            }
+        }
         windows.addView(view, params)
         panel = view
+        // The keyboard came up or the panel grew: move it back into view.
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.post { if (panel === view) view.place?.invoke(SparkQueue.prefs(this).getInt("panelDX", 0), SparkQueue.prefs(this).getInt("panelDY", 0)) } }
         view.focusText()
     }
 

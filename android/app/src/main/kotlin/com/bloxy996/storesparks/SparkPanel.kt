@@ -11,6 +11,7 @@ import android.text.TextWatcher
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -29,6 +30,7 @@ import android.widget.TextView
 // AppCompat. Greys match src/styles/theme.css.
 //
 // What is typed is kept as a draft, so closing the panel loses nothing.
+// Dragging its top bar moves it; panelOffset keeps it on the screen.
 // ---------------------------------------------------------------------------
 private const val BG = 0xFF262626.toInt()
 private const val BG_FIELD = 0xFF1E1E1E.toInt()
@@ -51,10 +53,37 @@ class SparkPanelView(context: Context, private val onClose: () -> Unit) : Linear
     lateinit var textBox: EditText
         internal set
 
+    // Set by the owner: moves the panel to this offset from its starting
+    // spot and returns the offset it actually took (kept on screen).
+    var place: ((Int, Int) -> Pair<Int, Int>)? = null
+        set(value) {
+            field = if (value == null) null else { dx, dy -> value(dx, dy).also { at = it } }
+        }
+
+    // Where it sits now, which the keyboard can make differ from the saved spot.
+    var at: Pair<Int, Int>? = null
+        private set
+
     fun focusText() {
         textBox.requestFocus()
         textBox.post { context.getSystemService(InputMethodManager::class.java).showSoftInput(textBox, InputMethodManager.SHOW_IMPLICIT) }
     }
+}
+
+// The offset (from top centre, 64dp down) a panel of this width may sit
+// at. `room` is the height it has to stay inside: the screen above the
+// keyboard, less its own height.
+fun panelOffset(context: Context, width: Int, room: Int, dx: Int, dy: Int): Pair<Int, Int> {
+    val m = context.resources.displayMetrics
+    val side = maxOf(0, (m.widthPixels - width) / 2)
+    val top = (64 * m.density).toInt()
+    val high = (24 * m.density).toInt() - top
+    return dx.coerceIn(-side, side) to dy.coerceIn(high, maxOf(high, room - top))
+}
+
+fun savedPanelOffset(context: Context, width: Int, room: Int): Pair<Int, Int> {
+    val p = SparkQueue.prefs(context)
+    return panelOffset(context, width, room, p.getInt("panelDX", 0), p.getInt("panelDY", 0))
 }
 
 private fun box(color: Int, stroke: Int?, radius: Float) = GradientDrawable().apply {
@@ -114,6 +143,26 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     }
     val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     header.addView(status, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    // The top bar is the handle: drag it to move the panel. The spot is kept.
+    status.minHeight = px(30)
+    status.gravity = Gravity.CENTER_VERTICAL
+    var downX = 0f
+    var downY = 0f
+    var fromX = 0
+    var fromY = 0
+    status.setOnTouchListener { _, e ->
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX; downY = e.rawY
+                fromX = panel.at?.first ?: prefs.getInt("panelDX", 0); fromY = panel.at?.second ?: prefs.getInt("panelDY", 0)
+            }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                val at = panel.place?.invoke(fromX + (e.rawX - downX).toInt(), fromY + (e.rawY - downY).toInt())
+                if (at != null && e.actionMasked == MotionEvent.ACTION_UP) prefs.edit().putInt("panelDX", at.first).putInt("panelDY", at.second).apply()
+            }
+        }
+        true
+    }
     header.addView(pill(context.getString(R.string.panel_more), false) {
         onClose()
         context.startActivity(context.captureIntent())
