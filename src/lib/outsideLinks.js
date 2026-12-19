@@ -48,7 +48,14 @@ function dropLinks(changes, urls) {
     creates: changes.creates.map((c) => ({ ...c, content: unlink(c.content, urls) })),
     sparks: changes.sparks.map((s) => ({ ...s, text: unlink(s.text, urls) })),
     updates: changes.updates
-      .map((up) => ({ ...up, changes: up.changes.map((c) => ({ ...c, replace: unlink(c.replace, urls) })).filter((c) => c.replace !== c.search) }))
+      .map((up) => ({ ...up, changes: up.changes
+          .map((c) => {
+            // An address the old text already had is not this proposal's to remove.
+            const had = new Set(urlsIn(c.search));
+            return { ...c, replace: unlink(c.replace, urls.filter((u) => !had.has(u))) };
+          })
+          .filter((c) => c.replace !== c.search)
+      }))
       .filter((up) => up.changes.length),
     actions: (changes.actions || []).map((a) => (a.type === 'edit-spark' && a.text != null ? { ...a, text: unlink(a.text, urls) } : a))
   };
