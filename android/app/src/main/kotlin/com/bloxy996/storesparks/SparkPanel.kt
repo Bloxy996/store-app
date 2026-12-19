@@ -264,6 +264,8 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     setImageBitmap(thumbnail(path, px(40)))
                 }, LinearLayout.LayoutParams(px(40), px(40)))
+            } else if (files.getJSONObject(i).getString("kind") == "video") {
+                chip.addView(label("▶ " + context.getString(R.string.panel_video_chip), TEXT).apply { setPadding(px(6), 0, px(2), 0) })
             } else {
                 chip.addView(label("♪ " + context.getString(R.string.panel_clip), TEXT).apply { setPadding(px(6), 0, px(2), 0) })
             }
@@ -283,6 +285,9 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         isHorizontalScrollBarEnabled = false
         addView(tools)
     }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    // The video buttons, on a row of their own so none is off the edge.
+    val videoTools = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    panel.addView(videoTools, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
     fun go(what: String) {
         onClose()
         context.startActivity(context.mediaIntent(what))
@@ -294,8 +299,11 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         if (seconds == shownAt) return
         shownAt = seconds
         tools.removeAllViews()
+        videoTools.removeAllViews()
+        videoTools.visibility = if (since > 0) View.GONE else View.VISIBLE
+        var row = tools
         fun add(label: Int, filled: Boolean = false, onClick: () -> Unit) =
-            tools.addView(pill(context.getString(label), filled, onClick).apply { minHeight = px(30); textSize = 12f },
+            row.addView(pill(context.getString(label), filled, onClick).apply { minHeight = px(30); textSize = 12f },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
         if (since > 0) {
             add(R.string.panel_stop, true) { SparkRecordService.stop(context) }
@@ -315,6 +323,9 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         add(R.string.panel_file) { go(DO_FILE) }
         add(R.string.panel_record) { go(DO_MIC) }
         if (Build.VERSION.SDK_INT >= 29) add(R.string.panel_phone_sound) { go(DO_PHONE) }
+        row = videoTools
+        add(R.string.panel_video) { go(DO_VIDEO) }
+        if (Build.VERSION.SDK_INT >= 29) add(R.string.panel_screen_rec) { go(DO_SCREEN) }
     }
     // While the panel is up: follow the draft's attachments (a recording
     // that ended adds one) and count a running recording's seconds.
