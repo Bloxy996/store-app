@@ -272,7 +272,12 @@ Phone link: the Android panel has no browser session, so
 cookie-authed: the refresh token, the `.store` folder id and
 `spark.txt`'s id sealed with
 `SESSION_SECRET`) and accepts `POST /api/sparks/append` and
-`GET /api/sparks/categories` with that key as a Bearer token. Each append
+`GET /api/sparks/categories` with that key as a Bearer token. An image or audio spark from the panel
+(photo, screenshot, picked file, microphone or phone-sound recording:
+`SparkMediaActivity.kt`, `SparkRecordService.kt`) first uploads each file
+through `POST /api/sparks/upload-session` (a one-time Drive upload URL
+into `.store/spark-attachments/`; the bytes never pass through the
+server), then names the ids in the append. Each append
 creates a new `.store/spark-inbox-*.txt` file, never touching `spark.txt`,
 because the web app rewrites `spark.txt` whole. Inbox files are written
 once and never changed, so no save can overwrite another. `useSparks.js`

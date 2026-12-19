@@ -53,8 +53,31 @@ it anywhere; it settles on the nearer side edge and remembers the spot.
 Tap it and a native panel (`SparkPanel.kt`) opens over the app you are in
 with the keyboard up: a text box (each line is its own spark), a category
 box with your recent categories as chips, **Save** and **Save + new**.
-No Chrome and no page load. **More** opens the web sheet (Find, edit,
-screenshots). What you type is kept as a draft if you close the panel. Drag the
+No Chrome and no page load. Under the category, five buttons attach a
+picture or a clip, which makes the spark an image or audio spark with
+what you typed as its caption (pictures and clips together are saved as
+two sparks):
+
+- **Photo** opens the camera app.
+- **Screenshot** takes a picture of the app underneath, without the panel
+  and the bubble. Android 11 or newer, and the bubble's accessibility
+  service must be on; after updating from a version without it, turn the
+  service off and on once.
+- **File** picks pictures and audio files.
+- **Record** records the microphone (asks for the permission the first
+  time). It keeps going with the panel closed; **Stop** is in the panel
+  and in the notification. Longest clip: 30 minutes.
+- **Phone sound** records what the phone is playing (Android 10 or
+  newer). Android asks every time. Apps can refuse to be recorded, and
+  most music and video streaming apps do: those come out silent. Calls
+  are never recorded.
+
+They wait on the phone like text does and upload when it is online: each
+file goes straight to Drive through a one-time address from
+`POST /api/sparks/upload-session`, into `.store/spark-attachments/`.
+The site does not have Screenshot, Photo and Phone sound yet (`TODO.md`).
+
+**More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
 panel by its top bar to move it; it opens there next time (also from
 the widget and the tile).
 

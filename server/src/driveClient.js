@@ -161,7 +161,8 @@ async function startUpload(accessToken, folderId, name, mimeType, size, origin) 
       'Content-Type': 'application/json; charset=UTF-8',
       'X-Upload-Content-Type': type,
       'X-Upload-Content-Length': String(size),
-      Origin: origin
+      // A caller that is not a browser (the Android companion) sends none.
+      ...(origin ? { Origin: origin } : {})
     }),
     body: JSON.stringify({ name, parents: [folderId], mimeType: type })
   });
@@ -199,6 +200,15 @@ async function createFolder(accessToken, parentId, name) {
   });
   if (!res.ok) throw driveError(res, 'Drive folder create failed');
   return res.json();
+}
+
+// The id of a folder's child folder with this name, made if there is none.
+async function ensureChildFolder(accessToken, parentId, name) {
+  const q = encodeURIComponent(`'${parentId}' in parents and name = '${name.replace(/['\\]/g, '\\$&')}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const res = await fetch(`${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('files(id)')}&pageSize=1&${DRIVE_ALL_DRIVES}`, { headers: authHeaders(accessToken) });
+  if (!res.ok) throw driveError(res, 'Drive folder list failed');
+  const found = (await res.json()).files?.[0]?.id;
+  return found || (await createFolder(accessToken, parentId, name)).id;
 }
 
 async function renameItem(accessToken, id, newName) {
@@ -246,6 +256,7 @@ export {
   uploadBinary,
   startUpload,
   createFolder,
+  ensureChildFolder,
   renameItem,
   moveItem,
   trashItem,

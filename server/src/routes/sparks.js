@@ -30,6 +30,15 @@ const router = Router();
 
 const MAX_SPARKS_PER_CALL = 500;
 const MAX_TEXT = 20000;
+const MAX_FILES_PER_SPARK = 20;
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+// Same folder name as src/lib/sparkStore.js's SPARK_ATTACHMENTS_FOLDER_NAME.
+const ATTACHMENTS_FOLDER = 'spark-attachments';
+const attachmentFolders = new Map(); // `.store` folder id -> its attachments folder id
+
+// Drive file ids of a spark's pictures or clips; anything else is dropped
+// so nothing can break out of its field in the line.
+const fileIds = (list) => (Array.isArray(list) ? list : []).filter((id) => typeof id === 'string' && /^[\w-]{10,100}$/.test(id)).slice(0, MAX_FILES_PER_SPARK);
 
 // Access tokens per key, so a burst of saves refreshes once. Lost on a
 // restart or a cold serverless start, which only costs one refresh.
@@ -106,10 +115,14 @@ router.post('/api/sparks/append', express.json({ limit: '2mb' }), requireLinkKey
     incoming.forEach((s) => {
       const id = clean(s?.id, 64);
       const text = clean(s?.text, MAX_TEXT);
-      if (!id || !text || have.has(id)) return;
+      // An image or audio spark: its text is the caption and may be empty.
+      const images = fileIds(s?.imageFileIds);
+      const audio = fileIds(s?.audioFileIds);
+      if (!id || (!text && !images.length && !audio.length) || have.has(id)) return;
       have.add(id);
-      // id, createdAt, category, links, screenshot, ~meta (in the Inbox), text
-      lines.push([id, Number(s.createdAt) || Date.now(), clean(s.category, 200), '', '', '~u=1', text].join('\t'));
+      // id, createdAt, category, links, pictures, ~meta (in the Inbox; clips), text
+      const meta = `~u=1${audio.length ? `;a=${audio.join(',')}` : ''}`;
+      lines.push([id, Number(s.createdAt) || Date.now(), clean(s.category, 200), '', images.join(','), meta, text].join('\t'));
     });
     if (lines.length) {
       const name = `spark-inbox-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.txt`;
@@ -118,6 +131,32 @@ router.post('/api/sparks/append', express.json({ limit: '2mb' }), requireLinkKey
     res.json({ ok: true, saved: lines.length });
   } catch (err) {
     fail(res, err, 'Spark save failed');
+  }
+});
+
+// A picture or clip for a spark: opens a Drive upload into
+// `.store/spark-attachments/` and returns its one-time URL. The phone sends
+// the bytes straight to Drive (a request body here is capped at about
+// 4.5 MB on Vercel) and gets the new file's id back from Drive, which it
+// then names in /api/sparks/append.
+router.post('/api/sparks/upload-session', express.json(), requireLinkKey, async (req, res) => {
+  const name = clean(req.body?.name, 200).replace(/[\\/]/g, '_');
+  const mimeType = clean(req.body?.mimeType, 100);
+  const size = Number(req.body?.size);
+  if (!name || !/^(image|audio)\/[\w.+-]+$/.test(mimeType) || !Number.isInteger(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
+    res.status(400).json({ error: 'Needs a name, an image or audio type, and a size' });
+    return;
+  }
+  try {
+    let folder = attachmentFolders.get(req.link.f);
+    if (!folder) {
+      folder = await drive.ensureChildFolder(req.accessToken, req.link.f, ATTACHMENTS_FOLDER);
+      attachmentFolders.set(req.link.f, folder);
+    }
+    res.json({ url: await drive.startUpload(req.accessToken, folder, name, mimeType, size) });
+  } catch (err) {
+    attachmentFolders.delete(req.link.f);
+    fail(res, err, 'Spark upload failed');
   }
 });
 
