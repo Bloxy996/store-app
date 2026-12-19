@@ -666,6 +666,23 @@ export default function App() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, folder, workspaceStore.loaded]);
+  // Rewrites a note's text from outside the editor (Search's Replace):
+  // `change(current)` returns the new text. -> { before, after }. Throws
+  // when the note has unsaved edits or the save fails.
+  const rewriteNote = useCallback(
+    async (fileId, change) => {
+      const buf = buffersRef.current[fileId];
+      if (buf?.dirty) throw new Error('unsaved changes open in the editor; save it first');
+      const before = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
+      const after = change(before);
+      if (after !== before) {
+        await writeNoteText(fileId, after);
+        vaultIndex.updateBody(fileId, after);
+      }
+      return { before, after };
+    },
+    [token, writeNoteText, vaultIndex]
+  );
   // Sets one frontmatter property of a note from outside the editor (the
   // Codex table). Throws when the note has unsaved edits or the save fails.
   const propertyWrites = useRef(new Map()); // fileId -> the last queued write, so two cell edits of one note run in turn
@@ -2296,6 +2313,7 @@ export default function App() {
                 indexVersion={vaultIndex.version}
                 sparks={sparks.sparks}
                 getFileContent={chatPage.getFileContent}
+                onRewriteNote={token ? rewriteNote : null}
                 onOpenSpark={(request) => {
                   setSparkFocusFileId(null);
                   setSparkTagRequest(request);
