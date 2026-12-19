@@ -80,7 +80,7 @@ _(none)_
 
 ## Verify
 
-- **Find and replace across notes (Search → Replace).** Run in Chrome on the local app with a stand-in backend (3 notes): one match, Replace all, Undo, whole word, a regular expression with `$1`, and a bad pattern's message. Not run: a real store on Drive, phone width, a note open with unsaved edits.
+- **Find and replace across notes (Search → Replace).** Run in Chrome on the local app with a stand-in backend (3 notes): one match, Replace all, Undo, a regular expression with `$1`, and a bad pattern's message; whole word was run in a script only. Not run: a real store on Drive, phone width, a note open with unsaved edits.
   1. Open Search in the sidebar, pick Replace, type a word that is in several notes: every match is listed, nothing has changed yet.
   2. Type a replacement: each line shows the old text struck through and the new text beside it.
   3. Press Replace on one line, then open that note: only that match changed.
