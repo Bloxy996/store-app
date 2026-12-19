@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
+import { IconAudio, IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isImageSpark, makeSparkId, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
+import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, makeSparkId, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 import { SparkEditRow } from './SparkEditRow.jsx';
+import { SparkAudioCard } from './SparkAudio.jsx';
 import { SparkImageCard, SparkLightbox } from './SparkImages.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
@@ -117,21 +118,26 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
   const removeTag = useCallback((id, tag) => saveSparks(sparksRef.current.map((s) => (s.id === id ? removeSparkTag(s, tag) : s))), [saveSparks]);
   const [editingId, setEditingId] = useState(null);
-  const saveEdit = async (id, changes, newImageFiles = []) => {
+  const saveEdit = async (id, changes, newImageFiles = [], newAudioFiles = []) => {
     const added = newImageFiles.length ? await uploadSparkImages(newImageFiles) : [];
+    const addedAudio = newAudioFiles.length ? await uploadSparkImages(newAudioFiles) : [];
     await saveSparks(
       sparksRef.current.map((s) => {
         if (s.id !== id) return s;
         const next = { ...s, ...changes };
         if (added.length) next.imageFileIds = [...(next.imageFileIds || []), ...added];
+        if (addedAudio.length) next.audioFileIds = [...(next.audioFileIds || []), ...addedAudio];
         return next;
       })
     );
     setEditingId(null);
   };
-  // 'text' or 'images': which sparks of the current selection are listed.
+  // 'text', 'images' or 'audio': which sparks of the current selection are listed.
   const [view, setView] = useState('text');
   const images = view === 'images';
+  const audio = view === 'audio';
+  // Pictures or clips: the text tools (similarity, dedupe, spelling) are hidden.
+  const media = images || audio;
   // The image spark open in the full-size viewer: { id, at }.
   const [viewing, setViewing] = useState(null);
   const viewImage = useCallback((id, at) => setViewing({ id, at }), []);
@@ -155,9 +161,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     setActiveCategory((tagRequest.id && tagged[0]?.category) || ALL);
     setQuery(tagRequest.query || '');
     // Only leave the current view when it has no spark with the tag.
-    const hasText = tagged.some((s) => !isImageSpark(s));
-    const hasImages = tagged.some(isImageSpark);
-    setView((v) => (v === 'images' ? (hasImages || !hasText ? v : 'text') : hasText || !hasImages ? v : 'images'));
+    const has = { text: tagged.some(isTextSpark), images: tagged.some(isImageSpark), audio: tagged.some(isAudioSpark) };
+    setView((v) => (has[v] ? v : ['text', 'images', 'audio'].find((k) => has[k]) || v));
     onTagRequestHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tagRequest, loaded]);
@@ -193,8 +198,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     return list;
   }, [sparks, activeCategory, focusFileId]);
   const imageCount = useMemo(() => scoped.filter(isImageSpark).length, [scoped]);
+  const audioCount = useMemo(() => scoped.filter(isAudioSpark).length, [scoped]);
   const visible = useMemo(() => {
-    let list = scoped.filter((s) => isImageSpark(s) === images);
+    let list = scoped.filter(audio ? isAudioSpark : images ? isImageSpark : isTextSpark);
     if (activeTag) list = list.filter((s) => hasSparkTag(s, activeTag));
     visibleAllRef.current = list;
     if (similar) {
@@ -207,7 +213,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     // together keep their document order); then the similarity-sorted ones
     // in their stored order, which is the order a sort gave them.
     return [...list.filter((s) => !s.sorted).sort((a, b) => b.createdAt - a.createdAt), ...list.filter((s) => s.sorted)];
-  }, [scoped, images, page, activeTag, query, similar]);
+  }, [scoped, images, audio, page, activeTag, query, similar]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   // Ticking with Shift held selects everything between this and the last tick.
@@ -475,11 +481,14 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
         {(activeCategory || focusFileId) && (
           <div className="spark-list">
             <div className="spark-view-switch" role="tablist" aria-label="Kind of spark">
-              <button role="tab" aria-selected={!images} className={images ? '' : 'active'} onClick={() => setView('text')}>
-                Text <span className="spark-cat-count">{scoped.length - imageCount}</span>
+              <button role="tab" aria-selected={!media} className={media ? '' : 'active'} onClick={() => setView('text')}>
+                Text <span className="spark-cat-count">{scoped.length - imageCount - audioCount}</span>
               </button>
               <button role="tab" aria-selected={images} className={images ? 'active' : ''} onClick={() => setView('images')}>
                 <IconImage size={12} /> Images <span className="spark-cat-count">{imageCount}</span>
+              </button>
+              <button role="tab" aria-selected={audio} className={audio ? 'active' : ''} onClick={() => setView('audio')}>
+                <IconAudio size={12} /> Audio <span className="spark-cat-count">{audioCount}</span>
               </button>
               {images && looseImages.length > 0 && (
                 <button className="spark-view-adopt" disabled={busy} title='Pictures from an earlier Word import, kept in the "Spark images" folder' onClick={adoptLooseImages}>
@@ -507,14 +516,14 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 <input
                   className="spark-filter-input"
                   type="search"
-                  placeholder={images ? 'Filter by caption, category or tag…' : 'Filter, or find similar…'}
+                  placeholder={media ? 'Filter by caption, category or tag…' : 'Filter, or find similar…'}
                   aria-label="Filter sparks"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && similarity && !images && !job && runSimilar()}
+                  onKeyDown={(e) => e.key === 'Enter' && similarity && !media && !job && runSimilar()}
                 />
                 <span className="spark-list-count">{visible.length}</span>
-                {similarity && !images && (
+                {similarity && !media && (
                   <>
                     <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title="Rank this list by how similar each spark is to the typed phrase (Enter)" disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
                       <IconSearch size={12} /> Similar
@@ -537,7 +546,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     </button>
                   </>
                 )}
-                {!images && <button
+                {!media && <button
                   className="spark-kind-filter"
                   title={`Remove duplicates among ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} (same text, ignoring capitals and punctuation)`}
                   disabled={!!job || busy || sortTargets.length < 2}
@@ -545,7 +554,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 >
                   <IconEraser size={12} /> Dedupe
                 </button>}
-                {similarity && !images && (
+                {similarity && !media && (
                   <button
                     className={`spark-kind-filter ${spelling ? 'active' : ''}`}
                     title={`Check the spelling of ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'}`}
@@ -572,7 +581,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 <SparkSpellPanel sparks={sparks} results={spelling} busy={busy} saveSparks={saveSparks} onClose={() => setSpelling(null)} />
               </Suspense>
             )}
-            {visible.length === 0 && <p className="muted small empty-hint">{images ? 'No image sparks here. Add one with New spark, then Images.' : 'No sparks here.'}</p>}
+            {visible.length === 0 && <p className="muted small empty-hint">{audio ? 'No audio sparks here. Add one with New spark, then Record or Audio.' : images ? 'No image sparks here. Add one with New spark, then Images.' : 'No sparks here.'}</p>}
             {images && visible.length > 0 && (
               <div className="spark-image-grid">
                 {visible.slice(0, shown).map((s, i) =>
@@ -606,7 +615,34 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 )}
               </div>
             )}
-            {!images && visible.slice(0, shown).map((s, i) => (
+            {audio &&
+              visible.slice(0, shown).map((s, i) =>
+                editingId === s.id ? (
+                  <SparkEditRow key={s.id} spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files, clips) => saveEdit(s.id, changes, files, clips)} onCancel={() => setEditingId(null)} />
+                ) : (
+                  <SparkAudioCard
+                    key={s.id}
+                    spark={s}
+                    index={i}
+                    token={token}
+                    selectable={!!(page && triage)}
+                    selected={selectedIds.has(s.id)}
+                    showCategory={showCategory || s.category !== activeCategory}
+                    fileNames={fileNames}
+                    busy={busy}
+                    knownTags={knownTags}
+                    onToggle={toggleSelected}
+                    onOpenNote={onOpenNote}
+                    onDelete={deleteSpark}
+                    onDragStart={startSparkDrag}
+                    onAddTags={addTags}
+                    onRemoveTag={removeTag}
+                    onPickTag={page && triage ? setTagFilter : undefined}
+                    onEdit={saveSparks ? setEditingId : undefined}
+                  />
+                )
+              )}
+            {!media && visible.slice(0, shown).map((s, i) => (
               <React.Fragment key={s.id}>
               {i === firstSorted && <div className="spark-sorted-divider">Sorted by similarity</div>}
               {editingId === s.id ? (

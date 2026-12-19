@@ -4,6 +4,7 @@ import { IconLink2, IconLoader, IconX } from '../../components/icons.jsx';
 import { allSparkCategoryPaths, allSparkTags, cleanSparkTags } from '../../lib/sparkStore.js';
 import { searchNotesForLink } from '../../lib/search.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
+import { SparkAudioPicker } from './SparkAudio.jsx';
 import { SparkImagePicker, imagesFromPaste } from './SparkImages.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
@@ -143,7 +144,8 @@ function CaptureReport({ report }) {
 // existing sparks most like the line being typed, shown live so a duplicate
 // is noticed before it is added. `initialImage` attaches a picture
 // handed in from outside (the Android share sheet). With one or more
-// pictures attached the capture is one image spark and the text its caption.
+// pictures attached the capture is one image spark and the text its caption;
+// with one or more audio clips (recorded or picked) it is one audio spark.
 const SIMILAR_MIN_CHARS = 4;
 const SIMILAR_DELAY_MS = 450;
 
@@ -158,7 +160,11 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   useEffect(() => {
     if (initialImage) setImageFiles([initialImage]);
   }, [initialImage]);
-  const hasImages = imageFiles.length > 0;
+  const [audioFiles, setAudioFiles] = useState([]);
+  const hasAudio = audioFiles.length > 0;
+  const [recording, setRecording] = useState(false);
+  // Pictures or clips: the capture is one spark and the text its caption.
+  const hasImages = imageFiles.length > 0 || hasAudio;
 
   // The line the caret is on is the spark being written.
   const [caretLine, setCaretLine] = useState('');
@@ -193,7 +199,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   };
 
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
-  const canSubmit = category.trim() && (textLines.trim() || hasImages) && !busy;
+  const canSubmit = category.trim() && (textLines.trim() || hasImages) && !busy && !recording;
 
   const reset = () => {
     setCategory('');
@@ -201,12 +207,13 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     setTextLines('');
     setLinkedFileIds([]);
     setImageFiles([]);
+    setAudioFiles([]);
     setCaretLine('');
   };
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, tags });
+    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, tags });
     setReport(result?.report || null);
     reset();
   };
@@ -233,7 +240,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
         }}
         onSelect={(e) => trackCaret(e.target)}
         onPaste={(e) => {
-          const pasted = canAttachImages ? imagesFromPaste(e) : [];
+          const pasted = canAttachImages && !hasAudio ? imagesFromPaste(e) : [];
           if (!pasted.length) return;
           e.preventDefault();
           setImageFiles((f) => [...f, ...pasted]);
@@ -257,7 +264,9 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
       <div className="spark-capture-actions">
-        <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />
+        {/* A spark holds pictures or clips, not both. */}
+        {!hasAudio && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
+        {!imageFiles.length && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {busy ? <IconLoader size={14} /> : null} Add
         </button>
