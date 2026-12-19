@@ -54,7 +54,9 @@ Tap it and a native panel (`SparkPanel.kt`) opens over the app you are in
 with the keyboard up: a text box (each line is its own spark), a category
 box with your recent categories as chips, **Save** and **Save + new**.
 No Chrome and no page load. **More** opens the web sheet (Find, edit,
-screenshots). What you type is kept as a draft if you close the panel.
+screenshots). What you type is kept as a draft if you close the panel. Drag the
+panel by its top bar to move it; it opens there next time (also from
+the widget and the tile).
 
 The widget and the tile open the same panel in a window of its own
 (`SparkPanelActivity.kt`). "Show the floating bubble" on the launcher

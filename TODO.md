@@ -14,10 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Spark tools for image sparks.** Similar, Lookup, Sort, Place, Dedupe
-  and Spelling only work on text sparks; image sparks are left out. Needs
-  the user's design for how tools should treat images (not just their
-  captions) before any work starts.
 - **Chat reads images, songs and audio.** Chat should be able to process
   images: vector art (`.vec`), the pictures of image sparks, and ordinary
   image files in the store. Also song editor files (`.song`), MIDI files
@@ -44,8 +40,6 @@ A task lives in exactly one section; verified tasks are deleted.
   are removed. Which features: not looked into yet.
 - **Song editor: your own instruments.** Upload your own instruments and
   use them in a song.
-- **Sparks APK: draggable window.** The capture window the Android app
-  shows can be dragged around the screen.
 - **Sparks APK: image and audio sparks, every mode from the popup.** The
   popup only takes text now. It should also make image sparks and audio
   sparks: record the phone's audio, take a screenshot, take a photo with
@@ -68,6 +62,11 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Sparks app: the capture panel can be dragged.** The APK builds; run in an Android emulator (see the PR for what was tried). Not run: a real phone.
+  1. Install the new `store-sparks.apk`. Tap the bubble: the panel opens.
+  2. Drag the panel by its top bar (the line with the status text, left of More): it follows your finger and stays on the screen.
+  3. Close it and open it again, also from the widget or the tile: it opens where you left it.
 
 - **Image and audio sparks: Similar, Sort, Place and Dedupe.** Run in Chrome on the local app with a stand-in backend (6 pictures, 5 generated clips): Sort and Similar in both views, Dedupe of a half-size copy of a picture. Not run: Place, Chat's `media` lookup, a recorded clip, a clip over 10 seconds, your real store, phone width (the models are large for a phone).
   1. Sparks, a category with several image sparks, Images view: Sort. Pictures that look alike end up next to each other. The first time waits for the picture model.

@@ -82,6 +82,12 @@ caching, or anything else that's a better fit there than in the browser.
   (never blocks the site deploy; only when the push touched `android/`
   or the workflow file, or on a manual run) and publishes it as `store-sparks.apk`;
   `SparksPanel.jsx` links to it when present.
+  **Keep the Sparks app and the site in step:** a way of capturing a
+  spark (text, picture, photo, screenshot, recording, share, and
+  whatever comes next) that one of them gets, the other gets too, in the
+  same piece of work where the platform allows it; where it cannot, say
+  so in `android/README.md` and the Sparks Help entry. Add a
+  `TODO.md` Backlog entry for any half left undone.
 
 ## 3. Architecture notes
 
