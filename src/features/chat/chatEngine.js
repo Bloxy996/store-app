@@ -111,7 +111,8 @@ const retrievalSettings = (settings) => ({
 const SEND_MODES = [
   { id: 'key', label: 'Send', hint: 'The model set in Settings answers here.' },
   { id: 'copy', label: 'Copy for Claude', hint: 'Copies the question, its sources and the command list to paste into Claude or any assistant; paste its reply back.' },
-  { id: 'hybrid', label: 'Send, hand off if needed', hint: 'The model set in Settings works on it first and, when it judges the job is beyond it, hands off: the question and everything it found are copied for Claude.' }
+  { id: 'hybrid', label: 'Send, hand off if needed', hint: 'The model set in Settings works on it first and, when it judges the job is beyond it, hands off: the question and everything it found are copied for Claude.' },
+  { id: 'each', label: 'Send for each note', hint: 'Runs the instruction once for each note you name with @ (a note, or a folder for every note in it), one request per note, and collects all the proposed changes into one list to review.' }
 ];
 
 function promptSettings(saved) {
@@ -377,7 +378,12 @@ async function askModel({ providerId, cfg, messages, signal, onDelta = () => {},
   });
   if (Object.keys(limits).length) onLimits(limits);
   if (res.status === 401) throw new Error(`${label} did not accept this API key. Check it in the model settings.`);
-  if (res.status === 429) throw new Error(`${label}'s rate limit was reached.${waitText(res)}`);
+  if (res.status === 429) {
+    // `retryAfter` (seconds) lets a batch wait and ask again.
+    const err = new Error(`${label}'s rate limit was reached.${waitText(res)}`);
+    err.retryAfter = Number(res.headers.get('retry-after')) || 0;
+    throw err;
+  }
   if (res.status === 413) throw new Error(`The question and its sources were too large for ${label}. Ask something narrower, or send fewer passages (model settings).`);
   if (!res.ok) {
     const data = await res.json().catch(() => null);
