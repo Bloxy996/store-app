@@ -103,8 +103,9 @@ function repointLinks(text, fromKeys, to) {
 function maskNonProse(text) {
   const blank = (s) => s.replace(/[^\n]/g, '\u0000');
   return text
-    .replace(/^---\n[\s\S]*?\n---(?=\n|$)/, blank)
-    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:\n\1[^\n]*(?=\n|$)|$)/gm, blank)
+    .replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, blank)
+    // `(?![\s\S])` is the end of the text: with the m flag `$` is any line's end.
+    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:\n\1[^\n]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, blank)
     .replace(/`[^`\n]*`/g, blank)
     .replace(/!?\[\[[^[\]]*\]\]/g, blank)
     .replace(/!?\[[^[\]\n]*\]\([^()\n]*\)/g, blank)
