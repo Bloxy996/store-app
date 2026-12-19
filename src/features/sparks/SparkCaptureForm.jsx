@@ -268,8 +268,8 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
       <div className="spark-capture-actions">
-        {/* A spark holds pictures or clips, not both. */}
-        {!hasAudio && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
+        {/* A spark holds pictures or clips, not both; a take that is running is a clip. */}
+        {!hasAudio && !recording && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
         {!imageFiles.length && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {busy ? <IconLoader size={14} /> : null} Add
