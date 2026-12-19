@@ -31,7 +31,9 @@ function ChatModelSettings() {
     const name = window.prompt('Name for the new instructions', '');
     if (!name?.trim()) return;
     const id = `p${Date.now().toString(36)}`;
-    onSettings({ ...settings, prompts: [...settings.prompts, { id, name: name.trim().slice(0, 60), text: prompt ? prompt.text : settings.rules ?? DEFAULT_RULES }], promptId: id });
+    const text = prompt ? prompt.text : settings.rules ?? DEFAULT_RULES;
+    // Added to the saved list, not this tab's copy: another tab may have saved one since.
+    onSettings((latest) => ({ ...latest, prompts: [...latest.prompts, { id, name: name.trim().slice(0, 60), text }], promptId: id }));
   };
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
