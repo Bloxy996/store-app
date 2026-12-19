@@ -10,6 +10,18 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!--
+      Recording a clip for an audio spark (SparkRecordService.kt): the
+      microphone, or the sound the phone is playing. Asked for on the first
+      Record. The foreground-service ones keep a recording going while
+      another app is in front; POST_NOTIFICATIONS shows its Stop button.
+      Photos need no permission: the camera app takes them.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
         <intent>
@@ -42,6 +54,30 @@
             android:taskAffinity=""
             android:theme="@style/Theme.SparkPanel"
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
+        <!-- Photo, File, Record and Phone sound from the panel (invisible). -->
+        <activity
+            android:name=".SparkMediaActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SparkTransparent" />
+
+        <service
+            android:name=".SparkRecordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaProjection" />
+
+        <!-- Hands the camera app the file its photo goes in; nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Sends the saved sparks once the phone is back online. -->
         <service
@@ -110,7 +146,8 @@
           The floating bubble and its panel, drawn as accessibility overlays.
           BIND_ACCESSIBILITY_SERVICE is system-enforced (only the OS may
           bind to it); the config reads no window content and captures no
-          gestures (see accessibility_service_config.xml).
+          gestures; it may take a screenshot, which it does only for the
+          panel's Screenshot button (see accessibility_service_config.xml).
         -->
         <service
             android:name=".SparkAccessibilityService"

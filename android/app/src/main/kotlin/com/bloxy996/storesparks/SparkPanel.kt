@@ -2,9 +2,12 @@ package com.bloxy996.storesparks
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
+import android.content.SharedPreferences
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -19,6 +22,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -28,6 +32,11 @@ import android.widget.TextView
 // same panel works as an accessibility overlay (the bubble) and inside
 // SparkPanelActivity (widget, tile, launcher) with no layout inflation or
 // AppCompat. Greys match src/styles/theme.css.
+//
+// Under them: Photo, Screenshot, File, Record and Phone sound, which attach
+// a picture or a clip to the draft (SparkMediaActivity, SparkRecordService,
+// the accessibility service's screenshot). With something attached, Save
+// makes one image or audio spark and the text is its caption.
 //
 // What is typed is kept as a draft, so closing the panel loses nothing.
 // Dragging its top bar moves it; panelOffset keeps it on the screen.
@@ -52,6 +61,9 @@ class SparkPanelView(context: Context, private val onClose: () -> Unit) : Linear
 
     lateinit var textBox: EditText
         internal set
+
+    // SharedPreferences only holds its listeners weakly.
+    internal var watching: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     // Set by the owner: moves the panel to this offset from its starting
     // spot and returns the offset it actually took (kept on screen).
@@ -84,6 +96,17 @@ fun panelOffset(context: Context, width: Int, room: Int, dx: Int, dy: Int): Pair
 fun savedPanelOffset(context: Context, width: Int, room: Int): Pair<Int, Int> {
     val p = SparkQueue.prefs(context)
     return panelOffset(context, width, room, p.getInt("panelDX", 0), p.getInt("panelDY", 0))
+}
+
+// A picture small enough for an attachment chip.
+private fun thumbnail(path: String, size: Int) = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
+    BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+} catch (e: Throwable) {
+    null
 }
 
 private fun box(color: Int, stroke: Int?, radius: Float) = GradientDrawable().apply {
@@ -219,6 +242,104 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         chipScroll.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    // The pictures and clips attached to this spark, each with an x.
+    val attached = LinearLayout(context)
+    val attachedScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(attached)
+    }
+    panel.addView(attachedScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    fun showAttached() {
+        attached.removeAllViews()
+        val files = SparkQueue.draftFiles(context)
+        for (i in 0 until files.length()) {
+            val path = files.getJSONObject(i).getString("path")
+            val chip = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = box(BG_FIELD, BORDER, 4 * dp)
+                setPadding(px(4), px(4), px(4), px(4))
+            }
+            if (files.getJSONObject(i).getString("kind") == "image") {
+                chip.addView(ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageBitmap(thumbnail(path, px(40)))
+                }, LinearLayout.LayoutParams(px(40), px(40)))
+            } else {
+                chip.addView(label("♪ " + context.getString(R.string.panel_clip), TEXT).apply { setPadding(px(6), 0, px(2), 0) })
+            }
+            chip.addView(label("✕", TEXT_MUTED, 14f).apply {
+                setPadding(px(8), px(6), px(6), px(6))
+                setOnClickListener { SparkQueue.removeDraftFile(context, path) }
+            })
+            attached.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
+        }
+        attachedScroll.visibility = if (files.length() == 0) View.GONE else View.VISIBLE
+        text.hint = context.getString(if (files.length() == 0) R.string.panel_text_hint else R.string.panel_caption_hint)
+    }
+
+    // What can be attached; while a recording runs, its time and Stop.
+    val tools = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    panel.addView(HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(tools)
+    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    fun go(what: String) {
+        onClose()
+        context.startActivity(context.mediaIntent(what))
+    }
+    var shownAt = -1L
+    fun showTools() {
+        val since = SparkRecordService.startedAt
+        val seconds = if (since > 0) (System.currentTimeMillis() - since) / 1000 else -2
+        if (seconds == shownAt) return
+        shownAt = seconds
+        tools.removeAllViews()
+        fun add(label: Int, filled: Boolean = false, onClick: () -> Unit) =
+            tools.addView(pill(context.getString(label), filled, onClick).apply { minHeight = px(30); textSize = 12f },
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
+        if (since > 0) {
+            add(R.string.panel_stop, true) { SparkRecordService.stop(context) }
+            tools.addView(label(context.getString(R.string.panel_recording, "%d:%02d".format(seconds / 60, seconds % 60)), TEXT))
+            return
+        }
+        add(R.string.panel_photo) { go(DO_PHOTO) }
+        add(R.string.panel_screenshot) {
+            val service = SparkAccessibilityService.instance
+            if (service != null && Build.VERSION.SDK_INT >= 30) {
+                onClose()
+                service.screenshot()
+            } else {
+                showStatus(context.getString(R.string.panel_screenshot_needs_bubble))
+            }
+        }
+        add(R.string.panel_file) { go(DO_FILE) }
+        add(R.string.panel_record) { go(DO_MIC) }
+        if (Build.VERSION.SDK_INT >= 29) add(R.string.panel_phone_sound) { go(DO_PHONE) }
+    }
+    // While the panel is up: follow the draft's attachments (a recording
+    // that ended adds one) and count a running recording's seconds.
+    val tick = object : Runnable {
+        override fun run() {
+            showTools()
+            panel.postDelayed(this, 500)
+        }
+    }
+    panel.watching = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "draftFiles" || key == "recordEnded") panel.post { showAttached(); showTools() }
+    }
+    panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            prefs.registerOnSharedPreferenceChangeListener(panel.watching)
+            showAttached()
+            tick.run()
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            prefs.unregisterOnSharedPreferenceChangeListener(panel.watching)
+            panel.removeCallbacks(tick)
+        }
+    })
+
     fun watch(key: String, after: () -> Unit = {}) = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -230,8 +351,13 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     text.addTextChangedListener(watch("draftText"))
     category.addTextChangedListener(watch("draftCategory") { showChips() })
 
-    // Returns false when there was nothing to save.
+    // Returns false when nothing was saved.
     fun save(): Boolean {
+        // The clip being recorded belongs to this spark.
+        if (SparkRecordService.startedAt > 0) {
+            showStatus(context.getString(R.string.panel_stop_first))
+            return false
+        }
         val where = category.text.toString().trim()
         val count = SparkQueue.add(context, text.text.toString(), where)
         if (count == 0) return false

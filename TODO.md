@@ -40,10 +40,10 @@ A task lives in exactly one section; verified tasks are deleted.
   are removed. Which features: not looked into yet.
 - **Song editor: your own instruments.** Upload your own instruments and
   use them in a song.
-- **Sparks APK: image and audio sparks, every mode from the popup.** The
-  popup only takes text now. It should also make image sparks and audio
-  sparks: record the phone's audio, take a screenshot, take a photo with
-  the camera. Every mode is reached from the popup.
+- **Site: the capture ways the Sparks app has.** The app's panel can
+  take a screenshot, take a photo and record the sound the phone is
+  playing; the site's capture form cannot yet (it picks pictures and
+  clips and records the microphone). Add them where the browser allows.
 - **Sparks APK: share to it.** Sharing an image, a video, audio or
   copied/selected text from any app to the Sparks app opens its capture
   window with that already filled in, so only the category is left to
@@ -63,6 +63,14 @@ _(none)_
 
 ## Verify
 
+- **Sparks app: pictures and clips from the panel.** Run in an Android 14 emulator against a stand-in server: Screenshot, Photo (emulator camera), File (one picture), Record (microphone), Phone sound (the system's prompt, then a clip of silence), Save with all of them attached. Not run: a real phone, the real server and Drive, a phone with no connection.
+  1. Deploy the server, install the new `store-sparks.apk`, then turn Store Sparks off and on in Settings → Accessibility (Screenshot needs the new permission).
+  2. Tap the bubble → Screenshot: the panel comes back with a picture of the app underneath, without the panel or bubble in it.
+  3. Photo: the camera opens; take one, accept: it is attached. File: pick two pictures and a clip: all attached.
+  4. Record → allow the microphone → talk → Stop (in the panel or the notification): a clip is attached and plays on the site.
+  5. Start a video or game with sound → bubble → Phone sound → Start now → go back to it → bubble → Stop. On the site the clip has the app's sound, not the room's. Try an app that blocks recording (most music and video streaming apps): the clip is silent.
+  6. Type a caption, Save. On the site: one image spark and one audio spark with that caption, in the Inbox, under the category.
+  7. Airplane mode: attach a picture, Save, close the panel. Back online: it arrives.
 - **Sparks app: the capture panel can be dragged.** The APK builds; run in an Android emulator (see the PR for what was tried). Not run: a real phone.
   1. Install the new `store-sparks.apk`. Tap the bubble: the panel opens.
   2. Drag the panel by its top bar (the line with the status text, left of More): it follows your finger and stays on the screen.

@@ -9,7 +9,7 @@
     <string name="main_add_now">Add a spark now</string>
     <string name="main_accessibility">Turn on the floating bubble</string>
     <string name="main_open_app">Open the full app</string>
-    <string name="accessibility_service_description">Draws a floating bubble over other apps that opens the Store quick spark panel. Reads no screen content.</string>
+    <string name="accessibility_service_description">Draws a floating bubble over other apps that opens the Store quick spark panel. Reads no screen content; takes a screenshot only when you press Screenshot in the panel.</string>
     <string name="main_link">Link phone</string>
     <string name="main_web_sheet">Find, edit or add a screenshot</string>
     <string name="main_show_bubble">Show the floating bubble</string>
@@ -28,4 +28,21 @@
     <string name="panel_status_waiting">%1$d waiting to be sent</string>
     <string name="panel_status_unlinked">Not linked yet. Sparks are kept on this phone.</string>
     <string name="panel_status_unlinked_waiting">Not linked. %1$d kept on this phone.</string>
+    <string name="panel_caption_hint">Caption (optional)</string>
+    <string name="panel_photo">Photo</string>
+    <string name="panel_screenshot">Screenshot</string>
+    <string name="panel_file">File</string>
+    <string name="panel_record">Record</string>
+    <string name="panel_phone_sound">Phone sound</string>
+    <string name="panel_stop">Stop</string>
+    <string name="panel_clip">Clip</string>
+    <string name="panel_recording">Recording %1$s</string>
+    <string name="panel_screenshot_needs_bubble">Turn on the floating bubble in Accessibility to take screenshots (turn it off and on again after an update).</string>
+    <string name="media_no_camera">No camera app found</string>
+    <string name="media_no_mic">Recording needs the microphone permission</string>
+    <string name="media_recording_phone">Recording the phone\'s sound. Open the spark panel to stop.</string>
+    <string name="record_channel">Recording</string>
+    <string name="record_title">Recording a clip for a spark</string>
+    <string name="media_too_large">Left out: a file over 200 MB</string>
+    <string name="panel_stop_first">Stop the recording first</string>
 </resources>

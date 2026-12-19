@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -23,8 +24,20 @@ import org.json.JSONObject
 // send leaves the queue alone and books a JobScheduler job that retries
 // once there is a connection. The server skips ids it already has, so a
 // retry never adds a spark twice.
+//
+// Pictures and clips (photo, screenshot, picked file, recording) wait as
+// files in filesDir/pending. Until Save they are the draft's attachments
+// ("draftFiles"); Save moves them into a queue entry, an image or audio
+// spark whose text is the caption. Sending uploads each file straight to
+// Drive through a one-time URL from /api/sparks/upload-session, keeps the
+// Drive id in the queue (so a retry does not upload it twice), then names
+// the ids in the append.
 // ---------------------------------------------------------------------------
 object SparkQueue {
+    private const val MAX_FILE_BYTES = 200L * 1024 * 1024
+    // The server's MAX_FILES_PER_SPARK.
+    private const val MAX_FILES_PER_SPARK = 20
+
     private const val PREFS = "sparks"
     private const val JOB_ID = 1
     private const val BATCH = 200
@@ -66,22 +79,132 @@ object SparkQueue {
     @Synchronized
     fun waiting(context: Context) = readQueue(context).length()
 
-    // One spark per line, like the web form.
+    fun pendingDir(context: Context): File = File(context.filesDir, "pending").apply { mkdirs() }
+
+    // The draft's pictures and clips: [{ path, kind: "image"|"audio", mime }].
+    @Synchronized
+    fun draftFiles(context: Context): JSONArray = JSONArray(prefs(context).getString("draftFiles", "[]"))
+
+    // A file the server would refuse (MAX_UPLOAD_BYTES in
+    // server/src/routes/sparks.js) is turned down here, where it can be said.
+    @Synchronized
+    fun addDraftFile(context: Context, file: File, kind: String, mime: String) {
+        if (file.length() > MAX_FILE_BYTES) {
+            file.delete()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context.applicationContext, R.string.media_too_large, android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        val files = draftFiles(context).put(JSONObject().put("path", file.path).put("kind", kind).put("mime", mime))
+        prefs(context).edit().putString("draftFiles", files.toString()).commit()
+    }
+
+    @Synchronized
+    fun removeDraftFile(context: Context, path: String) {
+        val files = draftFiles(context)
+        val rest = JSONArray()
+        for (i in 0 until files.length()) if (files.getJSONObject(i).getString("path") != path) rest.put(files.getJSONObject(i))
+        prefs(context).edit().putString("draftFiles", rest.toString()).commit()
+        File(path).delete()
+    }
+
+    // One spark per line, like the web form. With pictures or clips
+    // attached it is one spark and the text its caption, also like there.
     @Synchronized
     fun add(context: Context, text: String, category: String): Int {
         val queue = readQueue(context)
         val now = System.currentTimeMillis()
-        var count = 0
-        text.split('\n').map { it.replace(Regex("[\\t\\r]+"), " ").trim() }.filter { it.isNotEmpty() }.forEach { line ->
-            val id = now.toString(36) + "-" + (1..6).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
-            queue.put(JSONObject().put("id", id).put("createdAt", now).put("category", category.trim().trim('/')).put("text", line))
-            count += 1
+        val lines = text.split('\n').map { it.replace(Regex("[\\t\\r]+"), " ").trim() }.filter { it.isNotEmpty() }
+        fun entry(line: String) = JSONObject()
+            .put("id", now.toString(36) + "-" + (1..6).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString(""))
+            .put("createdAt", now).put("category", category.trim().trim('/')).put("text", line)
+        val files = draftFiles(context)
+        val edit = prefs(context).edit()
+        var count = lines.size
+        if (files.length() > 0) {
+            // A spark holds pictures or clips, not both (as on the site):
+            // with both attached it is two sparks with the same caption.
+            val kinds = (0 until files.length()).map { files.getJSONObject(it) }.groupBy { it.getString("kind") }
+            // And at most 20 files each, the most the server keeps.
+            val groups = kinds.values.flatMap { it.chunked(MAX_FILES_PER_SPARK) }
+            groups.forEach { queue.put(entry(lines.joinToString(" ")).put("files", JSONArray(it))) }
+            count = groups.size
+            edit.putString("draftFiles", "[]")
+        } else {
+            lines.forEach { queue.put(entry(it)) }
         }
         if (count > 0) {
-            prefs(context).edit().putString("queue", queue.toString()).commit()
+            edit.putString("queue", queue.toString()).commit()
             flush(context)
         }
         return count
+    }
+
+    private fun files(spark: JSONObject): List<JSONObject> {
+        val list = spark.optJSONArray("files") ?: return emptyList()
+        return (0 until list.length()).map { list.getJSONObject(it) }
+    }
+
+    // Remembers what an upload came back with, so a retry skips that file.
+    @Synchronized
+    private fun markFile(context: Context, sparkId: String, path: String, key: String, value: Any) {
+        val queue = readQueue(context)
+        for (i in 0 until queue.length()) {
+            val spark = queue.getJSONObject(i)
+            if (spark.getString("id") == sparkId) files(spark).filter { it.getString("path") == path }.forEach { it.put(key, value) }
+        }
+        prefs(context).edit().putString("queue", queue.toString()).commit()
+    }
+
+    // Sends a spark's files that are not on Drive yet. Returns the status
+    // that stopped it, or 200.
+    private fun uploadFiles(context: Context, api: String, key: String, spark: JSONObject): Int {
+        for (f in files(spark)) {
+            if (f.has("id") || f.optBoolean("skip")) continue
+            val file = File(f.getString("path"))
+            fun mark(name: String, value: Any) {
+                f.put(name, value)
+                markFile(context, spark.getString("id"), file.path, name, value)
+            }
+            if (file.length() == 0L) {
+                mark("skip", true)
+                continue
+            }
+            val mime = f.getString("mime")
+            val (status, body) = request(api, key, "POST", "/api/sparks/upload-session", JSONObject().put("name", file.name).put("mimeType", mime).put("size", file.length()).toString())
+            if (status == 400) {
+                // The server will never take this file: the spark goes without it.
+                mark("skip", true)
+                continue
+            }
+            if (status != 200) return status
+            val conn = URL(JSONObject(body).getString("url")).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "PUT"
+                conn.connectTimeout = 15000
+                conn.readTimeout = 120000
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(file.length())
+                conn.setRequestProperty("Content-Type", mime)
+                conn.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
+                if (conn.responseCode !in 200..299) return 502
+                mark("id", JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getString("id"))
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return 200
+    }
+
+    // What /api/sparks/append takes: the spark with its files' Drive ids.
+    private fun forServer(spark: JSONObject): JSONObject {
+        val out = JSONObject(spark.toString())
+        out.remove("files")
+        val sent = files(spark).filter { it.has("id") }
+        fun ids(kind: String) = JSONArray(sent.filter { it.getString("kind") == kind }.map { it.getString("id") })
+        if (sent.isNotEmpty()) out.put("imageFileIds", ids("image")).put("audioFileIds", ids("audio"))
+        return out
     }
 
     @Synchronized
@@ -89,7 +212,10 @@ object SparkQueue {
         val ids = (0 until sent.length()).map { sent.getJSONObject(it).getString("id") }.toSet()
         val queue = readQueue(context)
         val rest = JSONArray()
-        for (i in 0 until queue.length()) if (queue.getJSONObject(i).getString("id") !in ids) rest.put(queue.getJSONObject(i))
+        for (i in 0 until queue.length()) {
+            val spark = queue.getJSONObject(i)
+            if (spark.getString("id") !in ids) rest.put(spark) else files(spark).forEach { File(it.getString("path")).delete() }
+        }
         prefs(context).edit().putString("queue", rest.toString()).commit()
     }
 
@@ -113,7 +239,13 @@ object SparkQueue {
         val batch = JSONArray()
         for (i in 0 until minOf(queue.length(), BATCH)) batch.put(queue.getJSONObject(i))
         return try {
-            val status = request(api, key, "POST", "/api/sparks/append", JSONObject().put("sparks", batch).toString()).first
+            var status = 200
+            val body = JSONArray()
+            for (i in 0 until batch.length()) {
+                if (status == 200) status = uploadFiles(context, api, key, batch.getJSONObject(i))
+                body.put(forServer(batch.getJSONObject(i)))
+            }
+            if (status == 200) status = request(api, key, "POST", "/api/sparks/append", JSONObject().put("sparks", body).toString()).first
             when (status) {
                 200 -> {
                     drop(context, batch)
