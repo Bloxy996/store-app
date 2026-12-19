@@ -703,7 +703,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
 
   // "Send for each note": the instruction is run once per note named with @,
   // each given whole, and every proposal lands in one list for one Apply.
-  const runEach = async (question, id, step, info) => {
+  const runEach = async (question, id, step) => {
     if (!indexReady) {
       step('load', 'Loading the text of every note…');
       await ensureIndexed();
@@ -778,8 +778,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       sources: [],
       changes: found ? merged : null,
       scopeId,
-      changeState: found ? 'pending' : null,
-      info
+      changeState: found ? 'pending' : null
     });
   };
 
@@ -823,7 +822,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     const info = { service: provider.label, asked: cfg.model };
     try {
       if (mode === 'each' && !resume) {
-        await runEach(question, id, step, info);
+        await runEach(question, id, step);
         return;
       }
       const prep = resume || (await prepare(question, step, mode === 'hybrid'));
