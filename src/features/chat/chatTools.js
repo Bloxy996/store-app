@@ -33,7 +33,7 @@ const lines = (list, empty = '(none)') => (list.length ? list.join('\n') : empty
 function findNode(store, given) {
   const path = clean(given);
   if (!path) return null;
-  const full = path.startsWith('vault/') ? path : `vault/${path}`;
+  const full = /^vault\//i.test(path) ? path : `vault/${path}`;
   const lower = full.toLowerCase();
   const exact = store.nodes.find((n) => n.path === full) || store.nodes.find((n) => n.path.toLowerCase() === lower) || store.nodes.find((n) => n.path.toLowerCase() === `${lower}.md`);
   if (exact) return exact;
