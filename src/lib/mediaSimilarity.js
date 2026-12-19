@@ -14,8 +14,10 @@ const COPY_FLOOR = { image: 0.87, audio: 0.995 };
 let worker = null;
 let nextId = 1;
 const pending = new Map();
+let stops = 0; // counts Cancel presses, so work between worker jobs notices one
 
 function stopAll(message) {
+  stops += 1;
   if (worker) worker.terminate();
   worker = null;
   pending.forEach((job) => job.reject(new Error(message)));
@@ -69,6 +71,7 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
   let done = 0;
   let read = 0;
   let failed = 0;
+  const began = stops;
   onProgress({ label: missing.length ? `Loading the ${kind === 'audio' ? 'sound' : 'picture'} model` : label, done: 0, total: 0 });
   // Fetches run a few ahead of the model, which takes one file at a time.
   const fetches = new Map();
@@ -82,6 +85,8 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
     for (let k = 1; k <= 3; k++) fetchAt(i + k);
     const input = await fetchAt(i);
     fetches.delete(i);
+    // Cancel pressed while a file was being fetched: no job was there to reject.
+    if (stops !== began) throw new Error(CANCELLED);
     if (input) {
       try {
         await runMediaJob('read', { kind, fileId: missing[i], input }, undefined, kind === 'audio' ? input.map((a) => a.buffer) : []);
