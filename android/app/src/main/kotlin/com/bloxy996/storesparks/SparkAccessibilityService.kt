@@ -133,8 +133,9 @@ class SparkAccessibilityService : AccessibilityService() {
         val screen = resources.displayMetrics
         val view = buildSparkPanel(this) { closePanel() }
         val width = minOf(screen.widthPixels - px(24), px(420))
-        // Above the keyboard once the panel knows its height and the
-        // keyboard's; until then, the top half of the screen.
+        // Above the keyboard. An accessibility overlay is not told the
+        // keyboard's height (its insets say 0), so unless it is, the
+        // keyboard is taken to fill 45% of the screen.
         fun room(v: View? = null): Int {
             val ime = if (android.os.Build.VERSION.SDK_INT >= 30) v?.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.ime())?.bottom ?: 0 else 0
             val keyboard = if (ime > 0) ime else screen.heightPixels * 45 / 100
@@ -161,15 +162,19 @@ class SparkAccessibilityService : AccessibilityService() {
         }
         view.place = { dx, dy ->
             panelOffset(this, width, room(view), dx, dy).also {
+                val moved = params.x != it.first || params.y != px(64) + it.second
                 params.x = it.first
                 params.y = px(64) + it.second
-                if (panel === view) windows.updateViewLayout(view, params)
+                if (moved && panel === view) windows.updateViewLayout(view, params)
             }
         }
         windows.addView(view, params)
         panel = view
-        // The keyboard came up or the panel grew: move it back into view.
-        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.post { if (panel === view) view.place?.invoke(SparkQueue.prefs(this).getInt("panelDX", 0), SparkQueue.prefs(this).getInt("panelDY", 0)) } }
+        // The keyboard came or went, or the panel changed height: put it
+        // back at its saved spot, as far as it now fits.
+        fun settle() = view.post { if (panel === view) view.place?.invoke(SparkQueue.prefs(this).getInt("panelDX", 0), SparkQueue.prefs(this).getInt("panelDY", 0)) }
+        view.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (bottom - top != oldBottom - oldTop) settle() }
+        view.setOnApplyWindowInsetsListener { _, insets -> settle(); insets }
         view.focusText()
     }
 

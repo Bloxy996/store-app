@@ -28,7 +28,7 @@ class SparkPanelActivity : Activity() {
         }
         val prefs = SparkQueue.prefs(this)
         panel.place = { dx, dy -> move(dx, dy) }
-        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> move(prefs.getInt("panelDX", 0), prefs.getInt("panelDY", 0)) }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> panel.place?.invoke(prefs.getInt("panelDX", 0), prefs.getInt("panelDY", 0)) }
         setContentView(root)
         panel.focusText()
     }
