@@ -44,12 +44,12 @@ A task lives in exactly one section; verified tasks are deleted.
   take a screenshot, take a photo and record the sound the phone is
   playing; the site's capture form cannot yet (it picks pictures and
   clips and records the microphone). Add them where the browser allows.
-- **Sparks APK: share to it.** Sharing an image, a video, audio or
-  copied/selected text from any app to the Sparks app opens its capture
-  window with that already filled in, so only the category is left to
-  pick before it is added to the store.
-- **Video sparks.** A spark that carries video, like image and audio
-  sparks, captured from a file, a screen recording or the camera.
+  Also sharing audio and text to the installed site; it takes a shared
+  picture only.
+- **Video sparks.** A spark whose content is a video, captured from a
+  file, a screen recording or the camera, on the site and in the Sparks
+  app; sharing a video to the app then opens the panel with it attached
+  (pictures, audio and text already do).
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -63,6 +63,10 @@ _(none)_
 
 ## Verify
 
+- **Sparks app: share to it.** Run in an Android 14 emulator: a picture shared from the Files app, and text sent to it (with the panel closed and open). Not run: a real phone, sharing audio, several pictures at once, selected text from a real app.
+  1. In any app, Share a picture → Store Sparks ("New spark"): the panel opens with it attached. Pick a category, Save.
+  2. Select text in a browser → Share → Store Sparks: the panel opens with the text typed in, after anything that was already there.
+  3. Share an audio file, and several pictures at once: all attached.
 - **Sparks app: pictures and clips from the panel.** Run in an Android 14 emulator against a stand-in server: Screenshot, Photo (emulator camera), File (one picture), Record (microphone), Phone sound (the system's prompt, then a clip of silence), Save with all of them attached. Not run: a real phone, the real server and Drive, a phone with no connection.
   1. Deploy the server, install the new `store-sparks.apk`, then turn Store Sparks off and on in Settings → Accessibility (Screenshot needs the new permission).
   2. Tap the bubble → Screenshot: the panel comes back with a picture of the app underneath, without the panel or bubble in it.

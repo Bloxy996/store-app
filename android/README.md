@@ -77,6 +77,12 @@ file goes straight to Drive through a one-time address from
 `POST /api/sparks/upload-session`, into `.store/spark-attachments/`.
 The site does not have Screenshot, Photo and Phone sound yet (`TODO.md`).
 
+**Share** in any other app lists Store Sparks ("New spark") for
+pictures, audio and text, selected text included
+(`SparkShareActivity.kt`): the panel opens with it attached or typed in,
+so only the category is left. Video is not taken; there are no video
+sparks yet. The installed site takes a shared picture only (`TODO.md`).
+
 **More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
 panel by its top bar to move it; it opens there next time (also from
 the widget and the tile).

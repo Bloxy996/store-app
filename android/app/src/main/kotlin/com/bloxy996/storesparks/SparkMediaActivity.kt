@@ -34,6 +34,45 @@ const val DO_PHONE = "phone"
 fun Context.mediaIntent(what: String): Intent =
     Intent(this, SparkMediaActivity::class.java).putExtra(DO, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+// Copies a picked picture or clip into the draft; anything else is left out.
+// Its exact type is what its provider reports, or else what the sender
+// shared it as (`saidType`), or else what its file name ends in; a file
+// known only as "image/*" is left out rather than given a guessed format.
+fun Context.takeIntoDraft(uri: Uri, n: Int, saidType: String? = null) {
+    val byName = try {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    } catch (e: Exception) {
+        null
+    }?.substringAfterLast('.', "")?.lowercase()?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+    val mime = listOf(contentResolver.getType(uri), saidType, byName).firstOrNull {
+        it != null && (it.startsWith("image/") || it.startsWith("audio/")) && !it.endsWith("/*")
+    } ?: return
+    val kind = if (mime.startsWith("image/")) "image" else "audio"
+    val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
+    val file = File(SparkQueue.pendingDir(this), "$kind-${System.currentTimeMillis()}-$n.$ext")
+    try {
+        // Stops one byte past the limit, so a stream of any length cannot fill
+        // the phone; addDraftFile then turns the file down and says so.
+        contentResolver.openInputStream(uri)?.use { from ->
+            file.outputStream().use { to ->
+                val buffer = ByteArray(64 * 1024)
+                var left = SparkQueue.MAX_FILE_BYTES + 1
+                while (left > 0) {
+                    val got = from.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (got < 0) break
+                    to.write(buffer, 0, got)
+                    left -= got
+                }
+            }
+        }
+        if (file.length() > 0) SparkQueue.addDraftFile(this, file, kind, mime) else file.delete()
+    } catch (e: Exception) {
+        file.delete()
+    }
+}
+
 class SparkMediaActivity : Activity() {
     private var photo: File? = null
 
@@ -92,20 +131,6 @@ class SparkMediaActivity : Activity() {
         }
     }
 
-    // Copies a picked picture or clip into the draft; anything else is left out.
-    private fun take(uri: Uri, n: Int) {
-        val mime = contentResolver.getType(uri) ?: return
-        val kind = if (mime.startsWith("image/")) "image" else if (mime.startsWith("audio/")) "audio" else return
-        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
-        val file = File(SparkQueue.pendingDir(this), "$kind-${System.currentTimeMillis()}-$n.$ext")
-        try {
-            contentResolver.openInputStream(uri)?.use { from -> file.outputStream().use { from.copyTo(it) } }
-            if (file.length() > 0) SparkQueue.addDraftFile(this, file, kind, mime) else file.delete()
-        } catch (e: Exception) {
-            file.delete()
-        }
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
@@ -119,7 +144,7 @@ class SparkMediaActivity : Activity() {
                 val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
                 if (resultCode != RESULT_OK || uris.isEmpty()) return done()
                 Thread {
-                    uris.forEachIndexed { n, uri -> take(uri, n) }
+                    uris.forEachIndexed { n, uri -> takeIntoDraft(uri, n) }
                     runOnUiThread { done() }
                 }.start()
             }

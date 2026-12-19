@@ -34,7 +34,7 @@ import org.json.JSONObject
 // the ids in the append.
 // ---------------------------------------------------------------------------
 object SparkQueue {
-    private const val MAX_FILE_BYTES = 200L * 1024 * 1024
+    const val MAX_FILE_BYTES = 200L * 1024 * 1024
     // The server's MAX_FILES_PER_SPARK.
     private const val MAX_FILES_PER_SPARK = 20
 
