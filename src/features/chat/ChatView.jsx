@@ -683,6 +683,8 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       step(`${key}${round}`, `Looking up: ${wanted.map((l) => l.name).join(', ')}…`);
       store = store || (await lookupStore());
       const res = await runLookups(store, wanted);
+      // Stop pressed while the lookups ran: no further request is sent.
+      if (abortRef.current?.signal.aborted) throw new DOMException('Stopped', 'AbortError');
       step(`${key}${round}`, `Looked up ${res.ran.map((r) => `${r.label} (${r.chars.toLocaleString()} characters${r.failed ? ', failed' : ''})`).join(' · ')}`, res.ran.some((r) => r.failed) ? 'warn' : 'done');
       convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.text });
       if (round + 1 >= MAX_ROUNDS) return { reply, limitHit: true };
