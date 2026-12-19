@@ -351,8 +351,13 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     text.addTextChangedListener(watch("draftText"))
     category.addTextChangedListener(watch("draftCategory") { showChips() })
 
-    // Returns false when there was nothing to save.
+    // Returns false when nothing was saved.
     fun save(): Boolean {
+        // The clip being recorded belongs to this spark.
+        if (SparkRecordService.startedAt > 0) {
+            showStatus(context.getString(R.string.panel_stop_first))
+            return false
+        }
         val where = category.text.toString().trim()
         val count = SparkQueue.add(context, text.text.toString(), where)
         if (count == 0) return false
