@@ -189,4 +189,30 @@ function extractHeadings(content) {
   return headings;
 }
 
-export { parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };
+// Blanks out the parts of a note that are not prose (frontmatter,
+// code, links, addresses), keeping every index and line break.
+function maskNonProse(text) {
+  const blank = (s) => s.replace(/[^\n]/g, '\u0000');
+  // Fenced code line by line, as the renderer reads it: a fence may be indented, and one left open runs to the end.
+  let fence = null;
+  const fenced = (s) =>
+    s
+      .split('\n')
+      .map((line) => {
+        const mark = /^\s*(```|~~~)/.exec(line)?.[1];
+        if (!fence && !mark) return line;
+        if (!fence) fence = mark;
+        else if (mark === fence) fence = null;
+        return blank(line);
+      })
+      .join('\n');
+  return fenced(text.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, blank))
+    .replace(/`[^`\n]*`/g, blank)
+    .replace(/!?\[\[[^[\]]*\]\]/g, blank)
+    .replace(/!?\[[^[\]\n]*\]\([^()\n]*\)/g, blank)
+    .replace(/<[^<>\n]+>/g, blank)
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, blank);
+}
+
+
+export { maskNonProse, parseWikilinks, parseFrontmatter, setFrontmatterProperty, splitListValue, extractTags, extractInlineFields, coercePropertyValue, extractHeadings };

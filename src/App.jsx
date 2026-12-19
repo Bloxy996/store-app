@@ -19,7 +19,7 @@ import { mergeTimelines, parseTimeline } from './features/timeline/timelineState
 import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
-import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
+import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, cleanWords, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
 import { mergeLocalTypes, schemaWithNoteTypes } from './lib/frontmatterSchema.js';
 import { VAULT_ROOT_LABEL, applyFileChanges, flattenVaultTree, folderIdForPath, parseApplyXml, splitNotePath } from './features/compile/compileVault.js';
 import { OnboardingFlow, loadingStepProps } from './features/onboarding/OnboardingFlow.jsx';
@@ -1792,6 +1792,18 @@ export default function App() {
     [sync, token, vaultIndex]
   );
   // The Links tab's unmade links and unlinked mentions (features/rightbar/LinkReports.jsx).
+  const spellingReport = useMemo(
+    () => ({
+      files: scope.files,
+      getBody: vaultIndex.getBody,
+      ensureIndexed: vaultIndex.ensureIndexed,
+      getFileContent: token ? (id) => driveGetFileContent(token, id) : null,
+      onRewriteNote: token ? rewriteNote : null,
+      dictionary: workspaceStore.workspace.dictionary,
+      onAddWord: token ? (word) => workspaceStore.update((w) => ({ ...w, dictionary: cleanWords([...(w.dictionary || []), word]) })) : null
+    }),
+    [scope.files, vaultIndex.getBody, vaultIndex.ensureIndexed, token, rewriteNote, workspaceStore.workspace.dictionary, workspaceStore.update]
+  );
   const linkReports = useMemo(
     () => ({
       files: scope.files,
@@ -1852,6 +1864,7 @@ export default function App() {
     () => ({
       triage: sparkTriage,
       similarity: sparkSimilarity,
+      dictionary: workspaceStore.workspace.dictionary,
       token,
       sparks: sparks.sparks,
       loaded: sparks.loaded,
@@ -2479,6 +2492,7 @@ export default function App() {
               tab={detailsTab}
               onTab={setDetailsTab}
               reports={linkReports}
+              spelling={spellingReport}
               onNavigate={handlers.onNavigateToHeading}
               onClose={toggleDetails}
               width={detailsWidth}

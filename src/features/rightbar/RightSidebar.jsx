@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { IconGraph, IconX } from '../../components/icons.jsx';
 import { extractHeadings, parseFrontmatter } from '../../lib/markdownParse.js';
 import { LinkReports } from './LinkReports.jsx';
+import { SpellReport } from './SpellReport.jsx';
 import './RightSidebar.css';
 
 // ---------------------------------------------------------------------------
@@ -15,6 +16,7 @@ const TABS = [
   ['outline', 'Outline'],
   ['links', 'Links'],
   ['graph', 'Graph'],
+  ['spelling', 'Spelling'],
   ['info', 'Info']
 ];
 
@@ -93,7 +95,7 @@ function FileRows({ files, empty, onOpen }) {
   ));
 }
 
-const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex, outgoingIds, incomingIds, filesById, onOpenFile, onOpenFullGraph, onNavigate, onClose, width, tab, onTab: setTab, reports }) {
+const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex, outgoingIds, incomingIds, filesById, onOpenFile, onOpenFullGraph, onNavigate, onClose, width, tab, onTab: setTab, spelling, reports }) {
   const isNote = file?.kind === 'note';
   const headings = useMemo(() => (isNote && tab === 'outline' ? extractHeadings(content) : []), [isNote, tab, content]);
   const toFiles = (ids) => ids.map((id) => filesById.get(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
@@ -123,8 +125,10 @@ const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex
         {!file || ['graph', 'assetlib', 'home', 'codex', 'sparks', 'chat', 'settings', 'timelinepage'].includes(file.kind) ? (
           tab === 'links' && reports ? (
             <LinkReports file={null} linkIndex={linkIndex} onOpenFile={onOpenFile} {...reports} />
+          ) : tab === 'spelling' && spelling ? (
+            <SpellReport file={null} onOpenFile={onOpenFile} {...spelling} />
           ) : (
-            <p className="muted small empty-hint">{reports ? 'Open a file to see its details. The Links tab lists unmade links and unlinked mentions for the whole space.' : 'Open a file to see its details.'}</p>
+            <p className="muted small empty-hint">{reports ? 'Open a file to see its details. The Links tab lists unmade links and unlinked mentions for the whole space, and Spelling checks all of it.' : 'Open a file to see its details.'}</p>
           )
         ) : tab === 'outline' ? (
           !isNote ? (
@@ -146,6 +150,8 @@ const RightSidebar = React.memo(function RightSidebar({ file, content, linkIndex
             <FileRows files={outgoing} empty="This file links to nothing yet." onOpen={onOpenFile} />
             {isNote && reports && <LinkReports file={file} linkIndex={linkIndex} onOpenFile={onOpenFile} {...reports} />}
           </>
+        ) : tab === 'spelling' ? (
+          spelling ? <SpellReport file={file} onOpenFile={onOpenFile} {...spelling} /> : null
         ) : tab === 'graph' ? (
           <LocalGraph file={file} outgoing={outgoing} incoming={incoming} onOpen={onOpenFile} onOpenFull={() => onOpenFullGraph(file.id)} />
         ) : (

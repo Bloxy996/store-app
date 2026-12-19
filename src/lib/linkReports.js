@@ -1,4 +1,5 @@
 import { bestLinkTextFor, resolveLinkTarget } from './linkGraph.js';
+import { maskNonProse } from './markdownParse.js';
 
 // ---------------------------------------------------------------------------
 // Link reports for the Details sidebar: unmade links (links to notes that
@@ -96,21 +97,6 @@ function unmadeLinkGroups(files, linksByFileId, linkIndex) {
 // `to`, keeping its #heading and |alias.
 function repointLinks(text, fromKeys, to) {
   return text.replace(WIKILINK_RE, (whole, open, target, rest) => (fromKeys.has(linkKey(target)) ? `${open}${to}${rest}` : whole));
-}
-
-// Blanks out the parts of a note where a name is not a plain-text mention
-// (frontmatter, code, links, addresses), keeping every index and line break.
-function maskNonProse(text) {
-  const blank = (s) => s.replace(/[^\n]/g, '\u0000');
-  return text
-    .replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, blank)
-    // `(?![\s\S])` is the end of the text: with the m flag `$` is any line's end.
-    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?(?:\n\1[^\n]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, blank)
-    .replace(/`[^`\n]*`/g, blank)
-    .replace(/!?\[\[[^[\]]*\]\]/g, blank)
-    .replace(/!?\[[^[\]\n]*\]\([^()\n]*\)/g, blank)
-    .replace(/<[^<>\n]+>/g, blank)
-    .replace(/\b(?:https?:\/\/|www\.)[^\s<>()]+/gi, blank);
 }
 
 const MIN_MENTION_LENGTH = 3;

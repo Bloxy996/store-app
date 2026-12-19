@@ -44,8 +44,6 @@ A task lives in exactly one section; verified tasks are deleted.
   user's decisions before design starts: which commands, whether any may
   run without approval, and a cap on rounds (Groq's free plan allows
   about 8,000 tokens a minute).
-- **Spell check for any file with text.** Spelling, with a dictionary the
-  user can add words to, on every file that holds text, not only sparks.
 - **Chat: full control of the store.** Chat should be able to see all the
   information about everything in the store and do anything a person can
   do in the app. As features are added to the app, Chat is kept able to
@@ -63,6 +61,19 @@ A task lives in exactly one section; verified tasks are deleted.
   with a dropdown or slider instead of separate buttons.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
+- **Song editor: more like Online Sequencer.** Bring the music editor
+  closer to Online Sequencer by adding features; none of the current ones
+  are removed. Which features: not looked into yet.
+- **Song editor: your own instruments.** Upload your own instruments and
+  use them in a song.
+- **Sparks APK: draggable window.** The capture window the Android app
+  shows can be dragged around the screen.
+- **Sparks APK: image and audio sparks, every mode from the popup.** The
+  popup only takes text now. It should also make image sparks and audio
+  sparks: record the phone's audio, take a screenshot, take a photo with
+  the camera. Every mode is reached from the popup.
+- **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
+  it means is still to be worked out (real 3D or not, and so on).
 
 ## Pending
 
@@ -74,6 +85,11 @@ _(none)_
 
 ## Verify
 
+- **Spelling tab in the Details sidebar.** Run in Chrome on the local app with a stand-in backend (7 notes, 1 database): the check with no file open, a suggestion applied to two notes (the database left alone, with a message), a word added to the dictionary, and the check of one open note. Not run: boards and flowcharts, the dictionary applied to the sparks' Spelling, a real store on Drive, a large store, phone width.
+  1. Close every tab, open the Details sidebar, pick Spelling, press Check spelling: misspelt words are listed with a count; click a word to see its files.
+  2. Press a suggestion: the word is replaced in the notes it is in. A database, board or flowchart is not changed; open it to fix the word there.
+  3. Press + on a name the dictionary doesn't know: it leaves the list and stays out after a reload, on another device too.
+  4. Open a note and press Check spelling: only that note is checked.
 - **Details: unmade links and unlinked mentions (Links tab).** Run in Chrome on the local app with a stand-in backend (5 notes): the whole-space lists with no note open, Point to… for a near-duplicate and for a note that exists, Link on one mention, Link all, and the lists for one open note. Not run: Create, a real store on Drive, a large store, phone width.
   1. Close every tab, open the Details sidebar, pick Links: Unmade links lists every link to a note that does not exist, near-duplicate names together.
   2. In a group, pick a name under "Point all to…": the other spellings' links now point to it, and the group shrinks.
