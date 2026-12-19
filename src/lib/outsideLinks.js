@@ -20,7 +20,10 @@ function newOutsideLinks(changes) {
       urlsIn(c.replace).forEach((u) => !had.has(u) && found.add(u));
     })
   );
-  (changes.actions || []).forEach((a) => a.type === 'edit-spark' && urlsIn(a.text).forEach((u) => found.add(u)));
+  (changes.actions || []).forEach((a) => {
+    if (a.type === 'edit-spark') urlsIn(a.text).forEach((u) => found.add(u));
+    if (a.type === 'property') urlsIn(a.value).forEach((u) => found.add(u));
+  });
   return [...found];
 }
 
@@ -57,7 +60,10 @@ function dropLinks(changes, urls) {
           .filter((c) => c.replace !== c.search)
       }))
       .filter((up) => up.changes.length),
-    actions: (changes.actions || []).map((a) => (a.type === 'edit-spark' && a.text != null ? { ...a, text: unlink(a.text, urls) } : a))
+    actions: (changes.actions || [])
+      // A property set to a missing page is not set at all: emptying it would remove the property.
+      .filter((a) => !(a.type === 'property' && urlsIn(a.value).some((u) => urls.includes(u))))
+      .map((a) => (a.type === 'edit-spark' && a.text != null ? { ...a, text: unlink(a.text, urls) } : a))
   };
 }
 
