@@ -41,7 +41,20 @@ fun Context.takeIntoDraft(uri: Uri, n: Int) {
     val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "bin"
     val file = File(SparkQueue.pendingDir(this), "$kind-${System.currentTimeMillis()}-$n.$ext")
     try {
-        contentResolver.openInputStream(uri)?.use { from -> file.outputStream().use { from.copyTo(it) } }
+        // Stops one byte past the limit, so a stream of any length cannot fill
+        // the phone; addDraftFile then turns the file down and says so.
+        contentResolver.openInputStream(uri)?.use { from ->
+            file.outputStream().use { to ->
+                val buffer = ByteArray(64 * 1024)
+                var left = SparkQueue.MAX_FILE_BYTES + 1
+                while (left > 0) {
+                    val got = from.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (got < 0) break
+                    to.write(buffer, 0, got)
+                    left -= got
+                }
+            }
+        }
         if (file.length() > 0) SparkQueue.addDraftFile(this, file, kind, mime) else file.delete()
     } catch (e: Exception) {
         file.delete()
