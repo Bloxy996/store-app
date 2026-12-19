@@ -21,8 +21,8 @@ A task lives in exactly one section; verified tasks are deleted.
   and the text of databases, boards, flowcharts and timelines).
 - **Chat edits anything the user can edit.** Chat should be able to make
   edits to absolutely any file or spark that a user can also edit, not
-  only notes, sparks, database rows and columns, and cards and arrows on
-  boards and flowcharts: timelines, vector art, songs, and existing sparks (text, category, links, tags,
+  only notes, sparks, database rows and columns, cards and arrows on
+  boards and flowcharts, and timeline events and tracks: vector art, songs, and existing sparks (text, category, links, tags,
   pictures), each with the same preview and approval as today.
 - **Columns side by side while editing.** In a note's editing view, the
   columns of a `:::columns-N` block should sit side by side, as they do in
@@ -30,7 +30,7 @@ A task lives in exactly one section; verified tasks are deleted.
   their own syntax still shown greyed. Today they are boxed one under
   the other.
 - **Chat: the rest of what a person can do.** Chat cannot yet write
-  vector files, songs or timelines, change a
+  vector files or songs, delete a timeline's track, change a
   database's views or attachment cells, move, resize or colour a board's
   cards or add file and link cards,
   reorder spark categories, move things between spaces (General, Drafts,
@@ -58,6 +58,10 @@ _(none)_
 
 ## Verify
 
+- **Chat changes timelines.** VERIFYLINE
+  1. Chat: "add three events about <something> to the timeline, in order". The proposal lists Add event lines on Timeline.builtin; Apply, then open Timeline: the events are there, one after another. Undo removes them.
+  2. Ask it to add a track branching off one of the events and put an event on it; then to move an event's date.
+  3. Ask it to make a new `.timeline` file with two events: the file appears in the tree and opens with them.
 - **Chat changes boards and flowcharts.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: one proposal that made a new board, added four shaped cards with arrows and labels, added a return arrow and named a card that does not exist (refused, the rest applied); a second that changed a card, deleted a card and relabelled an arrow, shown at once on the open board; Undo put it back. Not run: a real model, your real store, an existing `.flow` file, a board with file or link cards, phone width.
   1. Chat: "draw a flowchart of <a simple loop> in a new board". The proposal lists Create, Add card and Arrow lines; Apply, then open the board: the cards sit side by side without overlapping, joined by labelled arrows. Undo removes the file.
   2. With a board of your own referenced with @, ask it to reword one card and delete another: only those change, and nothing else moves.

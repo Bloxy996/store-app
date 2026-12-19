@@ -171,7 +171,25 @@ To add an arrow between two cards, or change its label, use <arrow>; to remove o
 <delete-arrow path="vault/Design/Loop.canvas" from="node-abc-1" to="node-abc-2" />
 
 To make a new board or flowchart, use an empty <create> whose path ends in .canvas, then add its cards in the same reply; give the cards shapes for a flowchart.
-<create path="vault/Design/Loop.canvas"></create>`;
+<create path="vault/Design/Loop.canvas"></create>
+
+Timelines are changed by event and track, never with <update>. A timeline is a .timeline file, or the built-in Timeline page of this space, whose path is always vault/Timeline.builtin. Read it first with <lookup name="read" path="…" />: it lists each track and event with its id.
+To add an event, use <event> with a title; its text is the event's note and may be empty. "when" is the date as free text ("1042", "2024-03-05", "Era 2, year 14"). "after" names the events it follows (ids, or the whole title of an event added earlier in the same reply), separated by commas. "track" is a track's name or id; left out, the event goes on the track of the event it follows, else the first track. "link" is the name of a note the event opens.
+<event path="vault/Timeline.builtin" title="The king dies" when="1042" track="Main">Poisoned at the feast.</event>
+<event path="vault/Timeline.builtin" title="The heir flees" after="The king dies"></event>
+
+To change an event, give its id and only what changes; "none" as a value of when, after or link, or as the text, empties it.
+<event path="vault/Timeline.builtin" id="ev-abc-1" when="1043"></event>
+
+To delete an event, use <delete-event> with its id.
+<delete-event path="vault/Timeline.builtin" id="ev-abc-1" />
+
+To add a track, use <track> with a name; "from" names the event it branches off. For a track that exists, "to" renames it and "from" changes where it branches off ("none": nowhere).
+<track path="vault/Timeline.builtin" name="The heir" from="The king dies" />
+<track path="vault/Timeline.builtin" name="The heir" to="Exile" />
+
+To make a new timeline file, use an empty <create> whose path ends in .timeline, then add its tracks and events in the same reply. The built-in timeline is never created; it is always there.
+<create path="vault/Story/War.timeline"></create>`;
 
 // `files`: [{ path, content }]. CDATA keeps every note's raw content
 // (including its own literal `<`/`&`/wikilinks) safe without per-character
@@ -247,12 +265,15 @@ const ACTION_TAGS = [
   ['column', ['path', 'name', 'type', 'options', 'to']],
   ['delete-card', ['path', 'id']],
   ['arrow', ['path', 'from', 'to', 'label']],
-  ['delete-arrow', ['path', 'from', 'to']]
+  ['delete-arrow', ['path', 'from', 'to']],
+  ['delete-event', ['path', 'id']],
+  ['track', ['path', 'name', 'from', 'to']]
 ];
 // Commands with a text body: [tag, attributes]. Parsed into `actions` as { type, ...attributes, body }.
 const BODY_TAGS = [
   ['row', ['path', 'id']],
-  ['card', ['path', 'id', 'shape', 'after', 'label']]
+  ['card', ['path', 'id', 'shape', 'after', 'label']],
+  ['event', ['path', 'id', 'title', 'when', 'after', 'track', 'link']]
 ];
 const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b([^>]*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
 // <edit-spark> with no content (only attributes change).

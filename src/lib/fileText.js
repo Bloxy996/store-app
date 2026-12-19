@@ -55,8 +55,17 @@ function canvasText(content, nameOf, ids) {
 }
 
 // One block per track, events in file order, each with its date, note and what it follows.
-function timelineText(content) {
+function timelineText(content, ids) {
   const { tracks, events } = parseTimeline(content);
+  if (ids) {
+    return tracks
+      .map((t) => {
+        const head = `Track ${t.id}: ${t.name}${t.from ? ` (branches off ${t.from})` : ''}`;
+        const own = events.filter((e) => e.track === t.id).map((e) => `Event ${e.id}: ${e.title || 'untitled event'}${e.when ? `\n  when: ${e.when}` : ''}${e.after.length ? `\n  after: ${e.after.join(', ')}` : ''}${e.link ? `\n  link: ${e.link}` : ''}${e.note ? `\n  note: ${one(e.note)}` : ''}`);
+        return [head, ...own].join('\n');
+      })
+      .join('\n\n');
+  }
   const title = new Map(events.map((e) => [e.id, e.title || 'untitled event']));
   return tracks
     .map((t) => {
@@ -92,7 +101,7 @@ function wrapLongLines(text) {
 }
 
 function fileText(kind, content, nameOf = () => '', { ids = false } = {}) {
-  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf, ids) : kind === 'timeline' ? timelineText(content) : '';
+  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf, ids) : kind === 'timeline' ? timelineText(content, ids) : '';
   return wrapLongLines(text);
 }
 

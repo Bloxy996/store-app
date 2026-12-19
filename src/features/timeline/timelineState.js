@@ -16,6 +16,8 @@
 // layoutTimeline() turns those rules into a column per event.
 // ---------------------------------------------------------------------------
 const emptyTimeline = () => ({ version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] });
+// The path Chat names the built-in timeline of the current space by (it is not a file).
+const BUILT_IN_TIMELINE = 'vault/Timeline.builtin';
 const text = (v) => (typeof v === 'string' ? v : '');
 
 function parseTimeline(content) {
@@ -163,4 +165,4 @@ function mergeTimelines(into, from, label, newId) {
   return { version: 1, tracks: [...(untouched ? [] : into.tracks), ...tracks], events: [...into.events, ...events] };
 }
 
-export { emptyTimeline, parseTimeline, whenKey, compareKeys, orderEdges, wouldLoop, layoutTimeline, mergeTimelines };
+export { BUILT_IN_TIMELINE, emptyTimeline, parseTimeline, whenKey, compareKeys, orderEdges, wouldLoop, layoutTimeline, mergeTimelines };

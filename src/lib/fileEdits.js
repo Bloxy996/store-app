@@ -7,11 +7,12 @@
 // ---------------------------------------------------------------------------
 import { CANVAS_SHAPES, parseCanvasContent, serializeCanvasState } from '../features/canvas/canvasState.js';
 import { uid } from './paneTree.js';
+import { emptyTimeline, parseTimeline, wouldLoop } from '../features/timeline/timelineState.js';
 import { DB_ATTACHMENT_TYPES, DB_COLUMN_TYPES, DB_OPTION_COLORS, dbId, dbMakeRow, parseDatabaseContent, serializeDatabaseState } from '../features/database/dbState.js';
 
 // The commands, by the kind of file each works on.
 const BOARDS = ['canvas', 'flowchart'];
-const EDIT_KINDS = { row: ['database'], 'delete-row': ['database'], column: ['database'], card: BOARDS, 'delete-card': BOARDS, arrow: BOARDS, 'delete-arrow': BOARDS };
+const EDIT_KINDS = { row: ['database'], 'delete-row': ['database'], column: ['database'], card: BOARDS, 'delete-card': BOARDS, arrow: BOARDS, 'delete-arrow': BOARDS, event: ['timeline'], 'delete-event': ['timeline'], track: ['timeline'] };
 const KIND_WORDS = { database: 'a database', canvas: 'a board or flowchart', flowchart: 'a board or flowchart', timeline: 'a timeline' };
 
 const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -222,15 +223,97 @@ function editBoard(kind, content, a) {
   return { content: serializeCanvasState(board), message };
 }
 
+// ---- timelines ----------------------------------------------------------------
+function editTimeline(content, a) {
+  const doc = parseTimeline(content);
+  const out = (message) => ({ content: JSON.stringify(doc, null, 1), message });
+  // An event or track by its id, else by its title or name when only one has it.
+  const find = (items, given, key, word) => {
+    const byId = items.find((x) => x.id === String(given).trim());
+    if (byId) return byId;
+    const named = items.filter((x) => same(x[key], given));
+    if (named.length > 1) throw new Error(`Not changed: ${named.length} ${word}s are called "${given}"; use the id`);
+    if (!named.length) throw new Error(`Not changed: no ${word} has the id or ${key} "${given}"`);
+    return named[0];
+  };
+  const event = (given) => find(doc.events, given, 'title', 'event');
+  const none = (v) => same(v, 'none');
+
+  if (a.type === 'delete-event') {
+    const gone = event(a.id);
+    doc.events = doc.events.filter((e) => e !== gone);
+    doc.events.forEach((e) => (e.after = e.after.filter((id) => id !== gone.id)));
+    doc.tracks.forEach((t) => t.from === gone.id && (t.from = ''));
+    return out('Event deleted');
+  }
+
+  if (a.type === 'track') {
+    if (!a.name.trim()) throw new Error('Not changed: a track needs a name');
+    const from = a.from ? (none(a.from) ? '' : event(a.from).id) : null;
+    const old = doc.tracks.find((t) => t.id === a.name.trim()) || doc.tracks.find((t) => same(t.name, a.name));
+    if (!old) {
+      if (a.to) throw new Error(`Not changed: no track is called "${a.name}"`);
+      doc.tracks.push({ id: uid('tr'), name: a.name.trim(), from: from || '' });
+      return out(from ? 'Track added, branching off the event' : 'Track added');
+    }
+    if (!a.to && from == null) throw new Error(`Not changed: a track called "${old.name}" is already there`);
+    if (from && doc.events.some((e) => e.track === old.id && (e.id === from || wouldLoop(doc, e.id, from)))) throw new Error('Not changed: the track would branch off an event that comes after its own events');
+    if (a.to.trim()) old.name = a.to.trim();
+    if (from != null) old.from = from;
+    return out(a.to.trim() && from != null ? 'Track renamed and its branch changed' : a.to.trim() ? 'Track renamed' : 'Track branch changed');
+  }
+
+  // <event>: the body is the note; attributes left out are not changed.
+  const track = a.track ? find(doc.tracks, a.track, 'name', 'track') : null;
+  // "after" is one event, or several separated by commas.
+  const afterOf = (given) => {
+    try {
+      return [event(given)];
+    } catch (err) {
+      if (!given.includes(',')) throw err;
+      return list(given).map(event);
+    }
+  };
+  const after = a.after && !none(a.after) ? afterOf(a.after) : null;
+  if (!a.id) {
+    if (!a.title.trim()) throw new Error('Not changed: an event needs a title');
+    const made = { id: uid('ev'), track: (track || doc.tracks.find((t) => t.id === after?.[0].track) || doc.tracks[0]).id, title: a.title.trim(), when: none(a.when) ? '' : a.when.trim(), note: a.body, link: none(a.link) ? '' : a.link.trim(), after: [] };
+    doc.events.push(made);
+    // An "after" that contradicts the date just given is left out rather than drawn as a loop.
+    const skipped = (after || []).filter((e) => (wouldLoop(doc, made.id, e.id) ? true : (made.after.push(e.id), false)));
+    return out(skipped.length ? `Event added; not put after "${skipped.map((e) => e.title).join('", "')}", which its date puts later` : 'Event added');
+  }
+  const ev = event(a.id);
+  const before = JSON.stringify(ev);
+  if (a.title.trim()) ev.title = a.title.trim();
+  if (a.when) ev.when = none(a.when) ? '' : a.when.trim();
+  if (a.link) {
+    ev.link = none(a.link) ? '' : a.link.trim();
+    delete ev.file;
+  }
+  if (a.body) ev.note = none(a.body) ? '' : a.body;
+  if (track) ev.track = track.id;
+  if (a.after) {
+    ev.after = [];
+    (after || []).forEach((e) => {
+      if (wouldLoop(doc, ev.id, e.id)) throw new Error(`Not changed: "${ev.title}" cannot come after "${e.title}", which already comes after it`);
+      ev.after.push(e.id);
+    });
+  }
+  if (JSON.stringify(ev) === before) throw new Error('Not changed: the event is already so');
+  return out('Event changed');
+}
+
 function editFile(kind, content, action) {
   const kinds = EDIT_KINDS[action.type] || [];
   if (!kinds.includes(kind)) throw new Error(`Not changed: <${action.type}> works on ${KIND_WORDS[kinds[0]] || 'another kind of file'}`);
-  return kind === 'database' ? editDatabase(content, action) : editBoard(kind, content, action);
+  return kind === 'database' ? editDatabase(content, action) : kind === 'timeline' ? editTimeline(content, action) : editBoard(kind, content, action);
 }
 
 // What a new, empty file of this kind holds; null for a kind that is not made this way.
 function emptyFile(kind, title) {
   if (kind === 'canvas') return serializeCanvasState({ nodes: [], edges: [] });
+  if (kind === 'timeline') return JSON.stringify(emptyTimeline(), null, 1);
   if (kind !== 'database') return null;
   const col = dbId('col');
   const view = dbId('view');
@@ -245,6 +328,9 @@ function editRow(a) {
   if (a.type === 'card') return { verb: a.id ? 'Change card' : 'Add card', path: a.id ? `${a.path} · ${cut(a.id)}` : a.path, detail: [a.body, a.shape && `shape: ${a.shape}`, a.after && `after: ${a.after}${a.label ? ` (${a.label})` : ''}`].filter(Boolean).join('\n') };
   if (a.type === 'delete-card') return { verb: 'Delete card', path: `${a.path} · ${cut(a.id)}`, detail: '' };
   if (a.type === 'arrow' || a.type === 'delete-arrow') return { verb: a.type === 'arrow' ? 'Arrow' : 'Remove arrow', path: a.path, detail: `${a.from} → ${a.to}${a.label ? ` (${a.label})` : ''}` };
+  if (a.type === 'event') return { verb: a.id ? 'Change event' : 'Add event', path: a.id ? `${a.path} · ${cut(a.id)}` : a.path, detail: [a.title, a.when && `when: ${a.when}`, a.after && `after: ${a.after}`, a.track && `track: ${a.track}`, a.link && `link: ${a.link}`, a.body].filter(Boolean).join('\n') };
+  if (a.type === 'delete-event') return { verb: 'Delete event', path: `${a.path} · ${cut(a.id)}`, detail: '' };
+  if (a.type === 'track') return { verb: 'Track', path: `${a.path} · ${a.name}`, detail: [a.from && `branches off: ${a.from}`, a.to && `rename to: ${a.to}`].filter(Boolean).join('\n') };
   return {
     verb: 'Column',
     path: `${a.path} · ${a.name}`,

@@ -74,7 +74,7 @@ const LOOKUPS = [
   {
     name: 'read',
     args: 'path, from (optional character to start at)',
-    about: 'The whole text of a note, or of a database, board or flowchart as text.',
+    about: 'The whole text of a note, or of a database, board, flowchart or timeline as text.',
     run: async (store, { path, from }) => {
       const node = findNode(store, path);
       if (!node) return missing(path);
