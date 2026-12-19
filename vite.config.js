@@ -61,7 +61,7 @@ export default defineConfig({
     // hooks/useAppUpdate.js.
     __APP_VERSION__: JSON.stringify(appVersion),
     // What scripts/fetch-model.mjs put under public/ for this build
-    // ({ model, ort }); read by lib/embedModel.js.
+    // ({ models, ort }); read by lib/embedModel.js.
     __HOSTED_MODEL__: JSON.stringify(hostedModel)
   },
   plugins: [

@@ -58,7 +58,8 @@ import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
 import { SPARK_FOLDER_NAME, ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
-import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
+import { rankMedia } from './lib/mediaSimilarity.js';
+import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { todayIso } from './features/editor/slashCommands.js';
@@ -110,7 +111,7 @@ export default function App() {
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
-  const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy);
+  const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy, token);
   const noteMetas = useMemo(() => sync.filesMeta.filter((f) => f.kind === 'note'), [sync.filesMeta]);
   useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && noteMetas.length + sparks.sparks.length > 0, notes: noteMetas, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks, token, storeFolderId: sync.internalFolder?.id, internalFiles: sync.internalFiles });
   // General space vs. game projects (lib/workspace.js). The chosen scope is
@@ -2117,13 +2118,14 @@ export default function App() {
       linkIndex: scopedLinkIndex,
       backlinkIndex: sync.backlinkIndex,
       dictionary: workspaceStore.workspace.dictionary || [],
+      byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => (kind === 'audio' ? s.audioFileIds : s.imageFileIds)), query, (id) => driveGetFileBlob(token, id)),
       spaces: [
         { name: 'General', current: scopeId === GENERAL_SCOPE },
         { name: 'Drafts', current: scopeId === DRAFTS_SCOPE },
         ...scope.projects.map((p) => ({ name: p.name, current: scopeId === p.id }))
       ]
     }),
-    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, scopeId, scope.projects]
+    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, scopeId, scope.projects, token]
   );
   const chatPage = useMemo(
     () => ({
