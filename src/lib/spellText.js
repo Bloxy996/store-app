@@ -12,7 +12,8 @@ const WORD_RE = /[A-Za-z][A-Za-z']*/g;
 // letter, ALL CAPS and camelCase (acronyms, names in code), words joined
 // to a digit or underscore, #tags.
 function proseWords(text, markdown = true) {
-  const source = markdown ? maskNonProse(text) : text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, (m) => ' '.repeat(m.length));
+  // A whole #tag is passed over, nested and hyphenated parts included.
+  const source = markdown ? maskNonProse(text).replace(/(?<![\p{L}\p{N}_])#[\p{L}\p{N}_/-]+/gu, (m) => '\u0000'.repeat(m.length)) : text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, (m) => ' '.repeat(m.length));
   const out = [];
   for (const m of source.matchAll(WORD_RE)) {
     const word = m[0].replace(/'+$/, '');
