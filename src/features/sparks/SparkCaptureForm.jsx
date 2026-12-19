@@ -142,14 +142,15 @@ function CaptureReport({ report }) {
 
 // `suggestSimilar(text)` (optional) -> [{ spark, score }] or null: the
 // existing sparks most like the line being typed, shown live so a duplicate
-// is noticed before it is added. `initialImage` attaches a picture
-// handed in from outside (the Android share sheet). With one or more
+// is noticed before it is added. `initial` ({ imageFiles, audioFiles,
+// text }) fills in what was handed in from outside (the Android share
+// sheet); pictures win over clips, as a spark holds one kind. With one or more
 // pictures attached the capture is one image spark and the text its caption;
 // with one or more audio clips (recorded or picked) it is one audio spark.
 const SIMILAR_MIN_CHARS = 4;
 const SIMILAR_DELAY_MS = 450;
 
-function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachImages = true, suggestSimilar, initialImage }) {
+function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocus, canAttachImages = true, suggestSimilar, initial }) {
   const [report, setReport] = useState(null);
   const [category, setCategory] = useState('');
   const [tags, setTags] = useState([]);
@@ -157,10 +158,13 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   const [textLines, setTextLines] = useState('');
   const [linkedFileIds, setLinkedFileIds] = useState([]);
   const [imageFiles, setImageFiles] = useState([]);
-  useEffect(() => {
-    if (initialImage) setImageFiles([initialImage]);
-  }, [initialImage]);
   const [audioFiles, setAudioFiles] = useState([]);
+  useEffect(() => {
+    if (!initial) return;
+    if (initial.imageFiles?.length) setImageFiles(initial.imageFiles);
+    else if (initial.audioFiles?.length) setAudioFiles(initial.audioFiles);
+    if (initial.text) setTextLines((t) => (t.trim() ? `${t.trimEnd()}\n${initial.text}` : initial.text));
+  }, [initial]);
   const hasAudio = audioFiles.length > 0;
   const [recording, setRecording] = useState(false);
   // Pictures or clips: the capture is one spark and the text its caption.

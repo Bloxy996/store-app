@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { IconAudio, IconEdit, IconLink2, IconLoader, IconTrash, IconX } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
+import { canCaptureScreen, playingSoundStream, stamp } from '../../lib/screenCapture.js';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // Audio sparks: a spark whose main content is one or more audio clips
@@ -38,13 +39,15 @@ const RECORDING_TYPES = [
 ];
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-// Records from the microphone; `onDone(file)` gets the finished clip.
+// Records a clip; `onDone(file)` gets it on Stop. `start('mic')` records
+// the microphone, `start('playing')` the sound of a tab, window or screen
+// the browser lets the person pick (lib/screenCapture.js).
 function useRecorder(onDone) {
   const [seconds, setSeconds] = useState(null); // null: not recording
   const [error, setError] = useState('');
   const recRef = useRef(null);
   const stop = () => recRef.current?.state === 'recording' && recRef.current.stop();
-  // Leaving the form mid-recording releases the microphone and drops the clip.
+  // Leaving the form mid-recording releases the source and drops the clip.
   useEffect(
     () => () => {
       const rec = recRef.current;
@@ -55,13 +58,14 @@ function useRecorder(onDone) {
     },
     []
   );
-  const start = async () => {
+  const start = async (source = 'mic') => {
     setError('');
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setError('The microphone is blocked or missing.');
+      stream = source === 'playing' ? await playingSoundStream() : await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      if (source !== 'playing') setError('The microphone is blocked or missing.');
+      else if (err.message === 'silent') setError('Nothing to record: pick a tab or screen and tick the box to share its sound.');
       return;
     }
     const [type, ext] = RECORDING_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t)) || ['', 'webm'];
@@ -75,9 +79,10 @@ function useRecorder(onDone) {
       recRef.current = null;
       setSeconds(null);
       const mime = (rec.mimeType || type || 'audio/webm').split(';')[0];
-      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-      if (chunks.length) onDone(new File(chunks, `recording-${stamp}.${ext}`, { type: mime }));
+      if (chunks.length) onDone(new File(chunks, `recording-${stamp()}.${ext}`, { type: mime }));
     };
+    // The browser's own "Stop sharing" ends the take too.
+    stream.getTracks().forEach((t) => t.addEventListener('ended', stop));
     recRef.current = rec;
     setSeconds(0);
     rec.start();
@@ -141,9 +146,16 @@ function SparkAudioPicker({ token, ids = [], files, onIds, onFiles, onRecording,
               <span className="spark-audio-dot" /> Stop {clock(recorder.seconds)}
             </button>
           ) : (
-            <button className="btn-secondary" onClick={recorder.start} disabled={disabled} title={disabled ? disabledWhy : 'Record from the microphone; the text becomes the caption'}>
-              <IconAudio size={14} /> Record
-            </button>
+            <>
+              <button className="btn-secondary" onClick={() => recorder.start('mic')} disabled={disabled} title={disabled ? disabledWhy : 'Record from the microphone; the text becomes the caption'}>
+                <IconAudio size={14} /> Record
+              </button>
+              {canCaptureScreen() && (
+                <button className="btn-secondary" onClick={() => recorder.start('playing')} disabled={disabled} title={disabled ? disabledWhy : 'Record the sound a tab or the computer is playing: pick it and tick the box to share its sound'}>
+                  <IconAudio size={14} /> Record what's playing
+                </button>
+              )}
+            </>
           ))}
         <button className="btn-secondary" onClick={() => inputRef.current?.click()} disabled={disabled || recorder.recording} title={disabled ? disabledWhy : 'One or more audio files make this an audio spark; the text becomes their caption'}>
           <IconAudio size={14} /> {ids.length + files.length ? 'Add audio' : 'Audio'}

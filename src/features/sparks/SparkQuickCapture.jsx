@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { SHARED_SCREENSHOT, takeSharedScreenshot } from '../../lib/sharedScreenshot.js';
+import { SHARED_SCREENSHOT, takeShared } from '../../lib/sharedScreenshot.js';
 import { CaptureReport, SparkCaptureForm } from './SparkCaptureForm.jsx';
 import { SparkFinder } from './SparkFinder.jsx';
 
@@ -13,7 +13,7 @@ import { SparkFinder } from './SparkFinder.jsx';
 // companion's SparkCaptureActivity, which closes the sheet / opens the app.
 const EMBED_SPARK = new URLSearchParams(window.location.search).get('embed') === 'spark';
 
-// Opened by sharing a picture to the installed app (lib/sharedScreenshot.js)
+// Opened by sharing a picture, audio or text to the installed app (lib/sharedScreenshot.js)
 // rather than by the companion: there is no sheet to close, so both ways
 // out lead to the full app.
 function leave(host) {
@@ -30,8 +30,12 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
   const [mode, setMode] = useState('add'); // 'add' | 'find'
   const [shared, setShared] = useState(null);
   useEffect(() => {
-    if (SHARED_SCREENSHOT) takeSharedScreenshot().then(setShared, () => {});
+    if (SHARED_SCREENSHOT) takeShared().then(setShared, () => {});
   }, []);
+  // Without direct sign-in only the text can be taken. Kept the same object
+  // between renders: the form fills itself in once per object.
+  const proxied = isProxy(token);
+  const initial = useMemo(() => (shared && proxied ? { text: shared.text } : shared), [shared, proxied]);
   const [saved, setSaved] = useState(false);
   const [report, setReport] = useState(null);
   return (
@@ -63,17 +67,17 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             autoFocus
             canAttachImages={!isProxy(token)}
             suggestSimilar={suggestSimilar}
-            initialImage={isProxy(token) ? null : shared}
+            initial={initial}
             onSubmit={async (payload) => {
               const result = await onSubmit(payload);
               setReport(result?.report || null);
-              setShared(null); // the shared picture belongs to this capture only
+              setShared(null); // what was shared belongs to this capture only
               setSaved(true);
               return result;
             }}
           />
           {!loaded && <div className="muted small">Loading your sparks…</div>}
-          {shared && isProxy(token) && <div className="muted small">The shared picture was not attached: images require direct Google sign-in.</div>}
+          {shared && isProxy(token) && shared.imageFiles.length + shared.audioFiles.length > 0 && <div className="muted small">What was shared was not attached: pictures and audio require direct Google sign-in.</div>}
         </>
       )}
       {error && <div className="small" style={{ color: 'var(--danger)' }}>{error}</div>}

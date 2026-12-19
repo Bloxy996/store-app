@@ -1,10 +1,10 @@
 // Loaded into the generated service worker (vite.config.js, workbox
-// importScripts). Receives an image shared to the installed app from the
-// Android share sheet (manifest share_target): the picture is parked in a
-// cache entry and the app is opened on the spark capture form, which picks
-// it up (src/lib/sharedScreenshot.js) and removes it.
+// importScripts). Receives what is shared to the installed app from the
+// Android share sheet (manifest share_target): pictures, audio files, or
+// text. Each file is parked in a cache entry, the text in one more, and
+// the app is opened on the spark capture form, which picks them up
+// (src/lib/sharedScreenshot.js) and removes them.
 const SHARE_CACHE = 'store-share-target';
-const SHARE_KEY = 'shared-screenshot';
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
@@ -15,17 +15,22 @@ self.addEventListener('fetch', (event) => {
       let shared = '';
       try {
         const form = await event.request.formData();
-        const file = form.getAll('screenshot').find((f) => f && typeof f !== 'string' && f.size > 0);
-        if (file) {
-          const cache = await caches.open(SHARE_CACHE);
-          await cache.put(
-            SHARE_KEY,
-            new Response(file, { headers: { 'Content-Type': file.type || 'image/png', 'X-File-Name': encodeURIComponent(file.name || 'screenshot.png') } })
-          );
-          shared = '&shared=1';
-        }
+        // A new share replaces one that was never picked up.
+        await caches.delete(SHARE_CACHE);
+        const cache = await caches.open(SHARE_CACHE);
+        const files = [...form.getAll('screenshot'), ...form.getAll('audio')].filter((f) => f && typeof f !== 'string' && f.size > 0);
+        await Promise.all(
+          files.map((file, i) =>
+            cache.put(`shared-file-${i}`, new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name || 'shared') } }))
+          )
+        );
+        // Apps put a page's address in `text` or in `url`; keep each once.
+        const parts = ['title', 'text', 'url'].map((k) => String(form.get(k) || '').trim()).filter(Boolean);
+        const text = parts.filter((p, i) => !parts.some((q, j) => j !== i && q.includes(p) && (q !== p || j < i))).join(' ');
+        if (text) await cache.put('shared-text', new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+        if (files.length || text) shared = '&shared=1';
       } catch {
-        // Fall through: open the capture form without a picture.
+        // Fall through: open the capture form with nothing filled in.
       }
       return Response.redirect(`${scope.pathname}?embed=spark${shared}`, 303);
     })()

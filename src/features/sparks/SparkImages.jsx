@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { IconChevronDown, IconEdit, IconImage, IconLink2, IconLoader, IconTrash, IconX } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
+import { canCaptureScreen, takeScreenshot } from '../../lib/screenCapture.js';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // Image sparks: a spark whose main content is one or more pictures
@@ -119,8 +120,15 @@ function LocalThumb({ file }) {
 // The pictures of a spark being written or edited: `ids` already saved,
 // `files` still to upload. Add with the button, by dropping, or by pasting
 // into the text box next to it (`imagesFromPaste`).
+// A phone or tablet: `capture` on a file input opens its camera.
+const HAS_TOUCH_CAMERA = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+
 function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, disabledWhy }) {
   const inputRef = useRef(null);
+  const cameraRef = useRef(null);
+  // A screenshot arrives after a wait, when `files` may have changed.
+  const filesRef = useRef(files);
+  filesRef.current = files;
   const add = (list) => {
     const more = Array.from(list || []).filter((f) => f.type.startsWith('image/'));
     if (more.length) onFiles([...files, ...more]);
@@ -168,6 +176,38 @@ function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, di
       <button className="btn-secondary" onClick={() => inputRef.current?.click()} disabled={disabled} title={disabled ? disabledWhy : 'One or more pictures make this an image spark; the text becomes their caption'}>
         <IconImage size={14} /> {ids.length + files.length ? 'Add images' : 'Images'}
       </button>
+      {/* Opens the camera on a phone; a computer would only show the file picker again. */}
+      {HAS_TOUCH_CAMERA && (
+        <>
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="spark-file-input-hidden"
+            onChange={(e) => {
+              add(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <button className="btn-secondary" onClick={() => cameraRef.current?.click()} disabled={disabled} title={disabled ? disabledWhy : 'Take a photo with the camera'}>
+            <IconImage size={14} /> Photo
+          </button>
+        </>
+      )}
+      {canCaptureScreen() && (
+        <button
+          className="btn-secondary"
+          disabled={disabled}
+          title={disabled ? disabledWhy : 'Take a picture of a screen, window or tab you pick'}
+          onClick={async () => {
+            const shot = await takeScreenshot();
+            if (shot) onFiles([...filesRef.current, shot]);
+          }}
+        >
+          <IconImage size={14} /> Screenshot
+        </button>
+      )}
     </div>
   );
 }

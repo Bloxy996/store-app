@@ -75,13 +75,16 @@ two sparks):
 They wait on the phone like text does and upload when it is online: each
 file goes straight to Drive through a one-time address from
 `POST /api/sparks/upload-session`, into `.store/spark-attachments/`.
-The site does not have Screenshot, Photo and Phone sound yet (`TODO.md`).
+The site's capture form has the same: Photo on a phone, and on a computer
+Screenshot and "Record what's playing" (`src/lib/screenCapture.js`).
+Phone browsers have no way to capture the screen or its sound, so on a
+phone those two are in this app only.
 
 **Share** in any other app lists Store Sparks ("New spark") for
 pictures, audio and text, selected text included
 (`SparkShareActivity.kt`): the panel opens with it attached or typed in,
 so only the category is left. Video is not taken; there are no video
-sparks yet. The installed site takes a shared picture only (`TODO.md`).
+sparks yet. The installed site takes the same three (`public/share-target-sw.js`).
 
 **More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
 panel by its top bar to move it; it opens there next time (also from
