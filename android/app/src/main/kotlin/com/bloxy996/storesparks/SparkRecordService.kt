@@ -136,20 +136,26 @@ class SparkRecordService : Service() {
             var track = -1
             val info = MediaCodec.BufferInfo()
             // The screen, when it is recorded too. Its frames carry the
-            // system's clock, the sound counts from 0: `videoShift` puts
-            // the first frame at the sound's time.
+            // system's clock, the sound counts from 0: `videoShift` moves
+            // a frame's time to the sound's, from when the sound started.
             var video: MediaCodec? = null
             var videoTrack = -1
             var videoShift = Long.MIN_VALUE
+            var soundStart = 0L
+            var lastFrame = -1L
             var videoEnded = false
             var started = false
             var bytes = 0L
             if (screen) {
                 val metrics = resources.displayMetrics
                 val scale = minOf(1f, VIDEO_SIDE.toFloat() / maxOf(metrics.widthPixels, metrics.heightPixels))
-                val width = (metrics.widthPixels * scale).toInt() / 2 * 2
-                val height = (metrics.heightPixels * scale).toInt() / 2 * 2
                 val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                // Sizes the encoder takes: some want more than even numbers.
+                val sizes = encoder.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+                val stepW = maxOf(2, sizes.widthAlignment)
+                val stepH = maxOf(2, sizes.heightAlignment)
+                val width = (metrics.widthPixels * scale).toInt() / stepW * stepW
+                val height = (metrics.heightPixels * scale).toInt() / stepH * stepH
                 encoder.configure(MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                     setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BITS)
@@ -179,8 +185,13 @@ class SparkRecordService : Service() {
                         begin()
                     } else if (out >= 0) {
                         if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0 && started) {
-                            if (videoShift == Long.MIN_VALUE) videoShift = samples * 1_000_000 / RATE - info.presentationTimeUs
-                            info.presentationTimeUs += videoShift
+                            if (videoShift == Long.MIN_VALUE) {
+                                val now = samples * 1_000_000 / RATE
+                                // A phone whose frames use another clock: go by when the frame came out.
+                                videoShift = if (kotlin.math.abs(info.presentationTimeUs - soundStart - now) < 5_000_000) -soundStart else now - info.presentationTimeUs
+                            }
+                            info.presentationTimeUs = maxOf(info.presentationTimeUs + videoShift, lastFrame + 1)
+                            lastFrame = info.presentationTimeUs
                             muxer.writeSampleData(videoTrack, encoder.getOutputBuffer(out)!!, info)
                             bytes += info.size
                         }
@@ -216,6 +227,7 @@ class SparkRecordService : Service() {
             }
             val buffer = ByteArray(4096)
             record.startRecording()
+            soundStart = System.nanoTime() / 1000
             while (running && System.currentTimeMillis() - startedAt < MAX_MS && bytes < SparkQueue.MAX_FILE_BYTES - 8 * 1024 * 1024) {
                 val n = record.read(buffer, 0, buffer.size)
                 if (n < 0) break
