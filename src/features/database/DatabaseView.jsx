@@ -140,15 +140,15 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     return { ...state, ...made, rows };
   }, [state, found, pendingCells]);
 
-  // What this view has sent up lately. Content that is none of these was
+  // What this view sent up last. Content that is not it was
   // written from outside (Chat's row and column commands) and is read again.
-  const sent = useRef([content]);
+  const sent = useRef(content);
   const commit = useCallback(
     (updater) => {
       setState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
         const text = serializeDatabaseState(next);
-        sent.current = [...sent.current.slice(-20), text];
+        sent.current = text;
         onChange(text);
         return next;
       });
@@ -156,8 +156,8 @@ function DatabaseView({ file, content, onChange, handlers, linkIndex, loading, i
     [onChange]
   );
   useEffect(() => {
-    if (loading || sent.current.includes(content)) return;
-    sent.current = [content];
+    if (loading || sent.current === content) return;
+    sent.current = content;
     setState(parseDatabaseContent(content));
   }, [content, loading]);
 
