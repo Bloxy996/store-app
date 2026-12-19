@@ -661,6 +661,131 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
 
   const mode = settings.sendMode;
   const sendMode = SEND_MODES.find((m) => m.id === mode) || SEND_MODES[0];
+  // Asks the model with `convo`, runs the lookups its reply asks for, and asks
+  // again, up to MAX_ROUNDS times. `convo` grows with each round.
+  // -> { reply, limitHit }
+  const askRounds = async (convo, step, { onAsk = () => {}, onDelta = () => {}, onReply = () => {}, onAgain = () => {}, key = 'look' } = {}) => {
+    let store = null;
+    for (let round = 0; ; round += 1) {
+      onAsk();
+      abortRef.current = new AbortController();
+      const reply = await askModel({
+        providerId: settings.provider,
+        cfg,
+        messages: convo,
+        signal: abortRef.current.signal,
+        onLimits: (h) => noteLimits(settings.provider, h),
+        onDelta
+      });
+      onReply(reply);
+      const wanted = reply.finish && reply.finish !== 'length' && parseHandoff(reply.text) == null && parseApplyXml(reply.text).parseError !== null ? parseLookupTags(reply.text) : [];
+      if (!wanted.length) return { reply, limitHit: false };
+      step(`${key}${round}`, `Looking up: ${wanted.map((l) => l.name).join(', ')}…`);
+      store = store || (await lookupStore());
+      const res = await runLookups(store, wanted);
+      // Stop pressed while the lookups ran: no further request is sent.
+      if (abortRef.current?.signal.aborted) throw new DOMException('Stopped', 'AbortError');
+      step(`${key}${round}`, `Looked up ${res.ran.map((r) => `${r.label} (${r.chars.toLocaleString()} characters${r.failed ? ', failed' : ''})`).join(' · ')}`, res.ran.some((r) => r.failed) ? 'warn' : 'done');
+      convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.text });
+      if (round + 1 >= MAX_ROUNDS) return { reply, limitHit: true };
+      onAgain();
+    }
+  };
+
+  // A wait that Stop ends.
+  const pause = (ms) =>
+    new Promise((resolve, reject) => {
+      abortRef.current = new AbortController();
+      const t = setTimeout(resolve, ms);
+      abortRef.current.signal.addEventListener('abort', () => {
+        clearTimeout(t);
+        reject(new DOMException('Stopped', 'AbortError'));
+      });
+    });
+
+  // "Send for each note": the instruction is run once per note named with @,
+  // each given whole, and every proposal lands in one list for one Apply.
+  const runEach = async (question, id, step) => {
+    if (!indexReady) {
+      step('load', 'Loading the text of every note…');
+      await ensureIndexed();
+    }
+    const { files, folders } = flattenVaultTree(tree);
+    const named = resolveMentions(question, roots, chats.list);
+    const notes = files.filter((f) => named.note(f.id));
+    const instruction = question.replace(MENTION_RE, '').replace(/[ \t]+$/gm, '').trim();
+    if (!notes.length || !instruction) {
+      patch(id, { pending: false, note: true, text: !notes.length ? 'Name the notes to run this for with @: a note, or a folder (@[[Folder/]]) for every note in it.' : 'Write the instruction to run for each note, next to the @ references.' });
+      return;
+    }
+    if (notes.length > 20 && !window.confirm(`This sends at least ${notes.length} requests to ${provider.label}, one per note. Go on?`)) {
+      setMessages((prev) => prev.filter((m) => m.id !== id));
+      return;
+    }
+    step('load', `Running once for each of ${notes.length.toLocaleString()} notes`, 'done');
+    const merged = { updates: [], creates: [], deletes: [], sparks: [], actions: [], prose: '', parseError: null };
+    const lines = [];
+    let done = 0;
+    let ended = '';
+    for (let i = 0; i < notes.length && !ended; i += 1) {
+      const f = notes[i];
+      const key = `note${i}`;
+      const tag = `${i + 1}/${notes.length} ${f.path}`;
+      step(key, `${tag}…`);
+      const prompt = buildMessages({
+        question: `${instruction}\n\n(One run of a batch: this same instruction is run once for each of ${notes.length} notes. This run is for ${f.path} only, given whole above. Reply in one or two lines, plus commands if something should change.)`,
+        passages: [{ kind: 'note', id: f.id, label: f.path, text: getBody(f.id) || '' }],
+        folders: folders.map((x) => x.path),
+        historyTurns: 0,
+        rules: activeRules(settings)
+      });
+      try {
+        let out = null;
+        // One conversation across retries: a retry goes on from the lookups already answered.
+        const convo = prompt.slice();
+        for (let tries = 0; !out; tries += 1) {
+          try {
+            out = await askRounds(convo, step, { key: `${key}look${tries}-` });
+          } catch (err) {
+            // Paced to the service: wait out a rate limit it gave a time for, a few times.
+            if (!(err.retryAfter > 0) || err.retryAfter > 120 || tries >= 3) throw err;
+            step(key, `${tag}: waiting ${Math.ceil(err.retryAfter)} s for ${provider.label}'s limit…`);
+            await pause((err.retryAfter + 1) * 1000);
+          }
+        }
+        const { reply, limitHit } = out;
+        const parsed = parseApplyXml(reply.text);
+        const whole = !limitHit && !!reply.finish && reply.finish !== 'length';
+        const count = whole && !parsed.parseError ? parsed.updates.length + parsed.creates.length + parsed.deletes.length + parsed.sparks.length + parsed.actions.length : 0;
+        if (count) ['updates', 'creates', 'deletes', 'sparks', 'actions'].forEach((k) => merged[k].push(...parsed[k]));
+        const said = normalizeCitations(stripLookups(parsed.parseError ? reply.text : parsed.prose)).trim().slice(0, 600);
+        lines.push(`**${f.path}**: ${limitHit ? `stopped after ${MAX_ROUNDS} rounds of lookups.` : !whole ? 'the reply was cut short, so nothing is proposed.' : said || (count ? '' : 'nothing to say.')}${count ? ` (${count} change${count === 1 ? '' : 's'})` : ''}`);
+        step(key, `${tag}: ${count ? `${count} change${count === 1 ? '' : 's'} proposed` : 'no changes'}`, whole ? 'done' : 'warn');
+        done += 1;
+      } catch (err) {
+        const stopped = err.name === 'AbortError' || err.message === CANCELLED;
+        step(key, `${tag}: ${stopped ? 'stopped by you' : 'failed'}`, 'warn');
+        if (stopped) ended = 'Stopped by you';
+        else {
+          lines.push(`**${f.path}**: failed. ${err.message || ''}`);
+          // A limit that will not clear soon, or a refused key, fails every later note the same way.
+          if (err.retryAfter != null || /API key/.test(err.message || '')) ended = 'Stopped';
+        }
+      }
+    }
+    const found = merged.updates.length + merged.creates.length + merged.deletes.length + merged.sparks.length + merged.actions.length;
+    if (found) step('changes', 'Collected the proposed changes; nothing is saved until you press Apply', 'done');
+    patch(id, {
+      pending: false,
+      thinking: false,
+      text: `${ended ? `${ended} after ${done} of ${notes.length} notes.` : `Ran for ${notes.length} note${notes.length === 1 ? '' : 's'}.`}\n\n${lines.join('\n\n')}`,
+      sources: [],
+      changes: found ? merged : null,
+      scopeId,
+      changeState: found ? 'pending' : null
+    });
+  };
+
   const [sendOpen, setSendOpen] = useState(false);
   const sendRef = useRef(null);
   useClickOutside(sendRef, () => setSendOpen(false));
@@ -700,6 +825,10 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     let sentAt = performance.now();
     const info = { service: provider.label, asked: cfg.model };
     try {
+      if (mode === 'each' && !resume) {
+        await runEach(question, id, step);
+        return;
+      }
       const prep = resume || (await prepare(question, step, mode === 'hybrid'));
       picked = prep.picked;
       const promptChars = prep.prompt.reduce((n, m) => n + m.content.length, 0);
@@ -737,44 +866,27 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       };
       let firstAt = 0;
       const convo = prep.prompt.slice();
-      let store = null;
-      let reply;
-      let limitHit = false;
-      // The model may answer with lookups: they are run and it is asked again, up to MAX_ROUNDS times.
-      for (let round = 0; ; round += 1) {
-      firstAt = 0;
-      seen = { text: '', reasoning: '' };
-      sentAt = performance.now();
-      abortRef.current = new AbortController();
-      reply = await askModel({
-        providerId: settings.provider,
-        cfg,
-        messages: convo,
-        signal: abortRef.current.signal,
-        onLimits: (h) => noteLimits(settings.provider, h),
+      const { reply, limitHit } = await askRounds(convo, step, {
+        onAsk: () => {
+          firstAt = 0;
+          seen = { text: '', reasoning: '' };
+          sentAt = performance.now();
+        },
         onDelta: (v) => {
           seen = v;
           if (!firstAt) firstAt = performance.now();
           if (!frame) frame = requestAnimationFrame(show);
+        },
+        onReply: (r) => {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          seen = r;
+        },
+        onAgain: () => {
+          step('wait', 'Waiting for the first words…');
+          patch(id, { text: '', thinking: true });
         }
       });
-      cancelAnimationFrame(frame);
-      frame = 0;
-      seen = reply;
-      const wanted = reply.finish && reply.finish !== 'length' && parseHandoff(reply.text) == null && parseApplyXml(reply.text).parseError !== null ? parseLookupTags(reply.text) : [];
-      if (!wanted.length) break;
-      step(`look${round}`, `Looking up: ${wanted.map((l) => l.name).join(', ')}…`);
-      store = store || (await lookupStore());
-      const res = await runLookups(store, wanted);
-      step(`look${round}`, `Looked up ${res.ran.map((r) => `${r.label} (${r.chars.toLocaleString()} characters${r.failed ? ', failed' : ''})`).join(' · ')}`, res.ran.some((r) => r.failed) ? 'warn' : 'done');
-      convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.text });
-      if (round + 1 >= MAX_ROUNDS) {
-        limitHit = true;
-        break;
-      }
-      step('wait', 'Waiting for the first words…');
-      patch(id, { text: '', thinking: true });
-      }
       if (limitHit) {
         step('write', `Stopped after ${MAX_ROUNDS} rounds of lookups`, 'warn');
         setResume({ id, picked, prompt: convo, unknown: [], earlier: prep.earlier });

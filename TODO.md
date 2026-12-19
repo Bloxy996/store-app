@@ -37,8 +37,6 @@ A task lives in exactly one section; verified tasks are deleted.
   databases, boards, flowcharts, vector files, songs or timelines,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
-- **Chat: batch run.** One instruction run over many notes (a folder, a
-  selection), with the proposed changes collected for approval.
 - **Chat: external link suggestions.** Chat suggests links to outside
   pages for terms that may be unfamiliar; any site, not only Wikipedia.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
@@ -73,6 +71,10 @@ _(none)_
 
 ## Verify
 
+- **Chat: Send for each note.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: three notes named with @, one rate-limit reply waited out, two property changes collected, Apply. Not run: a folder reference, Stop part-way, more than 20 notes, a real model and its real limits, phone width.
+  1. Chat, arrow beside Send → Send for each note.
+  2. Type an instruction and name a folder: "add category: Info to the properties if this is an info note @[[Folder/]]".
+  3. The steps count through the notes; the answer has a line per note and one list of changes. Apply, then Undo.
 - **Chat: saved instructions and one send button.** Run in Chrome on the local app with a stand-in backend and a stand-in model: Send, picking a saved prompt in Chat. Not run: making, renaming and deleting a prompt in Settings, a real model's lookups, phone width.
   1. Settings → Chat model → Instructions to the model → New from this, name it, change the text.
   2. Chat: the list left of Send shows Default and your prompt; pick yours, ask, and the answer follows it.

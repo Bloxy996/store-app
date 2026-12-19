@@ -393,14 +393,17 @@ whose reply is pasted back; `hybrid` asks the model, which may write a `<handoff
 (`HANDOFF_PROMPT`, `parseHandoff`): the conversation so far, lookups
 included, is then copied as `copy` does. When it hands off is the user's
 to steer in their instructions. A new way of sending is one more entry
-in `SEND_MODES`.
+in `SEND_MODES`. `each` (`runEach`) runs the instruction once per note
+named with @, the note given whole as the only source, and merges every
+reply's commands into one proposal; a 429 that names a wait
+(`err.retryAfter`, set by `askModel`) is waited out and retried.
 
 Chat works in steps. `chatTools.js` (no React) holds `LOOKUPS`, the one
 list of what the model can read by itself (`<lookup name="…" …/>` tags:
 files, read, search, meaning, links, tags, properties, sparks,
 categories, unmade, mentions, spelling, spaces, dictionary), each an
 entry `{ name, args, about, run(store, args) }`; `LOOKUP_PROMPT` is built
-from the list and added by `buildMessages`. `ChatView.jsx`'s `run` asks,
+from the list and added by `buildMessages`. `ChatView.jsx`'s `askRounds` asks,
 runs the lookups of the reply (`runLookups` over `lookupStore()`), sends
 the results back and asks again, up to `MAX_ROUNDS`, then offers
 Continue. A pasted reply that holds lookups gets their results copied to
