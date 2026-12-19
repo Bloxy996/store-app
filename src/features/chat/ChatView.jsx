@@ -595,21 +595,25 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
   };
 
-  // What the model's lookups read (chatTools.js): the whole space, whatever is ticked for the question.
+  // What the model's lookups read (chatTools.js): everything of this space that is ticked in the scope panel.
   const lookupStore = async () => {
     if (!indexReady) await ensureIndexed();
-    const { nodes, folders } = flattenVaultTree(tree);
-    const names = new Map(nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
+    const flat = flattenVaultTree(tree);
+    const { folders } = flat;
+    const inScope = scopeFilters(roots, ticks);
+    const nodes = flat.nodes.filter((n) => inScope.note(n.id));
+    const shown = sparks.filter(inScope.spark);
+    const names = new Map(flat.nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
     let passages = null;
     return {
       ...lookups,
       nodes: nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })),
       folders: folders.map((f) => f.path),
       getBody,
-      sparks,
+      sparks: shown,
       readDoc: async (n) => fileText(n.kind, await getFileContent(n.id), (id) => names.get(id) || ''),
       byMeaning: async (query) => {
-        passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), sparks);
+        passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
         return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });
       },
       spell: async (text, markdown) => {

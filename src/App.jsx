@@ -723,9 +723,10 @@ export default function App() {
       // Any file or folder by its path: { id, type, name, kind, parentId }.
       const itemAt = (p) => {
         const path = full(p);
-        const file = nodes.find((n) => n.path === path) || nodes.find((n) => n.path === `${path}.md`);
-        if (file) return { ...file, type: 'file', parentId: file.parentId || scope.rootId };
+        // The exact path first, file or folder; only then the note the path names without ".md".
         const dir = folders.find((f) => f.path === path);
+        const file = nodes.find((n) => n.path === path) || (dir ? null : nodes.find((n) => n.path === `${path}.md`));
+        if (file) return { ...file, type: 'file', parentId: file.parentId || scope.rootId };
         return dir ? { ...dir, type: 'folder', name: path.split('/').pop(), parentId: dir.parentId || scope.rootId } : null;
       };
       const act = async (label, fn) => {
@@ -927,6 +928,7 @@ export default function App() {
             await sparks.saveSparks(next);
             const ids = new Set(sparkActions.map((a) => a.id));
             undo.sparksBefore = before.filter((sp) => ids.has(sp.id));
+            undo.sparksAfter = next.filter((sp) => ids.has(sp.id));
           }
           results.push(...outcomes);
         } catch (err) {
@@ -998,16 +1000,23 @@ export default function App() {
         await driveMoveItem(token, m.id, m.from, m.to);
         sync.moveMany([{ id: m.id, type: m.type }], m.from);
       }
+      // What this Undo has already taken away; the lists in `sync` are still those from before it.
+      const gone = new Set(undo.created);
       for (const id of [...(undo.folders || [])].reverse()) {
         // Only while still empty: a folder that got files since stays.
-        if (sync.filesMeta.some((f) => !undo.created.includes(f.id) && (f.parents || []).includes(id)) || sync.foldersMeta.some((f) => (f.parents || []).includes(id))) continue;
+        const holds = (f) => !gone.has(f.id) && (f.parents || []).includes(id);
+        if (sync.filesMeta.some(holds) || sync.foldersMeta.some(holds)) continue;
         await driveTrashItem(token, id);
         sync.removeFolder(id);
+        gone.add(id);
       }
       if (undo.sparkIds.length || undo.sparksBefore) {
-        const gone = new Set(undo.sparkIds);
+        const added = new Set(undo.sparkIds);
         const before = new Map((undo.sparksBefore || []).map((sp) => [sp.id, sp]));
-        const kept = sparks.sparks.filter((sp) => !gone.has(sp.id)).map((sp) => before.get(sp.id) || sp);
+        // A spark changed again since the apply keeps its newer state (older chats saved no `sparksAfter`).
+        const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, JSON.stringify(sp)])) : null;
+        const asApplied = (sp) => !after || after.get(sp.id) === JSON.stringify(sp);
+        const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => (before.has(sp.id) && asApplied(sp) ? before.get(sp.id) : sp));
         const have = new Set(kept.map((sp) => sp.id));
         await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id))]);
       }
