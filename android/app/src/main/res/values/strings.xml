@@ -44,7 +44,6 @@
     <string name="record_channel">Recording</string>
     <string name="record_title">Recording a clip for a spark</string>
     <string name="share_label">New spark</string>
-||||||| a0d63da
     <string name="media_too_large">Left out: a file over 200 MB</string>
     <string name="panel_stop_first">Stop the recording first</string>
 </resources>
