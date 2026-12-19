@@ -755,11 +755,18 @@ export default function App() {
         });
       }
 
+      // A file the reply meant to make new and could not: the rows, cards or events meant for it are not put in the file already there.
+      const notMade = new Set();
       for (const given of creates) {
         // A bare name (no folder) means the root, which every other path spells out.
         const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
+        if (create.path.toLowerCase() === BUILT_IN_TIMELINE.toLowerCase()) {
+          results.push({ path: create.path, ok: true, message: 'Already there' });
+          continue;
+        }
         if (pathToId.has(create.path) || nodes.some((n) => n.path === create.path)) {
           results.push({ path: create.path, ok: false, message: 'Create skipped — a file already exists at this path' });
+          notMade.add(create.path);
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
@@ -883,7 +890,8 @@ export default function App() {
         // The built-in timeline is not a file: it is kept in the workspace, and named by a fixed path.
         const item = full(a.path).toLowerCase() === BUILT_IN_TIMELINE.toLowerCase() ? { id: BUILT_IN_TIMELINE, type: 'file', kind: 'timeline', path: BUILT_IN_TIMELINE } : itemAt(a.path);
         const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.title ? ` · ${a.title}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`;
-        if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
+        if (notMade.has(full(a.path))) results.push({ path: label, ok: false, message: 'Skipped — this was for a new file, and a file of that name is already there' });
+        else if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
         else editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label }]);
       }
       for (const [fileId, edits] of editsByFile) {

@@ -231,8 +231,10 @@ function trimXmlBlockText(text) {
 // is content, not the end. Walks forward only (a block with no closing tag,
 // as in a reply cut off mid-command, is skipped), so a long reply can't
 // stall the way one backtracking regex over the whole block did.
+// A tag's attributes: a ">" inside a quoted value (label="score > 10") does not end the tag.
+const ATTRS = `(?:"[^"]*"|'[^']*'|[^>"'])`;
 function findBlocks(text, names) {
-  const open = new RegExp(`<(${names.join('|')})\\b([^>]*)>`, 'g');
+  const open = new RegExp(`<(${names.join('|')})\\b(${ATTRS}*)>`, 'g');
   const out = [];
   let m;
   while ((m = open.exec(text))) {
@@ -275,7 +277,7 @@ const BODY_TAGS = [
   ['card', ['path', 'id', 'shape', 'after', 'label']],
   ['event', ['path', 'id', 'title', 'when', 'after', 'track', 'link']]
 ];
-const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b([^>]*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
+const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b(${ATTRS}*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
 // <edit-spark> with no content (only attributes change).
 const EDIT_SPARK_EMPTY_RE = /<edit-spark\b([^>]*?)\/>/g;
 
