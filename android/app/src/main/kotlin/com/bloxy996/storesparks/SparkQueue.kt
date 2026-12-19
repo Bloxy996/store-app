@@ -34,6 +34,10 @@ import org.json.JSONObject
 // the ids in the append.
 // ---------------------------------------------------------------------------
 object SparkQueue {
+    private const val MAX_FILE_BYTES = 200L * 1024 * 1024
+    // The server's MAX_FILES_PER_SPARK.
+    private const val MAX_FILES_PER_SPARK = 20
+
     private const val PREFS = "sparks"
     private const val JOB_ID = 1
     private const val BATCH = 200
@@ -81,8 +85,17 @@ object SparkQueue {
     @Synchronized
     fun draftFiles(context: Context): JSONArray = JSONArray(prefs(context).getString("draftFiles", "[]"))
 
+    // A file the server would refuse (MAX_UPLOAD_BYTES in
+    // server/src/routes/sparks.js) is turned down here, where it can be said.
     @Synchronized
     fun addDraftFile(context: Context, file: File, kind: String, mime: String) {
+        if (file.length() > MAX_FILE_BYTES) {
+            file.delete()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context.applicationContext, R.string.media_too_large, android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val files = draftFiles(context).put(JSONObject().put("path", file.path).put("kind", kind).put("mime", mime))
         prefs(context).edit().putString("draftFiles", files.toString()).commit()
     }
