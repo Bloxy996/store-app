@@ -326,6 +326,14 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     }
     panel.watching = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "draftFiles" || key == "recordEnded") panel.post { showAttached(); showTools() }
+        // Text shared to the app while this panel is open (SparkShareActivity).
+        if (key == "draftText") panel.post {
+            val draft = prefs.getString("draftText", "").orEmpty()
+            if (draft != text.text.toString()) {
+                text.setText(draft)
+                text.setSelection(draft.length)
+            }
+        }
     }
     panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {

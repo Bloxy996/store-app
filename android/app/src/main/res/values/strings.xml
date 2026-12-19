@@ -43,4 +43,5 @@
     <string name="media_recording_phone">Recording the phone\'s sound. Open the spark panel to stop.</string>
     <string name="record_channel">Recording</string>
     <string name="record_title">Recording a clip for a spark</string>
+    <string name="share_label">New spark</string>
 </resources>
