@@ -381,9 +381,18 @@ and request settings, plus the retrieval limits. `buildRequestBody`
 sends only the settings the user filled in, then the user's extra JSON
 fields; `parseExtra` refuses `messages`, `model` and `stream`, which the
 app owns. The answering rules (`DEFAULT_RULES`) can be replaced by the
-user's own text (`settings.rules`, Settings → Chat model); the command format and
+user's own text (`settings.rules`, Settings → Chat model, shown as "Default"), or by
+one of the saved instructions (`settings.prompts`, the one in use is
+`settings.promptId`; `activeRules` picks); the command format and
 folder list are always appended by `buildMessages`. Sources under an
 answer lists every passage sent, the cited ones marked.
+
+One send control, three ways out (`SEND_MODES`, `settings.sendMode`):
+`key` asks the model; `copy` copies the prompt for another assistant,
+whose reply is pasted back; `hybrid` first asks the model which searches
+to run (`buildLookupMessages` → `parseLookups`), runs each through
+`retrieve`, mixes the results (`mergePicked`) and then copies as `copy`
+does. A new way of sending is one more entry in `SEND_MODES`.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
 and spark categories, ticks stored per store and project in

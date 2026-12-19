@@ -54,11 +54,6 @@ A task lives in exactly one section; verified tasks are deleted.
   selection), with the proposed changes collected for approval.
 - **Chat: external link suggestions.** Chat suggests links to outside
   pages for terms that may be unfamiliar; any site, not only Wikipedia.
-- **Chat: saved system prompts.** Make and save several system prompts and
-  switch between them in Chat.
-- **Chat: one send control.** Send, Copy for Claude and a hybrid of the
-  two (the API-key model and a pasted assistant together) as one button
-  with a dropdown or slider instead of separate buttons.
 - **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
   imports, alongside its existing `.mid` export.
 - **Song editor: more like Online Sequencer.** Bring the music editor
@@ -85,6 +80,11 @@ _(none)_
 
 ## Verify
 
+- **Chat: saved instructions and one send button.** Run in Chrome on the local app with a stand-in backend and a stand-in model: Send, picking a saved prompt in Chat, Look up, then copy (the copied prompt starts with the saved prompt). Not run: making, renaming and deleting a prompt in Settings, a real model's lookups, phone width.
+  1. Settings → Chat model → Instructions to the model → New from this, name it, change the text.
+  2. Chat: the list left of Send shows Default and your prompt; pick yours, ask, and the answer follows it.
+  3. Arrow beside Send → Copy for Claude: the button now copies; paste the prompt into Claude, paste the reply back.
+  4. Arrow → Look up, then copy: the steps list the searches the model asked for; the copied prompt holds passages from them.
 - **Spelling tab in the Details sidebar.** Run in Chrome on the local app with a stand-in backend (7 notes, 1 database): the check with no file open, a suggestion applied to two notes (the database left alone, with a message), a word added to the dictionary, and the check of one open note. Not run: boards and flowcharts, the dictionary applied to the sparks' Spelling, a real store on Drive, a large store, phone width.
   1. Close every tab, open the Details sidebar, pick Spelling, press Check spelling: misspelt words are listed with a count; click a word to see its files.
   2. Press a suggestion: the word is replaced in the notes it is in. A database, board or flowchart is not changed; open it to fix the word there.

@@ -25,6 +25,16 @@ function ChatModelSettings() {
   const id = settings.provider;
   const info = providerInfo(id);
   const cfg = providerSettings(settings);
+  const prompt = settings.prompts.find((p) => p.id === settings.promptId) || null;
+  const setPrompt = (patch) => onSettings({ ...settings, prompts: settings.prompts.map((p) => (p.id === prompt.id ? { ...p, ...patch } : p)) });
+  const newPrompt = () => {
+    const name = window.prompt('Name for the new instructions', '');
+    if (!name?.trim()) return;
+    const id = `p${Date.now().toString(36)}`;
+    const text = prompt ? prompt.text : settings.rules ?? DEFAULT_RULES;
+    // Added to the saved list, not this tab's copy: another tab may have saved one since.
+    onSettings((latest) => ({ ...latest, prompts: [...latest.prompts, { id, name: name.trim().slice(0, 60), text }], promptId: id }));
+  };
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState('');
   const [typing, setTyping] = useState(false);
@@ -114,12 +124,36 @@ function ChatModelSettings() {
           <input className="ui-input" inputMode="numeric" placeholder={String(DEFAULT_RETRIEVAL.historyTurns)} value={settings.retrieval?.historyTurns ?? ''} onChange={(e) => setRetrieval({ historyTurns: e.target.value })} />
         </Field>
       </div>
-      <Field label="Instructions to the model" hint="How the model is told to answer and when to propose changes. The command format and your folder list are added after this by the app, so Apply keeps working whatever is written here. Left empty, the default is used.">
-        <textarea className="ui-input chat-extra chat-rules" rows={10} value={settings.rules ?? DEFAULT_RULES} onChange={(e) => onSettings({ ...settings, rules: e.target.value === DEFAULT_RULES ? null : e.target.value })} />
+      <div className="chat-side-heading">Instructions to the model</div>
+      <div className="chat-prompt-bar">
+        <select className="ui-select" aria-label="Instructions in use" value={settings.promptId || ''} onChange={(e) => onSettings({ ...settings, promptId: e.target.value || null })}>
+          <option value="">Default</option>
+          {settings.prompts.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+        <button className="ui-btn" onClick={newPrompt} title="Save a copy of these instructions under a new name">New from this</button>
+        {prompt && (
+          <button className="ui-btn ghost" onClick={() => window.confirm(`Delete the instructions "${prompt.name}"?`) && onSettings({ ...settings, prompts: settings.prompts.filter((p) => p.id !== prompt.id), promptId: null })}>
+            Delete
+          </button>
+        )}
+      </div>
+      {prompt && (
+        <Field label="Name">
+          <input className="ui-input" maxLength={60} value={prompt.name} onChange={(e) => setPrompt({ name: e.target.value })} />
+        </Field>
+      )}
+      <Field label="Text" hint="How the model is told to answer and when to propose changes. The one chosen here is the one Chat uses; Chat's own list switches between them too. The command format and your folder list are added after it by the app, so Apply keeps working whatever is written here.">
+        {prompt ? (
+          <textarea className="ui-input chat-extra chat-rules" rows={10} value={prompt.text} onChange={(e) => setPrompt({ text: e.target.value })} />
+        ) : (
+          <textarea className="ui-input chat-extra chat-rules" rows={10} value={settings.rules ?? DEFAULT_RULES} onChange={(e) => onSettings({ ...settings, rules: e.target.value === DEFAULT_RULES ? null : e.target.value })} />
+        )}
       </Field>
-      {settings.rules != null ? (
+      {!prompt && settings.rules != null ? (
         <button className="ui-btn ghost" onClick={() => onSettings({ ...settings, rules: null })}>
-          Reset instructions to the default
+          Reset Default to the original text
         </button>
       ) : null}
       <p className="muted chat-hint">More passages and characters give the model more of the store per question and use more of the service's limit. About 4 characters make one token.</p>
