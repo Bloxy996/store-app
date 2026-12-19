@@ -145,7 +145,15 @@ function useSparkSimilarity(sparks, saveSparks, busy, token) {
       if (!kind || picked.length < 2) return { sparks: latest.current, removed: 0 };
       const of = await runMedia('Comparing', kind, picked, 'copies', { floor: COPY_FLOOR[kind] });
       if (!of) return null;
-      return mergeSparkCopies(latest.current, picked.map((s, i) => [s.id, of[i] < 0 ? null : picked[of[i]].id]).filter(([, keep]) => keep));
+      // A copy has the same number of files as the spark it repeats, and
+      // neither was given other files while the comparison ran.
+      const now = new Map(latest.current.map((s) => [s.id, s]));
+      const same = (s) => now.has(s.id) && mediaIds(kind, now.get(s.id)).join() === mediaIds(kind, s).join();
+      const pairs = picked
+        .map((s, i) => [s, of[i] < 0 ? null : picked[of[i]]])
+        .filter(([s, keep]) => keep && mediaIds(kind, s).length === mediaIds(kind, keep).length && same(s) && same(keep))
+        .map(([s, keep]) => [s.id, keep.id]);
+      return mergeSparkCopies(latest.current, pairs);
     },
     [runMedia]
   );
