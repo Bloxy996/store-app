@@ -79,6 +79,60 @@ function emptySong() {
   return { version: 1, bpm: 110, lanes: 4, synth: { ...DEFAULT_SYNTH }, instruments: [], patterns: [], clips: [], recordings: [] };
 }
 
+const AUTOMATION = {
+  volume: [0, 1, 0.8], speed: [0.25, 4, 1], reverb: [0, 1, 0],
+  detune: [-1200, 1200, 0], cutoff: [100, 12000, 4000]
+};
+const automationDefault = (key, clip) => clip?.[key] ?? AUTOMATION[key][2];
+
+function parseAutomation(raw) {
+  const curves = {};
+  for (const [key, [min, max]] of Object.entries(AUTOMATION)) {
+    if (!Array.isArray(raw?.[key])) continue;
+    const points = new Map();
+    for (const point of raw[key]) {
+      if (!Number.isFinite(point?.t) || !Number.isFinite(point.v)) continue;
+      points.set(num(point.t, 0, 0, 1), num(point.v, min, min, max));
+    }
+    if (points.size) curves[key] = [...points].sort(([a], [b]) => a - b).map(([t, v]) => ({ t, v }));
+  }
+  return curves;
+}
+
+function evaluateCurve(points, t, fallback) {
+  if (!points?.length) return fallback;
+  if (t <= points[0].t) return points[0].v;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1], b = points[i];
+    if (t <= b.t) return a.v + (b.v - a.v) * (t - a.t) / (b.t - a.t);
+  }
+  return points.at(-1).v;
+}
+
+function parseSynth(s = {}) {
+  return {
+    wave: SYNTH_WAVES.includes(s.wave) ? s.wave : DEFAULT_SYNTH.wave,
+    attack: num(s.attack, DEFAULT_SYNTH.attack, 0.001, 1),
+    release: num(s.release, DEFAULT_SYNTH.release, 0.02, 2),
+    cutoff: num(s.cutoff, DEFAULT_SYNTH.cutoff, 100, 12000),
+    detune: num(s.detune, DEFAULT_SYNTH.detune, 0, 50)
+  };
+}
+
+function parsePattern(p, instrumentIds = INSTRUMENTS) {
+  if (!p || typeof p.id !== 'string' || !instrumentIds.includes(p.instrument)) return null;
+  const bars = Math.round(num(p.bars, 1, 1, MAX_BARS));
+  const steps = bars * STEPS_PER_BAR;
+  const notes = (Array.isArray(p.notes) ? p.notes : [])
+    .filter((n) => n && (p.instrument === 'drums' ? DRUM_IDS.has(n.pitch) : Number.isFinite(n.pitch)))
+    .map((n) => {
+      const step = Math.round(num(n.step, 0, 0, steps - 1));
+      const pitch = p.instrument.startsWith('sample-') ? Math.round(num(n.pitch, DEFAULT_ROOT_PITCH, ...SAMPLE_PITCH_RANGE)) : n.pitch;
+      return { step, len: Math.round(num(n.len, 1, 1, steps - step)), pitch, vel: num(n.vel, 0.8, 0.05, 1) };
+    });
+  return { id: p.id, name: String(p.name || 'Pattern'), instrument: p.instrument, bars, notes, ...(p.synth && { synth: parseSynth(p.synth) }) };
+}
+
 // Always returns a valid document, whatever the text.
 function parseSong(text) {
   let raw = null;
@@ -89,47 +143,33 @@ function parseSong(text) {
   }
   if (!raw || typeof raw !== 'object') return emptySong();
   const instruments = parseInstruments(raw.instruments);
-  const instrumentIds = new Set([...INSTRUMENTS, ...instruments.map((i) => i.id)]);
+  const instrumentIds = [...INSTRUMENTS, ...instruments.map((i) => i.id)];
   const patterns = (Array.isArray(raw.patterns) ? raw.patterns : [])
-    .filter((p) => p && typeof p.id === 'string' && instrumentIds.has(p.instrument))
-    .map((p) => {
-      const bars = Math.round(num(p.bars, 1, 1, MAX_BARS));
-      const steps = bars * STEPS_PER_BAR;
-      const notes = (Array.isArray(p.notes) ? p.notes : [])
-        .filter((n) => n && (p.instrument === 'drums' ? DRUM_IDS.has(n.pitch) : Number.isFinite(n.pitch)))
-        .map((n) => {
-          const step = Math.round(num(n.step, 0, 0, steps - 1));
-          const pitch = p.instrument.startsWith('sample-') ? Math.round(num(n.pitch, DEFAULT_ROOT_PITCH, ...SAMPLE_PITCH_RANGE)) : n.pitch;
-          return { step, len: Math.round(num(n.len, 1, 1, steps - step)), pitch, vel: num(n.vel, 0.8, 0.05, 1) };
-        });
-      return { id: p.id, name: String(p.name || 'Pattern'), instrument: p.instrument, bars, notes };
-    });
+    .map((p) => parsePattern(p, instrumentIds)).filter(Boolean);
   const ids = new Set(patterns.map((p) => p.id));
   const lanes = Math.round(num(raw.lanes, 4, 1, 16));
   const clips = (Array.isArray(raw.clips) ? raw.clips : [])
-    .filter((c) => c && typeof c.id === 'string' && ids.has(c.patternId))
-    .map((c) => ({
-      id: c.id,
-      patternId: c.patternId,
-      lane: Math.round(num(c.lane, 0, 0, lanes - 1)),
-      bar: Math.round(num(c.bar, 0, 0, MAX_CLIP_BAR)),
-      repeat: Math.round(num(c.repeat, 1, 1, MAX_REPEAT)),
-      volume: num(c.volume, 0.8, 0, 1),
-      reverb: num(c.reverb, 0, 0, 1),
-      transpose: Math.round(num(c.transpose, 0, -24, 24))
-    }));
-  const s = raw.synth || {};
+    .filter((c) => c && typeof c.id === 'string' && (ids.has(c.patternId) || (typeof c.segmentId === 'string' && c.segmentId)))
+    .map((c) => {
+      const automation = parseAutomation(c.automation);
+      const snapshot = c.segmentId && parsePattern({ ...c.snapshot, id: c.segmentId });
+      return {
+        id: c.id,
+        ...(c.segmentId ? { segmentId: c.segmentId, ...(snapshot && { snapshot }) } : { patternId: c.patternId }),
+        lane: Math.round(num(c.lane, 0, 0, lanes - 1)),
+        bar: Math.round(num(c.bar, 0, 0, MAX_CLIP_BAR)),
+        repeat: Math.round(num(c.repeat, 1, 1, MAX_REPEAT)),
+        volume: num(c.volume, 0.8, 0, 1),
+        reverb: num(c.reverb, 0, 0, 1),
+        transpose: Math.round(num(c.transpose, 0, -24, 24)),
+        ...(Object.keys(automation).length && { automation })
+      };
+    });
   return {
     version: 1,
     bpm: Math.round(num(raw.bpm, 110, 40, 240)),
     lanes,
-    synth: {
-      wave: SYNTH_WAVES.includes(s.wave) ? s.wave : DEFAULT_SYNTH.wave,
-      attack: num(s.attack, DEFAULT_SYNTH.attack, 0.001, 1),
-      release: num(s.release, DEFAULT_SYNTH.release, 0.02, 2),
-      cutoff: num(s.cutoff, DEFAULT_SYNTH.cutoff, 100, 12000),
-      detune: num(s.detune, DEFAULT_SYNTH.detune, 0, 50)
-    },
+    synth: parseSynth(raw.synth || {}),
     instruments,
     patterns,
     clips,
@@ -137,34 +177,75 @@ function parseSong(text) {
   };
 }
 
-const clipBars = (clip, pattern) => pattern.bars * clip.repeat;
+const resolveClip = (clip, patternsById, segmentsById) => clip.segmentId
+  ? segmentsById?.get(clip.segmentId) || clip.snapshot
+  : patternsById.get(clip.patternId);
+
+function speedWarp(points) {
+  if (!points?.length) return (t) => t;
+  const edges = [{ t: 0, v: points[0].v }, ...points.filter(({ t }) => t > 0 && t < 1), { t: 1, v: points.at(-1).v }];
+  return (t) => {
+    let elapsed = 0;
+    for (let i = 1; i < edges.length; i += 1) {
+      const a = edges[i - 1], b = edges[i];
+      const length = Math.min(t, b.t) - a.t;
+      if (length <= 0) break;
+      const slope = (b.v - a.v) / (b.t - a.t);
+      elapsed += Math.abs(slope) < 1e-9 ? length / a.v : Math.log1p(slope * length / a.v) / slope;
+    }
+    return elapsed;
+  };
+}
+
+const clipBars = (clip, pattern) => (pattern?.bars ?? 0) * clip.repeat * speedWarp(clip.automation?.speed)(1);
 
 // Length of the arrangement in bars (0 when nothing is placed).
-function songBars(doc) {
+function songBars(doc, segmentsById) {
   const byId = new Map(doc.patterns.map((p) => [p.id, p]));
-  return doc.clips.reduce((max, c) => Math.max(max, c.bar + clipBars(c, byId.get(c.patternId))), 0);
+  return doc.clips.reduce((max, c) => Math.max(max, c.bar + clipBars(c, resolveClip(c, byId, segmentsById))), 0);
 }
 
 const stepSeconds = (bpm) => 60 / bpm / 4;
 
 // Every note the arrangement plays, as absolute step positions:
 // [{ step, len, pitch, vel, instrument, volume, reverb }], sorted by step.
-function scheduleSong(doc) {
+function scheduleSong(doc, segmentsById) {
   const byId = new Map(doc.patterns.map((p) => [p.id, p]));
   const out = [];
   doc.clips.forEach((c) => {
-    const p = byId.get(c.patternId);
+    const p = resolveClip(c, byId, segmentsById);
+    if (!p) return;
     const steps = p.bars * STEPS_PER_BAR;
+    const total = steps * c.repeat;
+    const warp = speedWarp(c.automation?.speed);
     for (let r = 0; r < c.repeat; r += 1) {
       p.notes.forEach((n) => {
+        const from = (r * steps + n.step) / total;
+        const to = from + n.len / total;
+        const start = warp(from);
+        const automation = {};
+        const values = {};
+        for (const key of ['volume', 'reverb', 'detune', 'cutoff']) {
+          const points = c.automation?.[key];
+          if (!points?.length) continue;
+          const at = (t) => evaluateCurve(points, t, automationDefault(key, c));
+          values[key] = at(from);
+          automation[key] = [
+            ...points.filter(({ t }) => t > from && t < to).map(({ t, v }) => ({ step: (warp(t) - start) * total, v })),
+            { step: (warp(to) - start) * total, v: at(to) }
+          ];
+        }
         out.push({
-          step: c.bar * STEPS_PER_BAR + r * steps + n.step,
-          len: n.len,
+          step: c.bar * STEPS_PER_BAR + (c.automation?.speed ? start * total : r * steps + n.step),
+          len: c.automation?.speed ? (warp(to) - start) * total : n.len,
           pitch: p.instrument === 'drums' ? n.pitch : n.pitch + c.transpose,
           vel: n.vel,
           instrument: p.instrument,
           volume: c.volume,
-          reverb: c.reverb
+          reverb: c.reverb,
+          ...values,
+          ...(Object.keys(automation).length && { automation }),
+          ...(p.synth && { synth: p.synth })
         });
       });
     }
@@ -175,7 +256,7 @@ function scheduleSong(doc) {
 // One pattern on its own, for auditioning it in the pattern editor.
 function schedulePattern(pattern) {
   return pattern.notes
-    .map((n) => ({ step: n.step, len: n.len, pitch: n.pitch, vel: n.vel, instrument: pattern.instrument, volume: 0.8, reverb: 0 }))
+    .map((n) => ({ step: n.step, len: n.len, pitch: n.pitch, vel: n.vel, instrument: pattern.instrument, volume: 0.8, reverb: 0, ...(pattern.synth && { synth: pattern.synth }) }))
     .sort((a, b) => a.step - b.step);
 }
 
@@ -183,7 +264,7 @@ function schedulePattern(pattern) {
 // built-in instrument, drums on channel 10 and samples on a separate piano track.
 const GM_DRUM = { kick: 36, snare: 38, clap: 39, hat: 42, 'hat-open': 46, tom: 45 };
 const GM_PROGRAM = { piano: 0, bass: 33, synth: 81 };
-function songToMidi(doc) {
+function songToMidi(doc, segmentsById) {
   const TICKS = 24; // per 16th step
   const varLen = (n) => {
     const out = [n & 0x7f];
@@ -191,7 +272,7 @@ function songToMidi(doc) {
     return out;
   };
   const chunk = (id, bytes) => [...id.split('').map((c) => c.charCodeAt(0)), (bytes.length >>> 24) & 255, (bytes.length >>> 16) & 255, (bytes.length >>> 8) & 255, bytes.length & 255, ...bytes];
-  const all = scheduleSong(doc);
+  const all = scheduleSong(doc, segmentsById);
   const customIds = new Set(doc.instruments.map((i) => i.id));
   const usPerBeat = Math.round(60000000 / doc.bpm);
   const tracks = [[0, 0xff, 0x51, 3, (usPerBeat >> 16) & 255, (usPerBeat >> 8) & 255, usPerBeat & 255, 0, 0xff, 0x2f, 0]];
@@ -203,8 +284,9 @@ function songToMidi(doc) {
     notes.forEach((n) => {
       const key = Math.min(127, Math.max(0, instrument === 'drums' ? GM_DRUM[n.pitch] : n.pitch));
       const vel = Math.max(1, Math.min(127, Math.round(n.vel * n.volume * 127)));
-      events.push({ t: n.step * TICKS, bytes: [0x90 | ch, key, vel] });
-      events.push({ t: (n.step + n.len) * TICKS, bytes: [0x80 | ch, key, 0] });
+      const start = Math.round(n.step * TICKS);
+      events.push({ t: start, bytes: [0x90 | ch, key, vel] });
+      events.push({ t: Math.max(start + 1, Math.round((n.step + n.len) * TICKS)), bytes: [0x80 | ch, key, 0] });
     });
     // Note-offs first at equal times, so a repeated note is not cut short.
     events.sort((a, b) => a.t - b.t || a.bytes[0] - b.bytes[0]);
@@ -377,4 +459,4 @@ function midiToSong(bytes) {
   return doc;
 }
 
-export { songToMidi, midiToSong, DEFAULT_SYNTH, STEPS_PER_BAR, INSTRUMENTS, INSTRUMENT_LABELS, DRUMS, PITCH_RANGE, SYNTH_WAVES, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, SAMPLE_PITCH_RANGE, DEFAULT_ROOT_PITCH, sampleBytes, pitchName, isBlackKey, emptySong, parseSong, clipBars, songBars, stepSeconds, scheduleSong, schedulePattern };
+export { songToMidi, midiToSong, DEFAULT_SYNTH, STEPS_PER_BAR, INSTRUMENTS, INSTRUMENT_LABELS, DRUMS, PITCH_RANGE, SYNTH_WAVES, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, SAMPLE_PITCH_RANGE, DEFAULT_ROOT_PITCH, sampleBytes, pitchName, isBlackKey, emptySong, parseSong, parsePattern, parseSynth, AUTOMATION, automationDefault, parseAutomation, evaluateCurve, resolveClip, clipBars, songBars, stepSeconds, scheduleSong, schedulePattern };

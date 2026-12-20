@@ -1,7 +1,54 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MAX_BARS, emptySong, midiToSong, parseSong, scheduleSong, songToMidi } from './songState.js';
+import { MAX_BARS, emptySong, evaluateCurve, midiToSong, parseAutomation, parseSong, scheduleSong, songBars, songToMidi } from './songState.js';
+
+test('validates, clamps and interpolates automation with constant end values', () => {
+  const { volume, speed, detune, cutoff } = parseAutomation({
+    volume: [{ t: 2, v: 4 }, { t: -1, v: -2 }, { t: 0.5, v: '0.8' }, null],
+    speed: [{ t: 0, v: 0 }, { t: 0, v: 0.5 }, { t: 1, v: 10 }],
+    detune: [{ t: 0.3, v: -2400 }], cutoff: [{ t: 0.8, v: 20 }], unknown: [{ t: 0, v: 1 }]
+  });
+  assert.deepEqual(volume, [{ t: 0, v: 0 }, { t: 1, v: 1 }]);
+  assert.deepEqual(speed.map((p) => p.v), [0.5, 4]);
+  assert.equal(detune[0].v, -1200);
+  assert.equal(cutoff[0].v, 100);
+  assert.equal(evaluateCurve(volume, 0.25, 0.8), 0.25);
+  assert.equal(evaluateCurve(volume, 2, 0.8), 1);
+  assert.equal(evaluateCurve(undefined, 0.5, 0.8), 0.8);
+  assert.deepEqual(parseAutomation({ volume: [], speed: true }), {});
+});
+
+test('resolves live library data or snapshots and evaluates per-placement automation', () => {
+  const snapshot = { id: 'shared', name: 'Phrase', instrument: 'synth', bars: 1, notes: [{ step: 0, len: 16, pitch: 60 }] };
+  const doc = parseSong(JSON.stringify({ clips: [{
+    id: 'a', segmentId: 'shared', snapshot, bar: 2,
+    automation: {
+      speed: [{ t: 0, v: 2 }], volume: [{ t: 0, v: 0 }, { t: 0.5, v: 1 }, { t: 1, v: 0 }],
+      detune: [{ t: 0, v: -120 }, { t: 1, v: 120 }], reverb: [{ t: 0.5, v: 0.7 }],
+      cutoff: [{ t: 0.5, v: 800 }]
+    }
+  }, { id: 'b', segmentId: 'missing' }] }));
+  const [note] = scheduleSong(doc);
+  assert.deepEqual([note.step, note.len, note.volume, note.detune, note.reverb, note.cutoff], [32, 8, 0, -120, 0.7, 800]);
+  assert.deepEqual(note.automation.volume, [{ step: 4, v: 1 }, { step: 8, v: 0 }]);
+  assert.deepEqual(note.automation.detune, [{ step: 8, v: 120 }]);
+  assert.equal(songBars(doc), 2.5);
+  const current = new Map([['shared', { ...snapshot, notes: [{ step: 8, len: 8, pitch: 62, vel: 0.8 }] }]]);
+  assert.deepEqual(scheduleSong(doc, current).map((n) => [n.step, n.len, n.volume, n.pitch]), [[36, 4, 1, 62]]);
+  assert.equal(scheduleSong(parseSong(JSON.stringify({ clips: [{ id: 'missing', segmentId: 'unknown' }] }))).length, 0);
+  assert.ok(songToMidi(doc, current).length > songToMidi(emptySong()).length);
+});
+
+test('integrates a continuous speed ramp for starts and durations', () => {
+  const doc = parseSong(JSON.stringify({
+    patterns: [{ id: 'p', instrument: 'piano', bars: 1, notes: [{ step: 8, len: 8, pitch: 60 }] }],
+    clips: [{ id: 'c', patternId: 'p', automation: { speed: [{ t: 0, v: 1 }, { t: 1, v: 2 }] } }]
+  }));
+  const [note] = scheduleSong(doc);
+  assert.ok(Math.abs(note.step - 16 * Math.log(1.5)) < 1e-10);
+  assert.ok(Math.abs(note.len - 16 * Math.log(2 / 1.5)) < 1e-10);
+});
 
 const end = [0, 0xff, 0x2f, 0];
 const chunk = (tag, bytes) => [

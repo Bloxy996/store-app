@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { deleteSegment, parseSegments, saveSegment } from './segmentStore.js';
+import { cosineSimilarity, segmentSound, sortSegments, sortSegmentsBySimilarTo, sortSegmentsBySound } from './segmentSound.js';
+
+const piano = { id: 'p', name: 'Amber keys', instrument: 'piano', bars: 1, notes: [{ step: 0, len: 4, pitch: 60, vel: 0.8 }] };
+
+test('saves, edits and deletes validated reusable segments with custom tags', () => {
+  const created = saveSegment([], { ...piano, tags: [' Night ', 'night', 'Verse 2', '', 2] }, '2026-01-01');
+  assert.deepEqual(created[0].tags, ['Night', 'Verse 2']);
+  const updated = saveSegment(created, { id: 'p', name: 'New name', notes: [{ step: 20, pitch: 60, len: 99 }] }, '2026-01-02');
+  assert.deepEqual(updated[0].notes, [{ step: 15, len: 1, pitch: 60, vel: 0.8 }]);
+  assert.equal(updated[0].createdAt, '2026-01-01');
+  assert.equal(updated[0].updatedAt, '2026-01-02');
+  assert.deepEqual(parseSegments(JSON.stringify(updated)), updated);
+  assert.deepEqual(deleteSegment(updated, 'p'), []);
+  assert.deepEqual(parseSegments(''), []);
+  assert.deepEqual(parseSegments('[null,{"instrument":"unknown"}]'), []);
+  assert.throws(() => parseSegments('{}'), /Invalid segment library/);
+  assert.throws(() => saveSegment([], { id: 'x', instrument: 'unknown' }), /Invalid segment/);
+});
+
+test('sorts by musical similarity, brightness and density without changing input order', () => {
+  const bright = { ...piano, id: 'q', name: 'Bright', notes: [{ ...piano.notes[0], pitch: 80 }] };
+  const drums = { ...piano, id: 'd', name: 'Z drums', instrument: 'drums', notes: Array.from({ length: 16 }, (_, step) => ({ step, vel: 1, len: 1, pitch: 'kick' })) };
+  const list = [drums, piano, bright];
+  assert.equal(segmentSound(piano).brightness, 60 / 127);
+  assert.equal(cosineSimilarity(segmentSound(piano).vector, segmentSound(piano).vector), 1);
+  assert.deepEqual(sortSegmentsBySound(list).map((s) => s.id), ['p', 'q', 'd']);
+  assert.deepEqual(sortSegmentsBySimilarTo(list, bright).map((s) => s.id), ['q', 'p', 'd']);
+  assert.equal(sortSegments(list, 'brightness')[0].id, 'q');
+  assert.equal(sortSegments(list, 'energy')[0].id, 'd');
+  assert.equal(segmentSound({ ...piano, notes: [] }).energy, 0);
+  assert.deepEqual(sortSegmentsBySound([]), []);
+  assert.equal(list[0], drums);
+});

@@ -17,6 +17,7 @@ import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 // bundle. See CLAUDE.md "Mobile performance & bundle size".
 const DatabaseView = lazy(() => import('../database/DatabaseView.jsx').then((m) => ({ default: m.DatabaseView })));
 const SongEditorView = lazy(() => import('../song/SongEditorView.jsx').then((m) => ({ default: m.SongEditorView })));
+const SegmentsView = lazy(() => import('../song/SegmentsView.jsx').then((m) => ({ default: m.SegmentsView })));
 const TimelineView = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelineView })));
 const TimelinePage = lazy(() => import('../timeline/TimelineView.jsx').then((m) => ({ default: m.TimelinePage })));
 const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ default: m.HomeView })));
@@ -222,6 +223,10 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
         <View handlers={handlers} />
       </Suspense>
     );
+  }
+
+  if (file.kind === 'segments') {
+    return <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}><SegmentsView library={handlers.segments} /></Suspense>;
   }
 
   if (file.kind === 'sparks') {

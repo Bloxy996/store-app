@@ -32,6 +32,7 @@ function OnboardingFlow({
   onSignIn,
   ready,
   onSignInProxy,
+  onOpenLocalSegments,
   onPickFolder,
   proxyToken,
   onProxyFolderPick,
@@ -58,6 +59,7 @@ function OnboardingFlow({
           <button className="btn btn-neutral" disabled={!ready} onClick={onSignIn}>
             {ready ? 'Sign in with Google' : 'Loading…'}
           </button>
+          {onOpenLocalSegments && <button className="btn-secondary" onClick={onOpenLocalSegments}>Open local Music segments</button>}
           {!showProxyForm ? (
             <button className="btn-secondary" onClick={() => setShowProxyForm(true)}>
               Use Apps Script proxy instead

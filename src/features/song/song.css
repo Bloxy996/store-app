@@ -1,3 +1,20 @@
+.song-automation { padding: 10px 14px; border-bottom: 1px solid var(--border); flex: none; }
+.song-auto-top, .song-auto-tabs, .song-auto-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.song-auto-top { gap: 12px; margin-bottom: 4px; }
+.song-auto-top strong { font-size: 13px; }
+.song-auto-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.song-auto-plot { display: flex; align-items: stretch; }
+.song-auto-axis { width: 62px; flex: none; display: flex; flex-direction: column; justify-content: space-between; padding-block: 5px; }
+.song-auto-axis, .song-auto-percent, .song-auto-tools small { font-size: 11px; color: var(--text-muted); }
+.song-auto-plot svg { width: 100%; min-width: 0; height: 132px; touch-action: none; cursor: crosshair; }
+.song-auto-bg { fill: var(--bg-0); }
+.song-auto-grid { fill: none; stroke: var(--border); vector-effect: non-scaling-stroke; pointer-events: none; }
+.song-auto-line, .song-curve-preview polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.song-auto-line.empty { stroke-dasharray: 4 4; opacity: 0.55; }
+.song-auto-plot circle { fill: var(--accent); stroke: var(--bg-1); cursor: grab; }
+.song-auto-percent { margin: 0 2% 4px 72px; display: flex; justify-content: space-between; }
+.song-curve-preview { position: absolute; inset: 3px 4px; width: calc(100% - 8px); height: calc(100% - 6px); pointer-events: none; opacity: 0.65; }
+.song-curve-preview polyline { stroke: currentColor; stroke-width: 1; }
 /* MIDI editor (.song). Lanes and step grids are drawn with background
    gradients, so only blocks and notes are DOM nodes. */
 .song-view {
@@ -6,7 +23,7 @@
   --song-synth: #9a7fb5;
   --song-bass: #6f9a7a;
   --song-sample: #5d9bb0;
-  overflow: hidden;
+  overflow: auto;
 }
 .song-piano { --song-c: var(--song-piano); }
 .song-drums { --song-c: var(--song-drums); }

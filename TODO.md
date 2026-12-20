@@ -41,6 +41,11 @@ _(none)_
 
 ## Verify
 
+- **Reusable music segments and Claude usage.**
+  1. Open Music segments, create and audition a phrase, add custom tags, and try Sound and Similar to selected sorting.
+  2. Open a song, select that segment and place it on two tracks. Add a volume Swell to one clip and a Speed ramp to the other; play and reopen the song to compare them.
+  3. In Chat → Claude usage, add an email, enter the reset time Claude shows, add a note, reopen the tracker, then delete the row.
+
 - **Columns side by side while editing.** Checked in Chrome using the note editor with a sample note: three columns shared one row, their syntax stayed dim, and typing in the middle column updated only that column's Markdown. Undo and editing an empty first column also worked. Not checked: real Drive, phone width, Safari, or Firefox.
   1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
   2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.

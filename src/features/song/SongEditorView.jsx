@@ -5,7 +5,9 @@ import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
 import { detectPitches, monoForPitch, pitchesToNotes } from '../../lib/pitchDetect.js';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { createSongAudio, decodeSample } from './songAudio.js';
-import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, midiToSong, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
+import { AutomationCurveEditor, AutomationPreview } from './AutomationCurveEditor.jsx';
+import { SegmentPicker } from './SegmentsView.jsx';
+import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, midiToSong, parsePattern, parseSong, pitchName, resolveClip, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
 import './song.css';
@@ -76,6 +78,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   if (!audioRef.current) audioRef.current = createSongAudio();
   const audio = audioRef.current;
   const [patternId, setPatternId] = useState(null);
+  const [segmentId, setSegmentId] = useState('');
+  const [libraryError, setLibraryError] = useState('');
+  const [savingSegment, setSavingSegment] = useState(false);
   const [clipId, setClipId] = useState(null);
   const [playing, setPlaying] = useState(null); // 'song' | 'pattern' | null
   const [loop, setLoop] = useState(true);
@@ -100,9 +105,13 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const customInstrument = doc.instruments.find((i) => i.id === pattern?.instrument);
   const clip = doc.clips.find((c) => c.id === clipId) || null;
   const patternsById = useMemo(() => new Map(doc.patterns.map((p) => [p.id, p])), [doc.patterns]);
-  const totalBars = songBars(doc);
+  const library = handlers?.segments;
+  const segmentsById = useMemo(() => new Map(library?.items.map((item) => [item.id, item])), [library?.items]);
+  const selectedSegment = segmentsById.get(segmentId);
+  const clipPattern = clip && resolveClip(clip, patternsById, segmentsById);
+  const totalBars = songBars(doc, segmentsById);
   // At least a window's width of bars, so the grid never stops short of the pane.
-  const shownBars = Math.max(16, totalBars + 8, Math.ceil(window.innerWidth / BAR_W));
+  const shownBars = Math.max(16, Math.ceil(totalBars) + 8, Math.ceil(window.innerWidth / BAR_W));
   const rows = useMemo(() => (pattern ? rowsFor(pattern) : []), [pattern]);
   const canSaveAudio = !!handlers?.token && !isProxy(handlers.token) && !!file.parents?.[0];
 
@@ -126,7 +135,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     const totalSteps = (forSong ? totalBars : pattern.bars) * STEPS_PER_BAR;
     if (!totalSteps) return;
     audio.play({
-      notes: forSong ? scheduleSong(doc) : schedulePattern(pattern),
+      notes: forSong ? scheduleSong(doc, segmentsById) : schedulePattern(pattern),
       bpm: doc.bpm,
       totalSteps,
       loop,
@@ -145,7 +154,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   // Edits made while playing are heard on the next pass: restart in place.
   const liveKey = useRef(null);
   const playbackSource = playing === 'song' ? doc : pattern;
-  const playbackKey = useMemo(() => ({ playbackSource, samples }), [playbackSource, samples]);
+  const playbackKey = useMemo(() => ({ playbackSource, samples, segmentsById }), [playbackSource, samples, segmentsById]);
   useEffect(() => {
     if (!playing) {
       liveKey.current = null;
@@ -174,6 +183,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     if (!label) return;
     commit({ ...now, patterns: [...now.patterns, { id, name: `${label} ${count}`, instrument, bars: 1, notes: [], ...extra }] }, now);
     setPatternId(id);
+    setSegmentId('');
     return id;
   };
   const deletePattern = () => {
@@ -204,9 +214,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   };
   const placeClip = (at) => {
     setClipId(null);
-    if (!pattern) return;
+    if (!pattern && !selectedSegment) return;
     const id = newId('clip');
-    commit({ ...doc, clips: [...doc.clips, { id, patternId: pattern.id, lane: at.lane, bar: at.bar, repeat: 1, volume: 0.8, reverb: 0, transpose: 0 }] });
+    const source = selectedSegment ? { segmentId: selectedSegment.id, snapshot: parsePattern(selectedSegment) } : { patternId: pattern.id };
+    commit({ ...doc, clips: [...doc.clips, { id, ...source, lane: at.lane, bar: at.bar, repeat: 1, volume: 0.8, reverb: 0, transpose: 0 }] });
     setClipId(id);
   };
   const onArrangeDown = (e) => {
@@ -225,7 +236,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     }
     const c = doc.clips.find((x) => x.id === target.dataset.clip);
     setClipId(c.id);
-    setPatternId(c.patternId);
+    if (c.patternId) { setPatternId(c.patternId); setSegmentId(''); }
     el.setPointerCapture(e.pointerId);
     drag.current = { kind: e.target.dataset.resize ? 'resize' : 'move', id: c.id, from: doc, offset: at.bar - c.bar, el };
     setDragging(true);
@@ -235,8 +246,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     if (!d || (d.kind !== 'move' && d.kind !== 'resize')) return;
     const at = laneAt(e, d.el);
     const c = d.from.clips.find((x) => x.id === d.id);
-    const p = patternsById.get(c.patternId);
-    const change = d.kind === 'move' ? { bar: Math.max(0, at.bar - d.offset), lane: at.lane } : { repeat: Math.min(MAX_REPEAT, Math.max(1, Math.ceil((at.bar + 1 - c.bar) / p.bars))) };
+    const p = resolveClip(c, patternsById, segmentsById);
+    const width = clipBars({ ...c, repeat: 1 }, p) || 1;
+    const change = d.kind === 'move' ? { bar: Math.max(0, at.bar - d.offset), lane: at.lane } : { repeat: Math.min(MAX_REPEAT, Math.max(1, Math.ceil((at.bar + 1 - c.bar) / width))) };
     d.next = { ...d.from, clips: d.from.clips.map((x) => (x.id === d.id ? { ...x, ...change } : x)) };
     preview(d.next);
   };
@@ -484,7 +496,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   };
 
   const exportMidi = () => {
-    const url = URL.createObjectURL(new Blob([songToMidi(doc)], { type: 'audio/midi' }));
+    const url = URL.createObjectURL(new Blob([songToMidi(doc, segmentsById)], { type: 'audio/midi' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `${file.name.replace(/\.song$/i, '')}.mid`;
@@ -586,6 +598,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         </div>
       </div>
 
+      {library && <SegmentPicker library={library} selectedId={segmentId} onSelect={setSegmentId} onOpen={handlers.onOpenSegments} />}
+      {libraryError && <div className="song-strip" role="alert">{libraryError}</div>}
+
       <div className="song-arrange-wrap">
         <div className="song-ruler" style={{ width: shownBars * BAR_W }}>
           {Array.from({ length: shownBars }, (_, i) => (
@@ -603,17 +618,18 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           onPointerCancel={onPointerCancel}
         >
           {doc.clips.map((c) => {
-            const p = patternsById.get(c.patternId);
+            const p = resolveClip(c, patternsById, segmentsById);
             return (
               <div
                 key={c.id}
                 data-clip={c.id}
-                className={`song-clip ${instrumentClass(p.instrument)} ${c.id === clipId ? 'selected' : ''}`}
-                style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: clipBars(c, p) * BAR_W, height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${p.bars * BAR_W}px 100%` }}
-                title={`${p.name} × ${c.repeat}`}
+                className={`song-clip ${instrumentClass(p?.instrument)} ${c.id === clipId ? 'selected' : ''}`}
+                style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: Math.max(12, (p ? clipBars(c, p) : 1) * BAR_W), height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${clipBars({ ...c, repeat: 1 }, p) * BAR_W}px 100%` }}
+                title={`${p?.name || 'Unavailable segment'} × ${c.repeat}`}
               >
-                <span>{p.name}{c.repeat > 1 ? ` ×${c.repeat}` : ''}</span>
-                <i data-resize="1" title="Drag to repeat" />
+                <AutomationPreview clip={c} />
+                <span>{p?.name || 'Unavailable segment'}{c.repeat > 1 ? ` ×${c.repeat}` : ''}</span>
+                {p && <i data-resize="1" title="Drag to repeat" />}
               </div>
             );
           })}
@@ -623,14 +639,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
       {clip && (
         <div className="song-strip">
-          <span className="song-strip-title">Block: {patternsById.get(clip.patternId).name}</span>
+          <span className="song-strip-title">Block: {clipPattern?.name || 'Unavailable segment'}{clip.segmentId && ' · Shared'}</span>
           <label className="song-field">
             <span>Repeat</span>
             <NumField min={1} max={MAX_REPEAT} value={clip.repeat} onCommit={(v) => setClip(clip.id, { repeat: v })} />
           </label>
           <Slider label="Volume" min={0} max={1} step={0.05} value={clip.volume} format={pct} onChange={(volume) => setClip(clip.id, { volume })} />
           <Slider label="Reverb" min={0} max={1} step={0.05} value={clip.reverb} format={pct} onChange={(reverb) => setClip(clip.id, { reverb })} />
-          {patternsById.get(clip.patternId).instrument !== 'drums' && (
+          {clipPattern && clipPattern.instrument !== 'drums' && (
             <label className="song-field">
               <span>Transpose</span>
               <NumField min={-24} max={24} value={clip.transpose} onCommit={(v) => setClip(clip.id, { transpose: v })} />
@@ -641,10 +657,11 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           </button>
         </div>
       )}
+      {clip && clipPattern && <AutomationCurveEditor key={clip.id} clip={clip} onChange={(automation) => setClip(clip.id, { automation })} />}
 
       <div className="song-strip song-patterns">
         {doc.patterns.map((p) => (
-          <button key={p.id} className={`song-chip ${instrumentClass(p.instrument)} ${pattern?.id === p.id ? 'active' : ''}`} onClick={() => setPatternId(p.id)}>
+          <button key={p.id} className={`song-chip ${instrumentClass(p.instrument)} ${pattern?.id === p.id ? 'active' : ''}`} onClick={() => { setPatternId(p.id); setSegmentId(''); }}>
             {p.name}
           </button>
         ))}
@@ -719,6 +736,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             <button className="diagram-text-btn" onClick={duplicatePattern}>
               Duplicate
             </button>
+            {library && <button className="diagram-text-btn" disabled={!library.ready || savingSegment || !!customInstrument} title={customInstrument ? 'Samples are stored only inside this song' : 'Copy this pattern to the shared library'} onClick={async () => {
+              setLibraryError('');
+              setSavingSegment(true);
+              const id = newId('seg');
+              try { await library.save({ ...pattern, id, ...(pattern.instrument === 'synth' && { synth }) }); setSegmentId(id); }
+              catch (error) { setLibraryError(error.message); }
+              finally { setSavingSegment(false); }
+            }}>{savingSegment ? 'Saving…' : 'Save to Library'}</button>}
             <button className="icon-btn" title="Delete this pattern" onClick={deletePattern}>
               <IconTrash size={14} />
             </button>
