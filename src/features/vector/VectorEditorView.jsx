@@ -9,7 +9,7 @@ import { parseFrontmatter } from '../../lib/markdownParse.js';
 import { CanvasFilePickerModal } from '../canvas/CanvasFilePickerModal.jsx';
 import { VectorToolRail, VectorToolbar } from './VectorToolbar.jsx';
 import DrawingPlanesView from './DrawingPlanesView.jsx';
-import { PerspectiveControls, PerspectiveOverlay } from './PerspectiveOverlay.jsx';
+import { PerspectiveControls, PerspectiveGrid, PerspectiveHandles } from './PerspectiveOverlay.jsx';
 import { DEFAULT_PERSPECTIVE, movePerspectiveHandle, normalizePerspective, snapPerspective, snapPerspectiveStroke } from './perspectiveGuides.js';
 import {
   DEFAULT_CIRCLE_FILL,
@@ -2322,10 +2322,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
           <rect className="vector-bg-hit" x="0" y="0" width="100%" height="100%" fill="transparent" />
           <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.zoom})`}>
             {guide?.enabled && !viewMode && (
-              <PerspectiveOverlay guide={guide} zoom={viewport.zoom} editable={tool === 'select' && !spaceDown && !isPanning}
+              <PerspectiveGrid guide={guide}
                 bounds={{ left: -viewport.x / viewport.zoom, top: -viewport.y / viewport.zoom,
-                  right: ((guideSize?.width || 1000) - viewport.x) / viewport.zoom, bottom: ((guideSize?.height || 800) - viewport.y) / viewport.zoom }}
-                onDrag={beginGuideDrag} onNudge={(handle, point) => setGuide(movePerspectiveHandle(guide, handle, point))} />
+                  right: ((guideSize?.width || 1000) - viewport.x) / viewport.zoom, bottom: ((guideSize?.height || 800) - viewport.y) / viewport.zoom }} />
             )}
             {/* Reference/tracing images loaded from the vault — painted first
                 (behind every layer), faded, and non-interactive except
@@ -2918,6 +2917,10 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
                   onPointerDown={onMoveHandlePointerDown}
                 />
               </g>
+            )}
+            {guide?.enabled && !viewMode && (
+              <PerspectiveHandles guide={guide} zoom={viewport.zoom} editable={tool === 'select' && !spaceDown && !isPanning}
+                onDrag={beginGuideDrag} onNudge={(handle, point) => setGuide(movePerspectiveHandle(guide, handle, point))} />
             )}
           </g>
         </svg>

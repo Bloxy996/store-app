@@ -21,24 +21,9 @@ function PerspectiveControls({ guide, onChange, onReset }) {
   );
 }
 
-function PerspectiveOverlay({ guide, bounds, zoom, editable, onDrag, onNudge }) {
+function PerspectiveGrid({ guide, bounds }) {
   const vps = vanishingPoints(guide);
   const { left, right, top, bottom } = bounds;
-  const horizonX = vps.length > 1 ? (vps[0].x + vps[1].x) / 2 : vps[0].x + 50 / zoom;
-  const radius = 7 / zoom;
-  const nudge = (e, handle, point) => {
-    const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-    const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
-    if (!dx && !dy) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const step = (e.shiftKey ? 20 : 4) / zoom;
-    onNudge(handle, { x: point.x + dx * step, y: point.y + dy * step });
-  };
-  const controls = (handle, point, label) => editable ? {
-    tabIndex: 0, 'aria-label': label, role: 'slider', 'aria-valuenow': Math.round(handle === 'horizon' ? point.y : point.x),
-    onPointerDown: (e) => onDrag(e, handle), onKeyDown: (e) => nudge(e, handle, point)
-  } : { 'aria-hidden': true };
   const pathFor = (vp, i) => {
     const extent = Math.hypot(Math.max(Math.abs(left - vp.x), Math.abs(right - vp.x)), Math.max(Math.abs(top - vp.y), Math.abs(bottom - vp.y))) + 1;
     return Array.from({ length: guide.density }, (_, n) => {
@@ -55,12 +40,33 @@ function PerspectiveOverlay({ guide, bounds, zoom, editable, onDrag, onNudge }) 
     return `M ${x} ${top} V ${bottom}${guide.mode === 1 && y < bottom ? ` M ${left} ${y} H ${right}` : ''}`;
   }).join(' ');
   return (
-    <g className="vector-perspective-overlay" pointerEvents={editable ? undefined : 'none'}>
-      <g opacity={guide.opacity} aria-hidden="true" fill="none" pointerEvents="none">
-        {parallel && <path d={parallel} stroke="var(--text-muted)" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />}
-        {vps.map((vp, i) => <path key={i} d={pathFor(vp, i)} stroke={COLORS[i]} vectorEffect="non-scaling-stroke" />)}
-        <path d={`M ${left} ${guide.horizon} H ${right}`} stroke="var(--text-normal)" strokeWidth="1.5" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
-      </g>
+    <g opacity={guide.opacity} aria-hidden="true" fill="none" pointerEvents="none">
+      {parallel && <path d={parallel} stroke="var(--text-muted)" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />}
+      {vps.map((vp, i) => <path key={i} d={pathFor(vp, i)} stroke={COLORS[i]} vectorEffect="non-scaling-stroke" />)}
+      <path d={`M ${left} ${guide.horizon} H ${right}`} stroke="var(--text-normal)" strokeWidth="1.5" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+function PerspectiveHandles({ guide, zoom, editable, onDrag, onNudge }) {
+  const vps = vanishingPoints(guide);
+  const horizonX = vps.length > 1 ? (vps[0].x + vps[1].x) / 2 : vps[0].x + 50 / zoom;
+  const radius = 7 / zoom;
+  const nudge = (e, handle, point) => {
+    const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = (e.shiftKey ? 20 : 4) / zoom;
+    onNudge(handle, { x: point.x + dx * step, y: point.y + dy * step });
+  };
+  const controls = (handle, point, label) => editable ? {
+    tabIndex: 0, 'aria-label': label, role: 'slider', 'aria-valuenow': Math.round(handle === 'horizon' ? point.y : point.x),
+    onPointerDown: (e) => onDrag(e, handle), onKeyDown: (e) => nudge(e, handle, point)
+  } : { 'aria-hidden': true };
+  return (
+    <g pointerEvents={editable ? 'all' : 'none'}>
       {vps.map((vp, i) => (
         <g key={i} transform={`translate(${vp.x} ${vp.y})`} className={editable ? 'vector-perspective-handle' : undefined}
           {...controls(i, vp, `Vanishing point ${i + 1}`)}>
@@ -77,4 +83,4 @@ function PerspectiveOverlay({ guide, bounds, zoom, editable, onDrag, onNudge }) 
   );
 }
 
-export { PerspectiveControls, PerspectiveOverlay };
+export { PerspectiveControls, PerspectiveGrid, PerspectiveHandles };
