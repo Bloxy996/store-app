@@ -110,6 +110,8 @@
 }
 .song-clip.selected {
   outline: 1px solid var(--text-normal);
+}
+.song-clip.is-active {
   z-index: 1;
 }
 .song-clip span { pointer-events: none; }

@@ -832,11 +832,12 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         >
           {doc.clips.map((c) => {
             const p = patternsById.get(c.patternId);
+            const active = c.id === clipId;
             return (
               <div
                 key={c.id}
                 data-clip={c.id}
-                className={`song-clip ${instrumentClass(p.instrument)} ${editScope === 'arrangement' && c.id === clipId ? 'selected' : ''}`}
+                className={`song-clip ${instrumentClass(p.instrument)} ${active ? 'is-active' : ''} ${active && editScope === 'arrangement' ? 'selected' : ''}`}
                 style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: clipBars(c, p) * BAR_W, height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${p.bars * BAR_W}px 100%` }}
                 title={`${p.name} × ${c.repeat}`}
               >
