@@ -205,7 +205,7 @@ function useSparks(token, folder, sync) {
         if (raw !== null) lastRawRef.current = raw;
         const have = new Set(base.map((s) => s.id));
         const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
-        if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
+        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added]);
         else setSparks(base);
         for (const id of fileIds) await driveTrashItem(token, id);
       } finally {
@@ -269,7 +269,7 @@ function useSparks(token, folder, sync) {
         // Lines that are already sparks are reported, not added again.
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
         const checked = dedupeCapture(sparksRef.current, newSparks);
-        if (checked.added.length || checked.report.some((r) => r.action === 'replaced')) await persist([...checked.sparks, ...checked.added]);
+        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added]);
         return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');
