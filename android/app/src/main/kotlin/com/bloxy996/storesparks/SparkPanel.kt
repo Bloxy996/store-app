@@ -173,9 +173,10 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     var downY = 0f
     var fromX = 0
     var fromY = 0
-    status.setOnTouchListener { _, e ->
+    status.setOnTouchListener { handle, e ->
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                handle.parent.requestDisallowInterceptTouchEvent(true)
                 downX = e.rawX; downY = e.rawY
                 fromX = panel.at?.first ?: prefs.getInt("panelDX", 0); fromY = panel.at?.second ?: prefs.getInt("panelDY", 0)
             }
