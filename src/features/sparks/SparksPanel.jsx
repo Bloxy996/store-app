@@ -138,10 +138,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const images = view === 'images';
   const audio = view === 'audio';
   const video = view === 'video';
-  // Pictures or clips: Sort, Place, Similar and Dedupe go by what they show or
-  // sound like; Lookup and Spelling are for text.
-  const media = images || audio;
-  // Videos have no similarity tools; `clips` is either list of players.
+  const media = images || audio || video;
   const clips = audio || video;
   // The image spark open in the full-size viewer: { id, at }.
   const [viewing, setViewing] = useState(null);
@@ -536,16 +533,16 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 <input
                   className="spark-filter-input"
                   type="search"
-                  placeholder={video ? 'Filter by caption, category or tag…' : audio ? 'Filter, or find clips that sound like…' : images ? 'Filter, or find pictures of…' : 'Filter, or find similar…'}
+                  placeholder={video ? 'Filter, or find videos of…' : audio ? 'Filter, or find clips that sound like…' : images ? 'Filter, or find pictures of…' : 'Filter, or find similar…'}
                   aria-label="Filter sparks"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && similarity && !video && !job && runSimilar()}
+                  onKeyDown={(e) => e.key === 'Enter' && similarity && !job && runSimilar()}
                 />
                 <span className="spark-list-count">{visible.length}</span>
-                {similarity && !video && (
+                {similarity && (
                   <>
-                    <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title={audio ? 'Rank this list by how well each clip\'s sound fits the typed words (Enter)' : images ? 'Rank this list by how well each picture fits the typed words (Enter)' : 'Rank this list by how similar each spark is to the typed phrase (Enter)'} disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
+                    <button className={`spark-kind-filter ${similar ? 'active' : ''}`} title={video ? 'Rank this list by how well each video fits the typed words (Enter)' : audio ? 'Rank this list by how well each clip\'s sound fits the typed words (Enter)' : images ? 'Rank this list by how well each picture fits the typed words (Enter)' : 'Rank this list by how similar each spark is to the typed phrase (Enter)'} disabled={!!job || !query.trim()} onClick={() => (similar ? setSimilar(null) : runSimilar())}>
                       <IconSearch size={12} /> Similar
                     </button>
                     {!media && (
@@ -560,7 +557,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     )}
                     <button
                       className="spark-kind-filter"
-                      title={`Order ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'} so ${audio ? 'clips that sound alike' : images ? 'pictures that look alike' : 'similar sparks'} sit together. The order is saved.`}
+                      title={`Order ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'} so ${video ? 'videos that look alike' : audio ? 'clips that sound alike' : images ? 'pictures that look alike' : 'similar sparks'} sit together. The order is saved.`}
                       disabled={!!job || busy || sortTargets.length < 2}
                       onClick={() => similarity.sortSparks(sortTargets.map((s) => s.id), { resort: true })}
                     >
@@ -568,15 +565,15 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                     </button>
                   </>
                 )}
-                {!video && (!media || similarity) && <button
+                {(!media || similarity) && <button
                   className="spark-kind-filter"
-                  title={`Remove duplicates among ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} (${audio ? 'the same clip added more than once' : images ? 'the same picture, also when resized or saved again' : 'same text, ignoring capitals and punctuation'})`}
+                  title={`Remove duplicates among ${selectedIds.size > 1 ? 'the ticked sparks' : 'this list'} (${video ? 'videos with matching visuals' : audio ? 'the same clip added more than once' : images ? 'the same picture, also when resized or saved again' : 'same text, ignoring capitals and punctuation'})`}
                   disabled={!!job || busy || sortTargets.length < 2}
                   onClick={dedupe}
                 >
                   <IconEraser size={12} /> Dedupe
                 </button>}
-                {similarity && !media && !video && (
+                {similarity && !media && (
                   <button
                     className={`spark-kind-filter ${spelling ? 'active' : ''}`}
                     title={`Check the spelling of ${selectedIds.size > 0 ? 'the ticked sparks' : 'this list'}`}
@@ -593,12 +590,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 <SparkSelectionBar sparks={sparks} selectedIds={selectedIds} onClear={() => setSelected(new Set())} saveSparks={saveSparks} busy={busy} triage={triage} />
               </Suspense>
             )}
-            {page && similarity && lookupOpen && (
+            {page && similarity && !media && lookupOpen && (
               <Suspense fallback={null}>
                 <SparkLookupPanel sparks={sparks} scopeIds={() => visible.map((s) => s.id)} similarity={similarity} showCategory={showCategory} />
               </Suspense>
             )}
-            {page && spelling && (
+            {page && !media && spelling && (
               <Suspense fallback={null}>
                 <SparkSpellPanel sparks={sparks} results={spelling} busy={busy} saveSparks={saveSparks} onClose={() => setSpelling(null)} />
               </Suspense>
@@ -665,7 +662,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                   />
                 )
               )}
-            {!media && !video && visible.slice(0, shown).map((s, i) => (
+            {!media && visible.slice(0, shown).map((s, i) => (
               <React.Fragment key={s.id}>
               {i === firstSorted && <div className="spark-sorted-divider">Sorted by similarity</div>}
               {editingId === s.id ? (
