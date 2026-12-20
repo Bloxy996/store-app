@@ -1,4 +1,6 @@
 import { boundaryReferencesOnly, buildVertexAdjacency, computeMiterJoints, computeQuadWarpMatrix3d, findFillBoundary, incidentEdgeIds, resolveBoundaryPolygon } from './vectorTopology.js';
+import { normalizeDrawingPlanes } from './drawingPlanes.js';
+import { normalizePerspective } from './perspectiveGuides.js';
 
 // ============================================================================
 // VECTOR ART DOCUMENT — a strict node/edge graph, stored as JSON inside a
@@ -193,7 +195,9 @@ function makeDefaultVectorState(title) {
     groups: [],
     layers: [{ id: 'layer-1', name: 'Layer 1', visible: true }],
     snapAxes: [],
-    referenceImages: []
+    referenceImages: [],
+    perspective: null,
+    drawingPlanes: []
   };
 }
 
@@ -349,7 +353,9 @@ function parseVectorContent(content) {
       groups,
       layers,
       snapAxes,
-      referenceImages
+      referenceImages,
+      perspective: normalizePerspective(p?.perspective),
+      drawingPlanes: normalizeDrawingPlanes(p?.drawingPlanes)
     };
   } catch {
     return makeDefaultVectorState();
@@ -368,7 +374,9 @@ function serializeVectorState(state) {
       ...(frames.length > 1 ? { frames: frames.slice(1), fps: state.fps || DEFAULT_FPS } : {}),
       layers: state.layers,
       snapAxes: state.snapAxes,
-      referenceImages: state.referenceImages
+      referenceImages: state.referenceImages,
+      ...(state.perspective ? { perspective: state.perspective } : {}),
+      ...(state.drawingPlanes?.length ? { drawingPlanes: state.drawingPlanes } : {})
     },
     null,
     2

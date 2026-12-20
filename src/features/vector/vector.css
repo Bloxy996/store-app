@@ -39,6 +39,70 @@
   padding-right: 0;
   margin-right: 0;
 }
+
+.vector-perspective-controls label,
+.vector-planes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.vector-perspective-controls span,
+.vector-planes-hint { color: var(--text-muted); font-size: 12px; }
+.vector-perspective-handle { cursor: ew-resize; }
+.vector-perspective-handle.horizon { cursor: ns-resize; }
+.vector-perspective-handle:focus { outline: 2px solid var(--accent); }
+.vector-perspective-controls input[type="range"] { width: 84px; }
+.vector-planes [aria-pressed="true"],
+.vector-toolbar [aria-pressed="true"].ui-btn { border-color: var(--accent); }
+.vector-planes-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.vector-planes-surface {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  background: var(--bg-1);
+}
+.vector-planes-surface.orbit,
+.vector-planes-surface.pan { cursor: grab; }
+.vector-planes-surface.draw,
+.vector-planes-surface.line { cursor: crosshair; }
+.vector-planes-surface polygon { fill: var(--bg-3); fill-opacity: 0.28; stroke: var(--text-muted); }
+.vector-planes-surface polygon.active-plane { fill: var(--accent-soft); fill-opacity: 1; stroke: var(--accent); }
+.vector-planes-surface .active-grid,
+.vector-planes-surface .plane-grid { fill: none; stroke: var(--text-muted); opacity: 0.35; }
+.vector-planes-surface .active-grid { stroke: var(--accent); }
+.vector-planes-empty,
+.vector-planes-hint { position: absolute; margin: 0; pointer-events: none; }
+.vector-planes-empty { top: 45%; width: 100%; padding: 0 10px; text-align: center; color: var(--text-muted); }
+.vector-planes-hint { bottom: 10px; left: 12px; }
+.vector-planes-panel {
+  flex: 0 0 235px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 10px;
+  border-left: 1px solid var(--border);
+}
+.vector-planes-panel label { display: grid; gap: 3px; min-width: 0; }
+.vector-planes-panel label:has([type="checkbox"]) { display: flex; align-items: center; }
+.vector-planes-panel .ui-input, .vector-planes-panel .ui-select { width: 100%; min-width: 0; }
+.vector-planes-fields { display: grid; gap: 8px; }
+.vector-planes-fields fieldset { margin: 0; min-width: 0; padding: 5px; border: 1px solid var(--border); }
+.vector-planes-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+
+@media (max-width: 720px) {
+  .vector-planes-body { flex-direction: column; }
+  .vector-planes-panel { flex: 0 1 auto; max-height: 38%; border-left: 0; border-top: 1px solid var(--border); }
+}
 .vector-toolbar-label {
   font-size: 11px;
   font-weight: 600;
