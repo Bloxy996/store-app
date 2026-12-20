@@ -127,7 +127,7 @@ function DrawingPlanesView({ planes, onChange, onBack, undo, redo, canUndo, canR
       move(e);
       const points = simplifyPath(d.points, smoothing / Math.max(0.01, basis.scale * d.plane.scale));
       const plane = planes.find((p) => p.id === d.plane.id);
-      if (!readOnly && plane === d.plane && points.some((p) => Math.hypot(p.x - points[0].x, p.y - points[0].y) > 0.1)) {
+      if (!readOnly && plane?.visible && points.some((p) => Math.hypot(p.x - points[0].x, p.y - points[0].y) > 0.1)) {
         update(plane.id, { strokes: [...plane.strokes, { ...d.brush, points }] });
       }
     }
