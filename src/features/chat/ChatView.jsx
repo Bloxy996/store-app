@@ -416,7 +416,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
   const [mention, setMention] = useState(null); // { query, start, index } while "@…" is being typed
   const inputRef = useRef(null);
-  const [pasteFor, setPasteFor] = useState(null); // sources of the prompt copied for another assistant
+  const [pasteFor, setPasteFor] = useState(null); // sources and question of the prompt copied for another assistant
   const [pasteText, setPasteText] = useState('');
   const [resume, setResume] = useState(null); // a reply paused at the lookup limit: { id, picked, prompt }
   const pasteFileRef = useRef(null);
@@ -543,7 +543,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   const openPaste = () => {
     setManualPrompt('');
     setPasteText('');
-    setPasteFor([]);
+    setPasteFor({ sources: [] });
   };
   useEffect(() => {
     if (!pasteRequest) return;
@@ -672,10 +672,10 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     };
   };
   // Copies `text` for the other assistant and opens the box its reply is pasted into.
-  const handToClipboard = async (text, sources) => {
+  const handToClipboard = async (text, context) => {
     const copied = await copyText(text);
     setManualPrompt(copied ? '' : text);
-    setPasteFor(sources);
+    setPasteFor(context);
     setPasteText('');
     return copied;
   };
@@ -683,14 +683,14 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   const usePasted = async () => {
     const wanted = parseHandoff(pasteText) == null ? parseLookupTags(pasteText) : [];
     if (!wanted.length || parseApplyXml(pasteText).parseError === null) {
-      addReply(pasteText, pasteFor);
+      addReply(pasteText, pasteFor.sources);
       setPasteFor(null);
       setPasteText('');
       return;
     }
     setStatus('busy');
     try {
-      const question = messages.findLast((m) => m.role === 'user')?.text;
+      const question = pasteFor.storeId === storeId && pasteFor.scopeId === scopeId ? pasteFor.question : '';
       const res = await runLookups(await lookupStore(question), wanted, { manual: true });
       const copied = await handToClipboard(res.text, pasteFor);
       push({
@@ -881,11 +881,12 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       }
       const prep = resume || (await prepare(question, step, mode === 'hybrid'));
       picked = prep.picked;
+      const pasteContext = { sources: picked, storeId, scopeId, question: resume?.question || question };
       const promptChars = prep.prompt.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.reduce((sum, p) => sum + (p.text?.length || 0), 0) : m.content.length), 0);
       const unknownNote = prep.unknown.length ? `Nothing in this store is called ${prep.unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` : '';
       if (viaCopy) {
         const text = messagesToText(prep.prompt);
-        const copied = await handToClipboard(text, picked);
+        const copied = await handToClipboard(text, pasteContext);
         step('send', copied ? `Copied the prompt (${text.length.toLocaleString()} characters: instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)` : 'The browser refused to copy the prompt', copied ? 'done' : 'warn');
         patch(id, {
           pending: false,
@@ -947,7 +948,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       const handoff = mode === 'hybrid' ? parseHandoff(reply.text) : null;
       if (handoff != null) {
         const text = `${messagesToText([...convo, { role: 'assistant', content: reply.text }])}\n\n---\n\nYou are the stronger assistant this was handed off to. Take over from here: finish the user's request using everything above. The same lookups and commands are open to you; the user carries your replies back to the app.`;
-        const copied = await handToClipboard(text, picked);
+        const copied = await handToClipboard(text, pasteContext);
         step('write', `${provider.label} handed off: ${handoff.split('\n')[0].slice(0, 160)}`, 'done');
         step('send', copied ? `Copied the hand-off (${text.length.toLocaleString()} characters)` : 'The browser refused to copy the hand-off', copied ? 'done' : 'warn');
         patch(id, {
