@@ -27,8 +27,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 // ---------------------------------------------------------------------------
-// The floating capture panel: a text box, a category box with the recent
-// categories as chips under it, and Save. Plain views built in code, so the
+// The floating capture panel: text, a category, tags, and Save.
+// Plain views built in code, so the
 // same panel works as an accessibility overlay (the bubble) and inside
 // SparkPanelActivity (widget, tile, launcher) with no layout inflation or
 // AppCompat. Greys match src/styles/theme.css.
@@ -242,6 +242,71 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         chipScroll.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    val tagEntry = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    val tagInput = field(context.getString(R.string.panel_tags_hint)).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        isSingleLine = true
+        textSize = 13f
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        setText(prefs.getString("draftTagInput", ""))
+    }
+    var tags = SparkQueue.draftTags(context)
+    val recentTags = SparkQueue.recentTags(context).toMutableList()
+    val tagChips = LinearLayout(context)
+    val tagScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(tagChips)
+    }
+    fun showTags() {
+        tagChips.removeAllViews()
+        fun addChip(title: String, description: String, color: Int, action: () -> Unit) {
+            tagChips.addView(pill(title, false, action).apply {
+                textSize = 12f
+                minHeight = px(32)
+                setTextColor(color)
+                contentDescription = description
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
+        }
+        tags.forEach { tag ->
+            addChip("$tag ✕", context.getString(R.string.panel_remove_tag, tag), TEXT) {
+                tags = tags.filterNot { it == tag }
+                SparkQueue.saveDraftTags(context, tags)
+                showTags()
+            }
+        }
+        val input = tagInput.text.toString()
+        if (tagInput.hasFocus() && ',' !in input) {
+            val typed = SparkQueue.cleanTags(listOf(input)).firstOrNull().orEmpty()
+            val selected = tags.map { it.lowercase() }.toSet()
+            recentTags.filter { it.lowercase() !in selected && it.contains(typed, ignoreCase = true) }.take(MAX_CHIPS).forEach { tag ->
+                addChip("+ $tag", "+ $tag", TEXT_MUTED) {
+                    tags = SparkQueue.cleanTags(tags + tag)
+                    SparkQueue.saveDraftTags(context, tags)
+                    if (tagInput.length() == 0) showTags() else tagInput.text.clear()
+                }
+            }
+        }
+        tagScroll.visibility = if (tagChips.childCount == 0) View.GONE else View.VISIBLE
+    }
+    fun addTags() {
+        tags = SparkQueue.cleanTags(tags + tagInput.text.toString().split(','))
+        SparkQueue.saveDraftTags(context, tags)
+        tagInput.text.clear()
+    }
+    tagInput.setOnEditorActionListener { _, action, event ->
+        when {
+            action == EditorInfo.IME_ACTION_DONE -> { addTags(); true }
+            event?.keyCode == KeyEvent.KEYCODE_ENTER -> { if (event.action == KeyEvent.ACTION_DOWN) addTags(); true }
+            else -> false
+        }
+    }
+    tagInput.setOnFocusChangeListener { _, _ -> showTags() }
+    tagEntry.addView(tagInput, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    tagEntry.addView(pill(context.getString(R.string.panel_add_tag), false) { addTags() },
+        LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(6) })
+    panel.addView(tagEntry, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    panel.addView(tagScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) })
+
     // The pictures and clips attached to this spark, each with an x.
     val attached = LinearLayout(context)
     val attachedScroll = HorizontalScrollView(context).apply {
@@ -369,6 +434,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     }
     text.addTextChangedListener(watch("draftText"))
     category.addTextChangedListener(watch("draftCategory") { showChips() })
+    tagInput.addTextChangedListener(watch("draftTagInput") { showTags() })
 
     // Returns false when nothing was saved.
     fun save(): Boolean {
@@ -378,11 +444,17 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
             return false
         }
         val where = category.text.toString().trim()
-        val count = SparkQueue.add(context, text.text.toString(), where)
+        val selectedTags = SparkQueue.cleanTags(tags + tagInput.text.toString().split(','))
+        val count = SparkQueue.add(context, text.text.toString(), where, selectedTags)
         if (count == 0) return false
         SparkQueue.rememberCategory(context, where)
+        tags = emptyList()
+        recentTags.clear()
+        recentTags.addAll(SparkQueue.recentTags(context))
+        tagInput.text.clear()
         text.setText("")
         showChips()
+        showTags()
         showStatus(if (count == 1) context.getString(R.string.panel_saved) else context.getString(R.string.panel_saved_many, count))
         return true
     }
@@ -401,6 +473,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
 
     showStatus()
     showChips()
+    showTags()
     SparkQueue.refreshCategories(context)
     if (SparkQueue.waiting(context) > 0) SparkQueue.flush(context)
     return panel
