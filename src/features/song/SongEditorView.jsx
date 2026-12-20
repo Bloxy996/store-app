@@ -673,7 +673,12 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
   const trackEditScope = (e) => {
     const scope = e.target.closest('[data-song-edit-scope]')?.dataset.songEditScope;
-    if (scope) editScope.current = scope;
+    if (!scope || scope === editScope.current) return;
+    editScope.current = scope;
+    if (scope === 'arrangement') {
+      setSelection(null);
+      setNoteStatus('');
+    }
   };
   // A press elsewhere while a number box holds an unapplied value only
   // applies that value: the handlers under the press still see the doc
@@ -685,8 +690,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     if (e.target.closest('.song-arrange, .song-grid, .song-velocity')) e.stopPropagation();
   };
   const onPointerDownCapture = (e) => {
-    trackEditScope(e);
     applyPendingNumber(e);
+    trackEditScope(e);
   };
 
   const onKeyDown = (e) => {
@@ -804,7 +809,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         </div>
       </div>
 
-      <div className="song-arrange-wrap" data-song-edit-scope="arrangement">
+      <div className="song-arrange-wrap">
         <SongRuler
           label="Song start bar" width={shownBars * BAR_W} unit={BAR_W} divisions={totalBars}
           value={playSongCursor === null ? null : playSongCursor / STEPS_PER_BAR}
@@ -814,6 +819,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         />
         <div
           className="song-arrange"
+          data-song-edit-scope="arrangement"
           style={{ width: shownBars * BAR_W, height: doc.lanes * LANE_H, backgroundSize: `${BAR_W}px ${LANE_H}px, ${BAR_W * 4}px ${LANE_H}px` }}
           onPointerDown={onArrangeDown}
           onPointerMove={onArrangeMove}
