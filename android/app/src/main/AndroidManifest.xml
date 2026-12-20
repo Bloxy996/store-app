@@ -63,14 +63,15 @@
             android:taskAffinity=""
             android:theme="@style/Theme.SparkTransparent" />
 
-        <!-- Share from other apps: pictures, audio, video and text (invisible). -->
+        <!-- Share from other apps: pictures, audio, video and text. -->
         <activity
             android:name=".SparkShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="@string/share_label"
             android:taskAffinity=""
-            android:theme="@style/Theme.SparkTransparent">
+            android:theme="@style/Theme.SparkTransparent"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
