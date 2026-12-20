@@ -30,8 +30,6 @@ A task lives in exactly one section; verified tasks are deleted.
   cards or add file and link cards,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
-- **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
-  imports, alongside its existing `.mid` export.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
@@ -48,6 +46,10 @@ _(none)_
 
 ## Verify
 
+- **Song editor: MIDI import.** Run in Chromium on the local app with stand-in auth and Drive: a `.mid` with four instruments imported at 128 BPM with four editable blocks; notes appeared in the piano and drum grids, the existing audio take stayed, and Undo restored the previous arrangement. Not run: a real vault or phone width.
+  1. Open a song (or use sidebar + → New song), click Import MIDI, and choose a `.mid` file.
+  2. Check the BPM and blocks on the timeline. Select an imported pattern to see its notes; select the drums pattern, if present, to see its hits.
+  3. Click Undo or press Ctrl+Z. The previous BPM and arrangement return, and any existing audio takes stay attached.
 - **Song editor: your own instruments.** Not checked against real Drive.
   1. In a song, choose Upload instrument and pick a short audio sample.
      Set Sample pitch to the original note, then draw notes in the new
