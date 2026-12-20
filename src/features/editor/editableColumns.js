@@ -19,6 +19,45 @@ function syncColumn(view, text) {
   view.update([view.state.update({ changes: { from, to, insert: text.slice(from, end) } })]);
 }
 
+function moveAcrossColumns(view, grid, index, outer, key) {
+  const { doc, selection } = view.state;
+  const cursor = selection.main;
+  if (!cursor.empty || selection.ranges.length !== 1) return false;
+
+  const forward = key === 'ArrowDown' || key === 'ArrowRight';
+  const vertical = key === 'ArrowDown' || key === 'ArrowUp';
+  const edge = forward ? doc.length : 0;
+  const line = doc.lineAt(cursor.head);
+  if (vertical) {
+    if (line.number !== (forward ? doc.lines : 1)) return false;
+    if (cursor.head !== edge && view.moveToLineBoundary(cursor, forward, true).head !== edge) return false;
+  } else if (cursor.head !== edge) {
+    return false;
+  }
+
+  const neighbor = grid.editors[index + (forward ? 1 : -1)];
+  let target = neighbor;
+  let targetLine;
+  if (neighbor) {
+    const neighborDoc = neighbor.state.doc;
+    targetLine = neighborDoc.line(forward ? 1 : neighborDoc.lines);
+  } else {
+    target = outer;
+    const outerDoc = outer.state.doc;
+    const boundary = forward ? grid.columns.at(-1).to : grid.columns[0].from;
+    const boundaryLine = outerDoc.lineAt(boundary).number;
+    const outsideLine = boundaryLine + (forward ? 2 : -2);
+    targetLine = outerDoc.line(Math.max(1, Math.min(outerDoc.lines, outsideLine)));
+  }
+
+  const anchor = vertical
+    ? Math.min(targetLine.to, targetLine.from + cursor.head - line.from)
+    : forward ? targetLine.from : targetLine.to;
+  target.dispatch({ selection: { anchor }, scrollIntoView: true, userEvent: 'select' });
+  target.focus();
+  return true;
+}
+
 function editableColumns(editorExtensions, onSelectionChange) {
   const grids = new WeakMap();
 
@@ -45,6 +84,9 @@ function editableColumns(editorExtensions, onSelectionChange) {
           doc: text,
           extensions: [
             keymap.of([
+              ...['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((key) => ({
+                key, run: (view) => moveAcrossColumns(view, grid, index, outer, key)
+              })),
               { key: 'Mod-z', run: () => undo(outer) },
               { key: 'Mod-y', mac: 'Mod-Shift-z', run: () => redo(outer) },
               { key: 'Mod-f', run: () => openSearchPanel(outer) },
@@ -129,4 +171,4 @@ function editableColumns(editorExtensions, onSelectionChange) {
   });
 }
 
-export { editableColumns };
+export { editableColumns, moveAcrossColumns };

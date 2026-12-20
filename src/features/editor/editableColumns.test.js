@@ -3,7 +3,7 @@ import test from 'node:test';
 import { EditorState } from '@codemirror/state';
 
 import { columnChanges } from './delimitedBlocks.js';
-import { editableColumns } from './editableColumns.js';
+import { editableColumns, moveAcrossColumns } from './editableColumns.js';
 
 function setup(doc) {
   const field = editableColumns(() => []);
@@ -62,4 +62,77 @@ test('does not promote tabs, fenced examples, frontmatter or unfinished columns 
   const columns = ':::columns-2\nA\n:::column\nB\n:::';
   const { state, grids } = setup(`---\n${columns}\n---\n\n\x60\x60\x60\n${columns}\n\x60\x60\x60\n\n:::tabs\n:::tab A\nA\n:::\n\n${columns.slice(0, -3)}`);
   assert.deepEqual(grids(state), []);
+});
+
+function navigationFixture(source = 'Before\n:::columns-2\nFirst\nLast\n:::column\nSecond\n:::\nAfter') {
+  const { state, grids } = setup(source);
+  const [grid] = grids(state);
+  function editor(doc) {
+    return {
+      state: EditorState.create({ doc }),
+      dispatch(spec) { this.state = this.state.update(spec).state; },
+      focus() { this.focused = true; },
+      moveToLineBoundary(cursor, forward) {
+        const line = this.state.doc.lineAt(cursor.head);
+        return { head: forward ? line.to : line.from };
+      }
+    };
+  }
+  grid.editors = grid.columns.map(({ text }) => editor(text));
+  return { grid, outer: editor(state.doc), first: grid.editors[0], second: grid.editors[1] };
+}
+
+test('Right and Left cross between columns and exit onto the surrounding note lines', () => {
+  const { grid, outer, first, second } = navigationFixture();
+  first.dispatch({ selection: { anchor: first.state.doc.length } });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowRight'), true);
+  assert.equal(second.focused, true);
+  assert.equal(second.state.selection.main.head, 0);
+  assert.equal(moveAcrossColumns(second, grid, 1, outer, 'ArrowLeft'), true);
+  assert.equal(first.state.selection.main.head, first.state.doc.length);
+
+  second.dispatch({ selection: { anchor: second.state.doc.length } });
+  assert.equal(moveAcrossColumns(second, grid, 1, outer, 'ArrowRight'), true);
+  assert.equal(outer.focused, true);
+  assert.equal(outer.state.selection.main.head, outer.state.doc.line(8).from);
+  first.dispatch({ selection: { anchor: 0 } });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowLeft'), true);
+  assert.equal(outer.state.selection.main.head, outer.state.doc.line(1).to);
+});
+
+test('Down and Up cross on the last and first lines, retaining the horizontal offset', () => {
+  const { grid, outer, first, second } = navigationFixture();
+  first.dispatch({ selection: { anchor: first.state.doc.line(2).from + 2 } });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowDown'), true);
+  assert.equal(second.state.selection.main.head, 2);
+  assert.equal(moveAcrossColumns(second, grid, 1, outer, 'ArrowUp'), true);
+  assert.equal(first.state.selection.main.head, first.state.doc.line(2).from + 2);
+
+  second.dispatch({ selection: { anchor: second.state.doc.line(2).from + 2 } });
+  assert.equal(moveAcrossColumns(second, grid, 1, outer, 'ArrowDown'), true);
+  assert.equal(outer.state.selection.main.head, outer.state.doc.line(8).from + 2);
+  first.dispatch({ selection: { anchor: 2 } });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowUp'), true);
+  assert.equal(outer.state.selection.main.head, 2);
+});
+
+test('defers to normal arrow handling within a column, on wrapped lines and with a selection', () => {
+  const { grid, outer, first } = navigationFixture();
+  first.dispatch({ selection: { anchor: 2 } });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowDown'), false);
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowRight'), false);
+  first.dispatch({ selection: { anchor: first.state.doc.line(2).from } });
+  first.moveToLineBoundary = () => ({ head: first.state.doc.length - 1 });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowDown'), false);
+  first.dispatch({ selection: { anchor: 0, head: first.state.doc.length } });
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowRight'), false);
+});
+
+test('lands on the outer delimiters when no surrounding note lines exist', () => {
+  const { grid, outer, first, second } = navigationFixture(':::columns-2\nA\n:::column\nB\n:::');
+  assert.equal(moveAcrossColumns(first, grid, 0, outer, 'ArrowUp'), true);
+  assert.equal(outer.state.selection.main.head, 0);
+  second.dispatch({ selection: { anchor: second.state.doc.length } });
+  assert.equal(moveAcrossColumns(second, grid, 1, outer, 'ArrowDown'), true);
+  assert.equal(outer.state.selection.main.head, outer.state.doc.line(5).from + 1);
 });
