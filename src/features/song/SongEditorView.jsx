@@ -5,7 +5,7 @@ import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
 import { detectPitches, monoForPitch, pitchesToNotes } from '../../lib/pitchDetect.js';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { createSongAudio, decodeSample } from './songAudio.js';
-import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
+import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, midiToSong, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
 import './song.css';
@@ -29,9 +29,14 @@ const ROW_H = coarse ? 22 : 14;
 const KEY_W = 52;
 const [MIN_SAMPLE_PITCH, MAX_SAMPLE_PITCH] = SAMPLE_PITCH_RANGE;
 
-const rowsFor = (instrument) => {
+const rowsFor = ({ instrument, notes }) => {
   if (instrument === 'drums') return DRUMS.map((d) => ({ pitch: d.id, label: d.label }));
-  const [lo, hi] = PITCH_RANGE[instrument] || SAMPLE_PITCH_RANGE;
+  let [lo, hi] = PITCH_RANGE[instrument] || SAMPLE_PITCH_RANGE;
+  for (const { pitch } of notes) {
+    if (!Number.isInteger(pitch) || pitch < MIN_SAMPLE_PITCH || pitch > MAX_SAMPLE_PITCH) continue;
+    lo = Math.min(lo, pitch);
+    hi = Math.max(hi, pitch);
+  }
   const rows = [];
   for (let p = hi; p >= lo; p -= 1) rows.push({ pitch: p, label: pitchName(p), black: isBlackKey(p) });
   return rows;
@@ -83,6 +88,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const drag = useRef(null);
   const gridRef = useRef(null);
   const fileInput = useRef(null);
+  const midiInput = useRef(null);
   const sampleInput = useRef(null);
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState('');
@@ -97,7 +103,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const totalBars = songBars(doc);
   // At least a window's width of bars, so the grid never stops short of the pane.
   const shownBars = Math.max(16, totalBars + 8, Math.ceil(window.innerWidth / BAR_W));
-  const rows = useMemo(() => (pattern ? rowsFor(pattern.instrument) : []), [pattern?.instrument]);
+  const rows = useMemo(() => (pattern ? rowsFor(pattern) : []), [pattern]);
   const canSaveAudio = !!handlers?.token && !isProxy(handlers.token) && !!file.parents?.[0];
 
   useEffect(() => () => audio.dispose(), [audio]);
@@ -308,8 +314,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   useEffect(() => {
     const el = gridRef.current;
     if (!el || !pattern || pattern.instrument === 'drums') return;
-    const noteRows = pattern.notes.map((n) => rows.findIndex((r) => r.pitch === n.pitch)).filter((i) => i >= 0);
-    const first = noteRows.length ? Math.min(...noteRows) : customInstrument ? MAX_SAMPLE_PITCH - customInstrument.rootPitch : rows.length / 2 - 6;
+    const pitches = new Set(pattern.notes.map((n) => n.pitch));
+    const row = rows.findIndex((r) => pitches.has(r.pitch));
+    const first = row >= 0 ? row : customInstrument ? MAX_SAMPLE_PITCH - customInstrument.rootPitch : rows.length / 2 - 6;
     el.scrollTop = Math.max(0, (first - 3) * ROW_H);
   }, [pattern?.id, customInstrument?.rootPitch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -458,6 +465,24 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     }
   };
 
+  const importMidi = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const bytes = await f.arrayBuffer();
+      if (!mounted.current) return;
+      const imported = midiToSong(bytes);
+      const now = docRef.current;
+      stop();
+      commit({ ...imported, instruments: now.instruments, recordings: now.recordings }, now);
+      setPatternId(imported.patterns[0]?.id || null);
+      setClipId(null);
+    } catch (err) {
+      if (mounted.current) window.alert(`Couldn't import MIDI: ${err.message}`);
+    }
+  };
+
   const exportMidi = () => {
     const url = URL.createObjectURL(new Blob([songToMidi(doc)], { type: 'audio/midi' }));
     const a = document.createElement('a');
@@ -551,6 +576,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           {busy && <span className="song-busy">{busy}</span>}
         </div>
         <div className="diagram-toolbar-group diagram-toolbar-end">
+          <button className="diagram-text-btn" title="Import a MIDI file (.mid)" disabled={loading} onClick={() => midiInput.current?.click()}>
+            Import MIDI
+          </button>
+          <input ref={midiInput} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden onChange={importMidi} />
           <button className="icon-btn" title={doc.instruments.length ? 'Export MIDI (.mid); samples become piano notes' : 'Export a MIDI file (.mid)'} disabled={!totalBars} onClick={exportMidi}>
             <IconDownload size={15} />
           </button>
