@@ -17,8 +17,6 @@ A task lives in exactly one section; verified tasks are deleted.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
-- **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
-  it means is still to be worked out (real 3D or not, and so on).
 
 ## Pending
 
@@ -29,6 +27,17 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Vector editor: 3D mode.** Drawing planes and 2D perspective guides.
+  1. Open a .vec, choose 3D planes, add XY and XZ planes and draw on each.
+     Change a plane's position or rotation, then orbit, pan and zoom to
+     check that the artwork stays attached.
+  2. Back in 2D, turn on Perspective guides, try each point count, and
+     use Select to drag the horizon and vanishing points. Change opacity
+     and density, then draw an Edge near a vanishing line with Snap
+     strokes on and off.
+  3. Reopen the file and verify both features retain their settings and
+     artwork. Export a 2D frame to check that guides do not appear in it.
 
 - **Chat edits anything the user can edit.** Checked in desktop Chrome
   with stand-in Drive and model: proposed and applied vector, song and

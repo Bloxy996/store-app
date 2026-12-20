@@ -8,6 +8,9 @@ import { useOutsideContent } from '../../hooks/useOutsideContent.js';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
 import { CanvasFilePickerModal } from '../canvas/CanvasFilePickerModal.jsx';
 import { VectorToolRail, VectorToolbar } from './VectorToolbar.jsx';
+import DrawingPlanesView from './DrawingPlanesView.jsx';
+import { PerspectiveControls, PerspectiveOverlay } from './PerspectiveOverlay.jsx';
+import { DEFAULT_PERSPECTIVE, movePerspectiveHandle, normalizePerspective, snapPerspective, snapPerspectiveStroke } from './perspectiveGuides.js';
 import {
   DEFAULT_CIRCLE_FILL,
   DEFAULT_CIRCLE_RADIUS,
@@ -191,6 +194,10 @@ function PreviewLine({ stroke, strokeWidth, ...at }) {
 function VectorEditorView({ file, content, onChange, loading, handlers, linkIndex, allFiles }) {
   const [doc, setDoc] = useState(() => parseVectorContent(content));
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
+  const [planesOpen, setPlanesOpen] = useState(false);
+  const [perspectiveDraft, setPerspectiveDraft] = useState(null);
+  const [guideSize, setGuideSize] = useState(null);
+  const guide = perspectiveDraft || doc.perspective;
   const [tool, setTool] = useState('select');
   const [activeStyle, setActiveStyle] = useState(DEFAULT_STYLE);
   const [axisSnapEnabled, setAxisSnapEnabled] = useState(true);
@@ -622,6 +629,31 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     [viewport]
   );
 
+  const resetGuide = () => {
+    const rect = containerRef.current.getBoundingClientRect();
+    const world = (x, y) => screenToWorld(rect.left + x * rect.width, rect.top + y * rect.height);
+    const left = world(0.15, 0.35), right = world(0.85, 0.35), third = world(0.52, 0.1);
+    return normalizePerspective({ ...DEFAULT_PERSPECTIVE, ...doc.perspective, enabled: true, horizon: left.y, xs: [left.x, right.x], third });
+  };
+  const setGuide = (next) => commitState({ ...doc, perspective: next });
+  const beginGuideDrag = (e, handle) => {
+    if (e.button !== 0 || dragRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    containerRef.current.setPointerCapture(e.pointerId);
+    dragRef.current = { mode: 'perspective', handle, guide, first: screenToWorld(e.clientX, e.clientY) };
+  };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || planesOpen || !doc.perspective?.enabled) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      setGuideSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [doc.perspective?.enabled, loading, planesOpen]);
+
   // Inverse of screenToWorld, but container-relative rather than
   // page-relative — for positioning a plain HTML overlay (the text-content
   // edit <textarea>) as an absolutely-positioned child of .vector-surface
@@ -712,17 +744,19 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
 
   // resolvePlacement against `d`: the current doc uses the memoized snap
   // lists, a doc already changed in this gesture uses its own.
-  const placeIn = (d, point, opts = {}) =>
-    resolvePlacement(
+  const placeIn = (d, point, { perspectiveFrom, ...opts } = {}) => {
+    const projected = snapPerspective(perspectiveFrom, point, doc.perspective, 10 / viewport.zoom);
+    return resolvePlacement(
       d,
       grid,
-      point,
+      projected || point,
       viewport.zoom,
-      { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled },
-      { lines: customAxisLines, ...opts },
+      { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled: !projected && axisSnapEnabled },
+      { lines: projected ? [] : customAxisLines, ...opts },
       d === doc ? verticesForSnap : d.vertices,
       d === doc ? edgesForSnap : snapCrossLayer ? d.edges : d.edges.filter((e) => e.layerId === safeActiveLayerId)
     );
+  };
 
   // Finish an Edge-tool edge at `end` (a vertex id or a world point), from
   // whichever start is pending. One commit, so one undo step.
@@ -730,7 +764,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     let working = doc;
     let endId = end;
     if (typeof end !== 'string') {
-      const placed = placeIn(working, end, edgeChainFirst ? { excludeVertexId: edgeChainFirst } : {});
+      const placed = placeIn(working, end, { excludeVertexId: edgeChainFirst, perspectiveFrom: edgeChainFirst ? vertexById.get(edgeChainFirst) : edgeStartPoint });
       working = placed.nextDoc;
       endId = placed.vertexId;
     }
@@ -749,13 +783,16 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
 
   // Turn a finished freehand stroke into vertices and edges in one commit.
   const commitFreeStroke = (points) => {
-    const pts = simplifyPath(points, drawSmoothing / viewport.zoom);
+    let pts = simplifyPath(points, drawSmoothing / viewport.zoom);
     if (pts.length < 2 || dist(pts[0], pts[pts.length - 1]) + pts.length < 3) return;
     const first = placeIn(doc, pts[0]);
     // A stroke that comes back to where it began closes onto its own first
     // point, so the loop can be filled.
     const closes = pts.length > 2 && dist(pts[0], pts[pts.length - 1]) <= VERTEX_SNAP_PX / viewport.zoom;
-    const last = closes ? first : placeIn(first.nextDoc, pts[pts.length - 1]);
+    const start = first.nextDoc.vertices.find((v) => v.id === first.vertexId);
+    const snapped = !closes && snapPerspectiveStroke(points, start, doc.perspective, 10 / viewport.zoom);
+    if (snapped) pts = snapped;
+    const last = closes ? first : placeIn(first.nextDoc, pts[pts.length - 1], { perspectiveFrom: snapped ? start : null });
     let working = last.nextDoc;
     const ids = [first.vertexId];
     for (let i = 1; i < pts.length - 1; i++) {
@@ -824,6 +861,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     setTextDraft(null);
     setImageDraft(null);
     setFreeDraft(null);
+    setPerspectiveDraft(null);
     setTransformReadout(null);
   };
 
@@ -1384,7 +1422,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       return;
     }
     if (tool === 'polyline') {
-      const { nextDoc, vertexId } = resolvePlacement(doc, grid, world, viewport.zoom, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }, verticesForSnap, edgesForSnap);
+      const { nextDoc, vertexId } = placeIn(doc, world, { perspectiveFrom: vertexById.get(polylineChain.at(-1)) });
       if (nextDoc !== doc) commitState(nextDoc);
       if (polylineChain.length) {
         const last = polylineChain[polylineChain.length - 1];
@@ -1434,6 +1472,23 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     const world = screenToWorld(e.clientX, e.clientY);
     setPointerWorld(world);
     const drag = dragRef.current;
+    if (drag?.mode === 'perspective') {
+      const dx = world.x - drag.first.x, dy = world.y - drag.first.y;
+      const handle = drag.handle;
+      const point = handle === 'horizon' ? { y: drag.guide.horizon + dy } : handle === 2
+        ? { x: drag.guide.third.x + dx, y: drag.guide.third.y + dy }
+        : { x: drag.guide.xs[handle] + dx };
+      drag.latest = movePerspectiveHandle(drag.guide, handle, point);
+      setPerspectiveDraft(drag.latest);
+      return;
+    }
+    const strokePreview = () => {
+      const start = tool === 'polyline' ? vertexById.get(polylineChain.at(-1)) : (edgeChainFirst ? vertexById.get(edgeChainFirst) : edgeStartPoint);
+      const projected = snapPerspective(start, world, doc.perspective, 10 / viewport.zoom);
+      return snapCandidate(verticesForSnap, edgesForSnap, projected || world, snapOpts(viewport.zoom, grid,
+        { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled: !projected && axisSnapEnabled },
+        { lines: projected ? [] : customAxisLines, ...(projected && edgeChainFirst ? { excludeVertexId: edgeChainFirst } : {}) }));
+    };
     if (!drag) {
       // The polyline tool places points on a plain click, not a drag (see
       // onBackgroundPointerDown's 'polyline' branch), so it never reached
@@ -1444,7 +1499,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       // previews use below, just triggered by tool + no-drag here instead.
       setSnapPreview(
         (tool === 'polyline' || tool === 'edge') && !viewMode
-          ? snapCandidate(verticesForSnap, edgesForSnap, world, snapOpts(viewport.zoom, grid, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }))
+          ? strokePreview()
           : null
       );
       return;
@@ -1475,14 +1530,14 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       const last = drag.points[drag.points.length - 1];
       if (dist(last, world) > 1.5 / viewport.zoom) {
         drag.points.push(world);
-        setFreeDraft(drag.points.slice());
+        setFreeDraft(snapPerspectiveStroke(drag.points, drag.points[0], doc.perspective, 10 / viewport.zoom) || drag.points.slice());
       }
       return;
     }
 
     if (drag.mode === 'place-vertex' || drag.mode === 'draw-edge') {
       if (dist(drag.startWorld, world) > MOVE_THRESHOLD / viewport.zoom) drag.moved = true;
-      const snap = snapCandidate(verticesForSnap, edgesForSnap, world, snapOpts(viewport.zoom, grid, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }));
+      const snap = drag.mode === 'draw-edge' ? strokePreview() : snapCandidate(verticesForSnap, edgesForSnap, world, snapOpts(viewport.zoom, grid, { vertexSnapEnabled, edgeSnapEnabled, axisSnapEnabled }, { lines: customAxisLines }));
       setSnapPreview(snap);
       return;
     }
@@ -1614,12 +1669,17 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     }
   };
 
-  const onContainerPointerUp = () => {
+  const onContainerPointerUp = (e) => {
     const drag = dragRef.current;
     dragRef.current = null;
     setIsPanning(false);
     setSnapPreview(null);
     if (!drag) return;
+    if (drag.mode === 'perspective') {
+      setPerspectiveDraft(null);
+      if (e.type !== 'pointercancel' && drag.latest) setGuide(drag.latest);
+      return;
+    }
 
     if (drag.mode === 'marquee') {
       setMarquee(null);
@@ -2099,8 +2159,16 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   }
 
   return (
-    <div className="vector-view">
+    <>
+    {planesOpen && <DrawingPlanesView planes={doc.drawingPlanes} onBack={() => setPlanesOpen(false)}
+      onChange={(drawingPlanes) => commitState({ ...doc, drawingPlanes })}
+      undo={undo} redo={redo} canUndo={pastRef.current.length > 0} canRedo={futureRef.current.length > 0}
+      readOnly={viewMode} style={activeStyle} smoothing={drawSmoothing} />}
+    <div className="vector-view" style={planesOpen ? { display: 'none' } : undefined}>
       <VectorToolbar
+        perspectiveEnabled={!!doc.perspective?.enabled}
+        onTogglePerspective={() => setGuide(doc.perspective ? { ...doc.perspective, enabled: !doc.perspective.enabled } : resetGuide())}
+        onOpenPlanes={() => { setPlaying(false); clearToolInProgress(); setPlanesOpen(true); }}
         tool={tool}
         hasCircleSelection={selectedCircleIds.size > 0}
         hasTextSelection={selectedTextIds.size > 0}
@@ -2199,6 +2267,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         onExportSvg={exportSvg}
         onExportPng={exportPng}
       />
+      {guide?.enabled && !viewMode && <PerspectiveControls guide={guide} onChange={setGuide} onReset={() => setGuide(resetGuide())} />}
       {imagePickerOpen && <CanvasFilePickerModal files={imageFiles} onPick={handlePickImage} onClose={() => setImagePickerOpen(false)} />}
       {selectedImageId && (
         <div className="vector-selection-toolbar vector-reference-image-toolbar">
@@ -2250,6 +2319,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         <svg className="vector-svg" width="100%" height="100%">
           <rect className="vector-bg-hit" x="0" y="0" width="100%" height="100%" fill="transparent" />
           <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.zoom})`}>
+            {guide?.enabled && !viewMode && (
+              <PerspectiveOverlay guide={guide} zoom={viewport.zoom} editable={tool === 'select' && !spaceDown && !isPanning}
+                bounds={{ left: -viewport.x / viewport.zoom, top: -viewport.y / viewport.zoom,
+                  right: ((guideSize?.width || 1000) - viewport.x) / viewport.zoom, bottom: ((guideSize?.height || 800) - viewport.y) / viewport.zoom }}
+                onDrag={beginGuideDrag} onNudge={(handle, point) => setGuide(movePerspectiveHandle(guide, handle, point))} />
+            )}
             {/* Reference/tracing images loaded from the vault — painted first
                 (behind every layer), faded, and non-interactive except
                 through the select tool (see onReferenceImagePointerDown
@@ -3102,6 +3177,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         </label>
       </div>
     </div>
+    </>
   );
 }
 
