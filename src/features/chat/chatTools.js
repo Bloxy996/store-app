@@ -115,7 +115,7 @@ const LOOKUPS = [
         const index = Number(item || 1) - 1;
         if (!ids.length) return `Spark ${spark} does not have image or audio attachments.`;
         if (!Number.isInteger(index) || !ids[index]) return `Spark ${spark} has ${ids.length} attachments; choose an item from 1 to ${ids.length}.`;
-        return { media: { kind, id: ids[index], from: begin }, label: `Spark ${spark}, ${kind} attachment ${index + 1} of ${ids.length}${row.text ? `: ${row.text}` : ''}` };
+        return { media: { kind, id: ids[index], from: begin }, label: `Spark ${spark}, ${kind} attachment ${index + 1} of ${ids.length} (file id: ${ids[index]})${row.text ? `: ${row.text}` : ''}` };
       }
       const node = findNode(store, path);
       if (!node) return missing(path);
@@ -214,7 +214,7 @@ const LOOKUPS = [
   {
     name: 'sparks',
     args: 'category (optional), tag (optional), text (optional), kind (optional: "text", "image", "audio" or "video"), from (optional row to start at)',
-    about: 'Sparks (one-line ideas, or pictures, audio clips or videos with a caption) with their ids, filtered by category path, tag, contained text or kind.',
+    about: 'Sparks (one-line ideas, or pictures, audio clips or videos with a caption) with their ids and any image file ids, filtered by category path, tag, contained text or kind.',
     run: (store, { category, tag, text, kind, from }) => {
       const k = String(kind || '').toLowerCase().replace(/s$/, '');
       const cat = clean(category).toLowerCase();
@@ -313,7 +313,8 @@ const LOOKUPS = [
 
 function sparkLine(s) {
   const body = isTextSpark(s) ? s.text : `(${sparkMediaKind(s)} spark) ${s.text || ''}`;
-  return `${s.id} | ${s.category || ''} | ${(s.tags || []).join(',')} | ${body}`;
+  const images = s.imageFileIds?.length ? ` [image file ids: ${s.imageFileIds.join(', ')}]` : '';
+  return `${s.id} | ${s.category || ''} | ${(s.tags || []).join(',')} | ${body}${images}`;
 }
 
 // The part of the instructions that tells the model how to look things up.

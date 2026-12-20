@@ -38,6 +38,22 @@ test('vector read shows editable geometry and inspect attaches the drawing', asy
 });
 
 const note = (id, name) => ({ id, name: `${name}.md`, path: `vault/${name}.md`, kind: 'note' });
+test('spark lookups expose the retained image IDs and label the inspected item', async () => {
+  const store = {
+    sparks: [{ id: 'spark-1', category: 'Ideas', imageFileIds: ['pic-a', 'pic-b'], text: 'Sketch' }, { id: 'spark-2', text: 'No pictures' }],
+    readMedia: async (kind, id) => {
+      assert.deepEqual([kind, id], ['image', 'pic-b']);
+      return { part: { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,YQ==' } }, text: 'Image' };
+    }
+  };
+  const listed = await lookup(store, '<lookup name="sparks" />');
+  assert.match(listed.text, /spark-1[^\n]*\[image file ids: pic-a, pic-b\]/);
+  assert.doesNotMatch(listed.text, /spark-2[^\n]*image file ids/);
+  const inspected = await lookup(store, '<lookup name="inspect" spark="spark-1" item="2" />', { mediaBudget: 1024 });
+  assert.match(inspected.text, /attachment 2 of 2 \(file id: pic-b\): Sketch/);
+  assert.match((await lookup(store, '<lookup name="inspect" spark="spark-1" item="3" />')).text, /choose an item from 1 to 2/);
+});
+
 const makeSpace = (id, spaceName, nodes, getBody) => ({ id, spaceName, nodes, folders: [], sparks: [], getBody });
 const general = makeSpace('general', 'General', [note('g', 'Home')], () => '---\nstatus: public\n---\nA common #home');
 const game = makeSpace('project-id', 'Game', [note('p', 'Level')], () => '---\nstatus: secret\n---\nA common #level');
