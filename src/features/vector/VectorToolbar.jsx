@@ -142,6 +142,9 @@ function VectorToolbar(props) {
     viewMode,
     locked = viewMode,
     onToggleViewMode,
+    perspectiveEnabled,
+    onTogglePerspective,
+    onOpenPlanes,
     onUndo,
     onRedo,
     canUndo,
@@ -265,6 +268,8 @@ function VectorToolbar(props) {
         </button>
       </div>
       <div className="vector-toolbar-group">
+        <button type="button" className="ui-btn" aria-pressed={perspectiveEnabled} disabled={locked} onClick={onTogglePerspective}>Perspective guides</button>
+        <button type="button" className="ui-btn" onClick={onOpenPlanes}>3D planes</button>
         <button className={`icon-btn ${viewMode ? 'active' : ''}`} title={viewMode ? 'View mode — vertexes and 0px guides are hidden. Click to switch to Edit mode' : 'Edit mode — click to preview in View mode'} aria-pressed={viewMode} onClick={onToggleViewMode}>
           <IconEye size={15} />
         </button>
