@@ -2,60 +2,13 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'rea
 
 import { IconDownload, IconPlus, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
 import {
-  NOTES_LIMIT, PLANS, USAGE_KEY, accountKey, countdown, localInputValue, mergeUsage,
+  NOTES_LIMIT, PLANS, accountKey, countdown, localInputValue, mergeUsage,
   parseLocalInput, parseResetNotice, parseUsage, serializeUsage, sortAccounts, startSession, usageState, withNewAccount
 } from './claudeUsage.js';
-import { showResetAlert } from './claudeUsageAlerts.js';
+import { getAccounts, getAlertError, getNotifications, saveAccounts, saveNotifications, subscribe } from './claudeUsageStore.js';
 import './claudeUsage.css';
 
-const listeners = new Set();
-const notified = new Map();
-const NOTIFY_KEY = `${USAGE_KEY}-notify`;
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
-function readAccounts(raw) {
-  try {
-    return raw ? parseUsage(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function storageValue(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-let accounts = readAccounts(storageValue(USAGE_KEY));
-let notifications = storageValue(NOTIFY_KEY) === '1';
-const getAccounts = () => accounts;
-const getNotifications = () => notifications;
-
-function refresh(event) {
-  if (event.key === USAGE_KEY || event.key === null) accounts = readAccounts(storageValue(USAGE_KEY));
-  if (event.key === NOTIFY_KEY || event.key === null) notifications = storageValue(NOTIFY_KEY) === '1';
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener) {
-  if (!listeners.size) {
-    window.addEventListener('storage', refresh);
-    refresh({ key: null });
-  }
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (!listeners.size) window.removeEventListener('storage', refresh);
-  };
-}
-
-function save(key, value) {
-  localStorage.setItem(key, value);
-  refresh({ key });
-}
 
 function PlanSelect({ label, value, onChange }) {
   return (
@@ -161,6 +114,7 @@ function Availability({ account, now, clear }) {
 function ClaudeUsage({ shown, onClose }) {
   const rows = useSyncExternalStore(subscribe, getAccounts);
   const notify = useSyncExternalStore(subscribe, getNotifications);
+  const alertError = useSyncExternalStore(subscribe, getAlertError);
   const [now, setNow] = useState(Date.now);
   const [email, setEmail] = useState('');
   const [plan, setPlan] = useState('Free');
@@ -169,41 +123,23 @@ function ClaudeUsage({ shown, onClose }) {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const fileInput = useRef(null);
-  const previousCheck = useRef(Date.now());
   const hasTimer = rows.some(({ sessionEnds, weeklyEnds, fableEnds }) => sessionEnds > now || weeklyEnds > now || fableEnds > now);
 
   useEffect(() => {
-    previousCheck.current = Date.now();
-    setNow(previousCheck.current);
-    if (!hasTimer || (!shown && !notify)) return;
-    const tick = () => {
-      const current = Date.now();
-      if (notify && globalThis.Notification?.permission === 'granted') {
-        for (const row of getAccounts()) {
-          const { availableAt } = usageState(row, previousCheck.current);
-          const key = accountKey(row.email);
-          if (availableAt && availableAt <= current && notified.get(key) !== availableAt) {
-            notified.set(key, availableAt);
-            showResetAlert(key, navigator.serviceWorker, globalThis.Notification).catch(() => {
-              setError('The account reset, but this browser could not deliver its reset alert.');
-            });
-          }
-        }
-      }
-      previousCheck.current = current;
-      setNow(current);
-    };
+    setNow(Date.now());
+    if (!hasTimer || !shown) return;
+    const tick = () => setNow(Date.now());
     const timer = window.setInterval(tick, 1000);
     document.addEventListener('visibilitychange', tick);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [hasTimer, notify, shown]);
+  }, [hasTimer, shown]);
 
   const persist = (next) => {
     try {
-      save(USAGE_KEY, serializeUsage(next));
+      saveAccounts(next);
       setError('');
       setNow(Date.now());
       return true;
@@ -254,7 +190,7 @@ function ClaudeUsage({ shown, onClose }) {
         setError('Notifications are not allowed in this browser. Change site permissions to enable them.');
         return;
       }
-      save(NOTIFY_KEY, notify ? '0' : '1');
+      saveNotifications(!notify);
     } catch {
       setError('Notifications can’t be enabled in this browser.');
     }
@@ -285,7 +221,7 @@ function ClaudeUsage({ shown, onClose }) {
           <div className="claude-usage-field"><span className="ui-label">Plan</span><PlanSelect label="New account plan" value={plan} onChange={setPlan} /></div>
           <button className="ui-btn primary" type="submit"><IconPlus size={15} /> Add account</button>
         </form>
-        {error && <p className="claude-usage-error" role="alert">{error}</p>}
+        {(error || alertError) && <p className="claude-usage-error" role="alert">{error || alertError}</p>}
         {feedback && <p className="claude-usage-muted" role="status">{feedback}</p>}
         {!rows.length ? (
           <div className="claude-usage-empty ui-card">
@@ -339,7 +275,7 @@ function ClaudeUsage({ shown, onClose }) {
             <button className="ui-btn ghost" type="button" disabled={!rows.length} onClick={exportRows}><IconDownload size={14} /> Export JSON</button>
             {'Notification' in globalThis && <button className="ui-btn ghost" type="button" aria-pressed={notify} onClick={toggleNotification}>Reset alerts: {notify ? 'on' : 'off'}</button>}
           </div>
-          <p className="claude-usage-muted">Manual tracker · stored in this browser only. “Available” means no reported limit is active. Alerts need Chat to stay open.</p>
+          <p className="claude-usage-muted">Manual tracker · stored in this browser only. “Available” means no reported limit is active. Reset alerts work anywhere in Store while the app is open.</p>
           <p className="claude-usage-muted">Start a session on your first message. If Claude shows a different reset, use that time. For weekly limits, check <a href="https://claude.ai/settings/usage" target="_blank" rel="noreferrer">Claude’s Usage settings</a> or its limit notice.</p>
         </footer>
       </div>

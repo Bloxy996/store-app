@@ -530,6 +530,8 @@ include a time (and a weekday for weekly limits); the tracker converts
 explicit time zones to the browser's local time and never estimates a
 weekly reset from sign-up. For accounts with paid usage credits enabled,
 the tracker shows included allowance, not whether paid requests can still run.
+Optional reset alerts work on any Store tab while the app is open, even
+when Chat is closed.
 
 ## 4. Mobile performance
 

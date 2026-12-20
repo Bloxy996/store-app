@@ -3,7 +3,76 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-import { showResetAlert } from './claudeUsageAlerts.js';
+import { claimResetAlert, scheduleResetAlerts, showResetAlert } from './claudeUsageAlerts.js';
+
+function alertClock(accounts) {
+  let clock = 100;
+  let timer;
+  let enabled = true;
+  const delivered = [];
+  const scheduler = scheduleResetAlerts({
+    read: () => accounts,
+    enabled: () => enabled,
+    deliver: (...args) => delivered.push(args),
+    now: () => clock,
+    schedule: (callback, delay) => (timer = { at: clock + delay, callback }),
+    cancel: (handle) => { if (timer === handle) timer = null; }
+  });
+  return {
+    ...scheduler,
+    delivered,
+    setEnabled: (value) => { enabled = value; scheduler.refresh(); },
+    next: () => timer?.at,
+    advance: (time) => { clock = time; if (timer?.at <= clock) timer.callback(); }
+  };
+}
+
+test('the app schedules the next account-wide reset and delivers each once after a late wake', () => {
+  const clock = alertClock([
+    { email: 'FIRST@example.com', sessionEnds: 300, sessionLimited: true, weeklyEnds: 500 },
+    { email: 'second@example.com', weeklyEnds: 400 },
+    { email: 'fable@example.com', fableEnds: 200 },
+    { email: 'old@example.com', weeklyEnds: 90 }
+  ]);
+  clock.refresh();
+  assert.equal(clock.next(), 400);
+  clock.advance(520);
+  clock.refresh();
+  assert.deepEqual(clock.delivered, [['first@example.com', 500], ['second@example.com', 400]]);
+  assert.equal(clock.next(), undefined);
+});
+
+test('tracker edits, opt-out and app teardown reschedule or cancel the outstanding timer', () => {
+  const row = { email: 'edit@example.com', weeklyEnds: 800 };
+  const clock = alertClock([row]);
+  clock.refresh();
+  row.weeklyEnds = 500;
+  clock.refresh();
+  assert.equal(clock.next(), 500);
+  clock.setEnabled(false);
+  clock.advance(510);
+  clock.setEnabled(true);
+  assert.equal(clock.next(), undefined);
+  assert.deepEqual(clock.delivered, []);
+  row.weeklyEnds = 600;
+  clock.refresh();
+  clock.stop();
+  clock.advance(610);
+  assert.deepEqual(clock.delivered, []);
+});
+
+test('two Store windows can claim a given account reset only once', async () => {
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key), setItem: (key, val) => values.set(key, val) };
+  let queue = Promise.resolve();
+  const locks = { request: (_, callback) => (queue = queue.then(callback)) };
+  const claim = (key, time, eligible) => claimResetAlert(key, time, storage, locks, eligible);
+  assert.deepEqual(await Promise.all([claim('example', 500), claim('example', 500)]), [true, false]);
+  assert.equal(await claim('another', 500), true);
+  assert.equal(await claim('example', 600, () => false), false);
+  assert.equal(await claim('example', 600), true);
+  assert.equal(claimResetAlert('example', 600, storage), false);
+});
 
 test('delivery prefers the active service worker over a page notification', async () => {
   const calls = [];
