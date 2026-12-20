@@ -1,4 +1,4 @@
-import { redo, undo } from '@codemirror/commands';
+import { redo, selectAll, undo } from '@codemirror/commands';
 import { openSearchPanel } from '@codemirror/search';
 import { StateField, Transaction } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, keymap } from '@codemirror/view';
@@ -114,6 +114,11 @@ function editableColumns(editorExtensions, onSelectionChange) {
               { key: 'Mod-z', run: () => runColumnHistory(undo, outer, grid.columns) },
               { key: 'Mod-y', mac: 'Mod-Shift-z', run: () => runColumnHistory(redo, outer, grid.columns) },
               { key: 'Mod-f', run: () => openSearchPanel(outer) },
+              { key: 'Mod-a', run: () => {
+                selectAll(outer);
+                outer.focus();
+                return true;
+              } },
               { key: 'Escape', run: (view) => {
                 const { from } = grid.columns[index];
                 const { anchor, head } = view.state.selection.main;
