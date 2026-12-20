@@ -92,9 +92,11 @@ screen or its sound, so on a phone those three are in this app only.
 
 **Share** in any other app lists Store Sparks ("New spark") for
 pictures, audio, video and text, selected text included
-(`SparkShareActivity.kt`): the panel opens with it attached or typed in,
-so you can add a category and tags before saving. The installed site takes
-the same four (`public/share-target-sw.js`).
+(`SparkShareActivity.kt`): the panel opens over the current app with it
+attached or typed in (using the accessibility overlay when on, or
+floating directly in the sender's task when off, so the current app stays
+open), so you can add a category and tags before saving. The installed site
+takes the same four (`public/share-target-sw.js`).
 
 **More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
 panel by its top bar to move it; it opens there next time (also from
