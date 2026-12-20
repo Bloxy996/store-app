@@ -99,6 +99,12 @@ async function sampleVideoFrames(blob) {
   const frames = [];
   try {
     await waitForVideo(video, 'loadeddata', () => { video.src = url; });
+    // Seeking to the end lets the browser resolve a recording's missing duration.
+    if (!Number.isFinite(video.duration) && video.seekable?.length) {
+      try {
+        await waitForVideo(video, 'seeked', () => { video.currentTime = 1e7; });
+      } catch {}
+    }
     if (!video.videoWidth || !video.videoHeight) return null;
     const canvas = document.createElement('canvas');
     const scale = Math.min(1, 384 / Math.max(video.videoWidth, video.videoHeight));
