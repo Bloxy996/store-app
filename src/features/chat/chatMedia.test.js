@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { writeMidi } from 'midi-file';
 import { createServer } from 'vite';
-import { midiText, songText, waveBlob } from './chatMedia.js';
+import { midiText, readChatMedia, songText, waveBlob } from './chatMedia.js';
+import { addText, makeDefaultVectorState, serializeVectorState } from '../vector/vectorState.js';
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' });
 after(() => vite.close());
@@ -44,6 +45,32 @@ test('WAV excerpt is little-endian mono PCM over the requested sample window', a
   assert.equal(samples.getUint32(24, true), 16000);
   assert.equal(samples.getInt16(44, true), 16384);
   assert.equal(samples.getInt16(46, true), -32768);
+});
+
+test('vector text reaches the rasterizer in an SVG data URL', async () => {
+  const doc = addText(makeDefaultVectorState(), [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 100 }, { x: 0, y: 100 }], 'Text <&>');
+  let src;
+  const oldImage = globalThis.Image;
+  const oldDocument = globalThis.document;
+  globalThis.Image = class {
+    naturalWidth = 200;
+    naturalHeight = 100;
+    set src(url) { src = url; }
+    async decode() {}
+  };
+  globalThis.document = { createElement: () => ({
+    getContext: () => ({ fillRect() {}, drawImage() {} }),
+    toBlob: (cb) => cb(new Blob(['test'], { type: 'image/jpeg' }))
+  }) };
+  try {
+    const { part } = await readChatMedia({ kind: 'vector', readFile: async () => serializeVectorState(doc) });
+    assert.match(src, /^data:image\/svg\+xml;base64,/);
+    assert.match(atob(src.split(',')[1]), /<foreignObject[^>]*>.*Text &lt;&amp;&gt;/);
+    assert.match(part.image_url.url, /^data:image\/jpeg;base64,/);
+  } finally {
+    globalThis.Image = oldImage;
+    globalThis.document = oldDocument;
+  }
 });
 
 test('scope tracks media and captionless sparks and resolves explicit MIDI and image references', () => {

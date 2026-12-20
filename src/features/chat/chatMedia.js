@@ -67,7 +67,9 @@ async function blobDataUrl(blob) {
 }
 
 async function imagePart(blob) {
-  const url = URL.createObjectURL(blob);
+  // Chrome taints canvases drawn from blob-URL SVGs containing foreignObject.
+  const objectUrl = blob.type !== 'image/svg+xml';
+  const url = objectUrl ? URL.createObjectURL(blob) : await blobDataUrl(blob);
   try {
     const img = new Image();
     img.src = url;
@@ -86,7 +88,7 @@ async function imagePart(blob) {
     }
     throw new Error('This image could not be prepared for the model.');
   } finally {
-    URL.revokeObjectURL(url);
+    if (objectUrl) URL.revokeObjectURL(url);
   }
 }
 
