@@ -10,6 +10,7 @@
 // path>', and 's:' for sparks with no category.
 // ---------------------------------------------------------------------------
 import { READABLE_KINDS } from '../../lib/fileText.js';
+import { chatMediaKind } from './chatMediaKinds.js';
 
 const NOTES_KEY = 'notes';
 const SPARKS_KEY = 'sparks';
@@ -29,8 +30,9 @@ function buildScopeTree(tree, sparks, categoryRows = []) {
         return count ? [{ key: `f:${n.id}`, kind: 'folder', label: n.name, path, count, children }] : [];
       }
       // Databases, boards, flowcharts and timelines sit beside the notes: same keys, `doc` says which kind.
-      if (n.kind !== 'note' && !READABLE_KINDS[n.kind]) return [];
-      return [{ key: `n:${n.id}`, kind: 'note', doc: READABLE_KINDS[n.kind] ? n.kind : '', id: n.id, modifiedTime: n.modifiedTime, label: noteName(n.name), path: noteName(path), count: 1, children: [] }];
+      const media = chatMediaKind(n);
+      if (n.kind !== 'note' && !READABLE_KINDS[n.kind] && !media) return [];
+      return [{ key: `n:${n.id}`, kind: 'note', doc: READABLE_KINDS[n.kind] ? n.kind : '', media, id: n.id, modifiedTime: n.modifiedTime, label: noteName(n.name), path: noteName(path), count: 1, children: [] }];
     });
   const noteNodes = walk(tree, '');
 
@@ -42,12 +44,12 @@ function buildScopeTree(tree, sparks, categoryRows = []) {
     (row.depth ? stack[row.depth - 1].children : catNodes).push(node);
     stack[row.depth] = node;
   });
-  const loose = sparks.filter((s) => s.text && !s.category).length;
+  const loose = sparks.filter((s) => !s.category).length;
   if (loose) catNodes.push({ key: 's:', kind: 'category', label: NO_CATEGORY, path: '', count: loose, children: [] });
 
   return [
-    { key: NOTES_KEY, kind: 'root', label: 'Notes', path: '', count: noteNodes.reduce((n, c) => n + c.count, 0), children: noteNodes },
-    { key: SPARKS_KEY, kind: 'root', label: 'Sparks', path: '', count: sparks.filter((s) => s.text).length, children: catNodes }
+    { key: NOTES_KEY, kind: 'root', label: 'Files', path: '', count: noteNodes.reduce((n, c) => n + c.count, 0), children: noteNodes },
+    { key: SPARKS_KEY, kind: 'root', label: 'Sparks', path: '', count: sparks.length, children: catNodes }
   ];
 }
 
@@ -118,7 +120,7 @@ function mentionTargets(roots, chats = []) {
   const out = [];
   const walk = (node) => {
     if (node.kind === 'note') out.push({ kind: 'note', target: node.path, label: node.label, hint: node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : '' });
-    else if (node.kind === 'folder') out.push({ kind: 'folder', target: `${node.path}/`, label: `${node.label}/`, hint: `${node.count} note${node.count === 1 ? '' : 's'}` });
+    else if (node.kind === 'folder') out.push({ kind: 'folder', target: `${node.path}/`, label: `${node.label}/`, hint: `${node.count} file${node.count === 1 ? '' : 's'}` });
     else if (node.kind === 'category' && node.path) out.push({ kind: 'category', target: `sparks:${node.path}`, label: node.path, hint: `${node.count} spark${node.count === 1 ? '' : 's'}` });
     node.children.forEach(walk);
   };

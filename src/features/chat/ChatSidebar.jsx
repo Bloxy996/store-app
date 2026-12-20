@@ -46,7 +46,7 @@ function ScopeTab({ roots, ticks, onTicks }) {
     });
   return (
     <div className="chat-side-body">
-      <p className="muted chat-hint">Only ticked notes and sparks are searched for an answer. Something you reference with @ is always read.</p>
+      <p className="muted chat-hint">Chat searches ticked notes and sparks and can look up ticked media. Use @ to include an unticked file or spark category for this question.</p>
       <div className="chat-scope-actions">
         <button className="ui-btn ghost" onClick={() => onTicks({})}>All</button>
         <button className="ui-btn ghost" onClick={() => onTicks(Object.fromEntries(roots.map((r) => [r.key, false])))}>None</button>
