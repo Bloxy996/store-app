@@ -10,7 +10,6 @@ import { MAX_MEDIA_BYTES, mediaSize, readChatMedia } from './chatMedia.js';
 import { chatMediaKind } from './chatMediaKinds.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
-import { ClaudeUsage } from './ClaudeUsage.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
@@ -384,7 +383,6 @@ function copyText(text) {
 const docTexts = new Map(); // id -> { modifiedTime, content }
 
 function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, getFileBlob, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
-  const [showClaudeUsage, setShowClaudeUsage] = useState(false);
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -1062,12 +1060,10 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         <button className="ui-btn ghost chat-model-btn" onClick={() => onOpenSettings('chat')} disabled={!!status} title={`${provider.label}: model, key and request settings (opens Settings)`}>
           <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
-        <button className="ui-btn ghost" aria-expanded={showClaudeUsage} onClick={() => setShowClaudeUsage((open) => !open)}>Claude usage</button>
         <button className="ui-btn ghost" onClick={() => startChat({})} disabled={!messages.length} title="Start a new chat (this one stays in Chats)">
           <IconPlus size={13} /> <span className="chat-hdr-label">New</span>
         </button>
       </div>
-      {showClaudeUsage && <ClaudeUsage />}
       <LimitBars service={provider.label} entry={limits[settings.provider]} />
       {saveError && <div className="chat-result error chat-save-error">{saveError}</div>}
       <div
