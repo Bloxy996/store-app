@@ -104,13 +104,17 @@ function SegmentGrid({ item, onNotes, onPitch }) {
 }
 
 function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
-  const [draft, setDraft] = useState(item);
+  const [edit, setEdit] = useState(null);
+  const draft = edit?.draft || item;
   const [tag, setTag] = useState('');
   const [playing, setPlaying] = useState(false);
   const audio = useMemo(createSongAudio, []);
   useEffect(() => () => audio.dispose(), [audio]);
-  useEffect(() => { setDraft(item); }, [item]);
-  const update = (changes) => setDraft((old) => ({ ...old, ...changes }));
+  const update = (changes) => setEdit((old) => {
+    const base = old?.base || item;
+    const draft = { ...(old?.draft || item), ...changes };
+    return JSON.stringify(draft) === JSON.stringify(base) ? null : { base, draft };
+  });
   const synth = draft.synth || DEFAULT_SYNTH;
   const addTag = () => {
     const value = tag.trim();
@@ -121,7 +125,6 @@ function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
     const last = bars * STEPS_PER_BAR;
     update({ bars, notes: draft.notes.filter((n) => n.step < last).map((n) => ({ ...n, len: Math.min(n.len, last - n.step) })) });
   };
-  const dirty = JSON.stringify(draft) !== JSON.stringify(item);
   return <div className="segments-editor">
     <div className="segments-controls">
       <input className="ui-input segments-name" aria-label="Segment name" value={draft.name} onChange={(e) => update({ name: e.target.value })} />
@@ -134,7 +137,9 @@ function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
           setPlaying(true);
         }
       }}>{playing ? 'Stop' : 'Play segment'}</button>
-      <button className="ui-btn primary" disabled={busy || !dirty || !draft.name.trim()} onClick={() => onSave(draft)}>Save changes</button>
+      <button className="ui-btn primary" disabled={busy || !edit || !draft.name.trim()} onClick={async () => {
+        if (await onSave(draft)) setEdit((current) => current === edit ? null : current);
+      }}>Save changes</button>
       <button className="ui-btn" disabled={busy} onClick={() => onDuplicate(draft)}>Duplicate</button>
       <button className="ui-btn ghost" disabled={busy} onClick={() => { if (window.confirm('Delete this segment from the library? Existing placements keep their saved copy.')) onDelete(item.id); }}>Delete</button>
     </div>
@@ -169,7 +174,7 @@ function SegmentsView({ library, onBack }) {
   const shown = useMemo(() => sortSegments(matching(items, search, tag, instrument), mode, mode === 'similar' ? selected : null), [items, search, tag, instrument, mode, mode === 'similar' ? selected : null]);
   const run = async (fn) => {
     setBusy(true); setError('');
-    try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+    try { await fn(); return true; } catch (err) { setError(err.message); return false; } finally { setBusy(false); }
   };
   const create = (base) => run(async () => {
     const id = newId('seg');
