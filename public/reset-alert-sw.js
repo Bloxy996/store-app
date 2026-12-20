@@ -5,7 +5,7 @@ self.addEventListener('notificationclick', (event) => {
     const scope = self.registration.scope;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
-      if (!client.url.startsWith(scope)) continue;
+      if (!client.url.startsWith(scope) || new URL(client.url).searchParams.get('embed') === 'spark') continue;
       try {
         if (await client.focus()) return;
       } catch {

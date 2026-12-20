@@ -40,7 +40,7 @@ async function clickResetNotification(tag, urls, focusSucceeds = true) {
   const calls = [];
   let listener;
   const scope = 'https://example.com/store-app/';
-  runInNewContext(workerScript, { self: {
+  runInNewContext(workerScript, { URL, self: {
     registration: { scope },
     clients: {
       matchAll: async () => urls.map((url) => ({
@@ -76,6 +76,13 @@ test('a reset notification click otherwise opens the app at its deployment base'
   const app = 'https://example.com/store-app/';
   assert.deepEqual(await clickResetNotification('store-claude-example', ['https://example.com/other/']), [['close'], ['open', app]]);
   assert.deepEqual(await clickResetNotification('store-claude-example', [app], false), [['close'], ['focus', app], ['open', app]]);
+});
+
+test('a reset notification never focuses the Sparks capture sheet', async () => {
+  const app = 'https://example.com/store-app/';
+  const sheet = `${app}?shared=1&embed=spark`;
+  assert.deepEqual(await clickResetNotification('store-claude-example', [sheet, app]), [['close'], ['focus', app]]);
+  assert.deepEqual(await clickResetNotification('store-claude-example', [sheet]), [['close'], ['open', app]]);
 });
 
 test('the reset notification listener ignores unrelated alerts', async () => {
