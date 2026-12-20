@@ -1,7 +1,6 @@
-// Main-thread side of lib/mediaWorker.js: similarity between image sparks
-// and between audio sparks. The worker (and its models) starts on first use.
-// The page fetches each file not read yet and, for sound, decodes it (a
-// worker has no audio decoder); the worker keeps the vectors.
+// Main-thread side of lib/mediaWorker.js: similarity between image, audio or
+// video sparks. The worker (and its models) starts on first use. The page
+// fetches each unread file and decodes sound or samples frames as needed.
 const AUDIO_RATE = 48000; // mediaModel.js's AUDIO_RATE
 const STRETCH = AUDIO_RATE * 10; // the sound model hears 10 seconds at a time
 const CANCELLED = 'Cancelled';
@@ -9,7 +8,8 @@ const CANCELLED = 'Cancelled';
 // samples: a picture at half size and lower quality scores 0.88 against the
 // original, different pictures 0.65 or less. Sound is kept to the same clip
 // added twice: a quieter copy (0.97) scores below two different tones (0.99).
-const COPY_FLOOR = { image: 0.87, audio: 0.995 };
+// Video uses the same picture model, with a vector averaged across frames.
+const COPY_FLOOR = { image: 0.87, audio: 0.995, video: 0.87 };
 
 let worker = null;
 let nextId = 1;
@@ -62,12 +62,80 @@ async function decodeClip(blob) {
   return starts.map((at) => mono.slice(at, at + STRETCH));
 }
 
+function videoSampleTimes(duration) {
+  if (!Number.isFinite(duration) || duration <= 0) return [0];
+  const positions = duration < 1 ? [0.5] : duration < 3 ? [0.2, 0.5, 0.8] : [0.1, 0.3, 0.5, 0.7, 0.9];
+  return positions.map((p) => duration * p);
+}
+
+function waitForVideo(video, event, start) {
+  return new Promise((resolve, reject) => {
+    const finish = (error) => {
+      clearTimeout(timer);
+      video.removeEventListener(event, ready);
+      video.removeEventListener('error', failed);
+      if (error) reject(error);
+      else resolve();
+    };
+    const ready = () => finish();
+    const failed = () => finish(new Error('Could not decode video'));
+    const timer = setTimeout(() => finish(new Error('Video frame timed out')), 10000);
+    video.addEventListener(event, ready);
+    video.addEventListener('error', failed);
+    try {
+      start();
+    } catch (err) {
+      finish(err);
+    }
+  });
+}
+
+async function sampleVideoFrames(blob) {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  const url = URL.createObjectURL(blob);
+  const frames = [];
+  try {
+    await waitForVideo(video, 'loadeddata', () => { video.src = url; });
+    // Seeking to the end lets the browser resolve a recording's missing duration.
+    if (!Number.isFinite(video.duration) && video.seekable?.length) {
+      try {
+        await waitForVideo(video, 'seeked', () => { video.currentTime = 1e7; });
+      } catch {}
+    }
+    if (!video.videoWidth || !video.videoHeight) return null;
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 384 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    for (const time of videoSampleTimes(video.duration)) {
+      if (video.currentTime !== time || video.readyState < 2) {
+        await waitForVideo(video, 'seeked', () => { video.currentTime = time; });
+      }
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const frame = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+      if (frame) frames.push(frame);
+    }
+  } catch {
+    // A failed seek can still leave usable frames from earlier in the video.
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+  return frames.length ? frames : null;
+}
+
 // Makes sure every file has a saved vector, reading the ones that have none.
 // A file that cannot be fetched or decoded is skipped: its spark sorts last.
 // `onProgress({ label, done, total })`.
 async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
   const missing = await runMediaJob('missing', { kind, fileIds: Array.from(new Set(fileIds)) });
-  const label = kind === 'audio' ? 'Listening to clips' : 'Looking at pictures';
+  const label = kind === 'audio' ? 'Listening to clips' : kind === 'video' ? 'Watching videos' : 'Looking at pictures';
   let done = 0;
   let read = 0;
   let failed = 0;
@@ -77,7 +145,7 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
   const fetches = new Map();
   const fetchAt = (i) => {
     if (i < missing.length && !fetches.has(i)) {
-      fetches.set(i, fetchBlob(missing[i]).then((blob) => (kind === 'audio' ? decodeClip(blob) : blob)).catch(() => null));
+      fetches.set(i, fetchBlob(missing[i]).then((blob) => (kind === 'audio' ? decodeClip(blob) : kind === 'video' ? sampleVideoFrames(blob) : blob)).catch(() => null));
     }
     return fetches.get(i);
   };
@@ -102,11 +170,11 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
   }
 }
 
-// Scores image or audio sparks against typed words, outside the Sparks
+// Scores image, audio or video sparks against typed words, outside the Sparks
 // list's own job (Chat's `media` lookup). `sparks` is each spark's file ids.
 async function rankMedia(kind, sparks, query, fetchBlob) {
   await readFiles(kind, sparks.flat(), fetchBlob);
   return runMediaJob('search', { kind, sparks, query });
 }
 
-export { rankMedia, COPY_FLOOR, readFiles, runMediaJob, cancelMediaJobs };
+export { rankMedia, COPY_FLOOR, readFiles, runMediaJob, cancelMediaJobs, sampleVideoFrames, videoSampleTimes };

@@ -1,14 +1,14 @@
-// Web Worker for similarity between image sparks and between audio sparks:
+// Web Worker for similarity between image, audio or video sparks:
 // runs the picture and sound models (mediaModel.js), keeps each file's
 // vector in IndexedDB, and orders or scores sparks by them. A spark is a
 // list of file ids; its vector is the mean of its files' vectors. One job
 // per message, like similarityWorker.js:
-//   in:  { id, op, kind: 'image' | 'audio', ...args }
+//   in:  { id, op, kind: 'image' | 'audio' | 'video', ...args }
 //   out: { id, progress: { label, done, total } }*, then { id, result } or { id, error }
 // Ops:
 //   missing { fileIds }                 -> the ids with no saved vector
 //   read    { fileId, input }           -> saves one file's vector. input: Blob (image),
-//                                          or [Float32Array] stretches of a clip (audio)
+//                                          [Float32Array] stretches (audio) or [Blob] frames (video)
 //   sort    { sparks }                  -> order (positions), similar ones together
 //   place   { sparks, freshCount }      -> order with the last freshCount placed among the others
 //   search  { sparks, query }           -> Float32Array of scores against a typed phrase
@@ -159,7 +159,7 @@ self.onmessage = async ({ data }) => {
       await load(kind, data.fileIds);
       result = data.fileIds.filter((f) => !session.has(keyOf(kind, f)));
     } else if (op === 'read') {
-      const parts = kind === 'audio' ? data.input : [data.input];
+      const parts = kind === 'image' ? [data.input] : data.input;
       const vectors = [];
       for (const part of parts) vectors.push(await readMedia(kind, part));
       await save(keyOf(kind, data.fileId), mean(vectors));
