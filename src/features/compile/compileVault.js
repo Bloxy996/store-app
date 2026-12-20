@@ -133,7 +133,27 @@ To delete a spark, use <delete-spark> with its id.
 <delete-spark id="abc123" />
 
 To add a word to the spelling dictionary, use <dictionary>.
-<dictionary word="Zorgon" />`;
+<dictionary word="Zorgon" />
+
+Databases (.base files) are changed by row and column, never with <update>. Read the database first with <lookup name="read" path="…" />: it lists the columns with their types and each row with its id.
+To add a row, use <row> with one "Column: value" line per cell you fill. To change a row, give its id and only the cells that change; an empty value empties the cell. A date is YYYY-MM-DD, a checkbox is yes or no, a multi-select is a comma-separated list. A select value that is not yet an option becomes one.
+<row path="vault/Projects/Tasks.base">
+Name: Write the intro
+Status: In progress
+</row>
+<row path="vault/Projects/Tasks.base" id="row_ab12cd">
+Status: Done
+</row>
+
+To delete a row, use <delete-row> with its id.
+<delete-row path="vault/Projects/Tasks.base" id="row_ab12cd" />
+
+To add a column, use <column> with a name and a type: text, text_multiline, number_int, number_float, select, multi_select, date, checkbox or url. For a column that exists, "options" adds options to a select column and "to" renames it.
+<column path="vault/Projects/Tasks.base" name="Priority" type="select" options="Low, High" />
+<column path="vault/Projects/Tasks.base" name="Priority" to="Urgency" />
+
+To make a new database, use an empty <create> whose path ends in .base. It starts with one text column, Name; add the others with <column>, then the rows, in the same reply.
+<create path="vault/Projects/Tasks.base"></create>`;
 
 // `files`: [{ path, content }]. CDATA keeps every note's raw content
 // (including its own literal `<`/`&`/wikilinks) safe without per-character
@@ -204,8 +224,12 @@ const ACTION_TAGS = [
   ['folder', ['path']],
   ['property', ['path', 'key', 'value']],
   ['delete-spark', ['id']],
-  ['dictionary', ['word']]
+  ['dictionary', ['word']],
+  ['delete-row', ['path', 'id']],
+  ['column', ['path', 'name', 'type', 'options', 'to']]
 ];
+// Commands with a text body: [tag, attributes]. Parsed into `actions` as { type, ...attributes, body }.
+const BODY_TAGS = [['row', ['path', 'id']]];
 const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b([^>]*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
 // <edit-spark> with no content (only attributes change).
 const EDIT_SPARK_EMPTY_RE = /<edit-spark\b([^>]*?)\/>/g;
@@ -251,7 +275,7 @@ function parseApplyXml(xmlText) {
   const actions = [];
   let prose = '';
   let last = 0;
-  const blocks = findBlocks(text, ['update', 'create', 'spark', 'edit-spark']);
+  const blocks = findBlocks(text, ['update', 'create', 'spark', 'edit-spark', ...BODY_TAGS.map((t) => t[0])]);
   // A <delete> is its own tag; one written inside another block is that block's content.
   // Nor is one inside a CDATA section, closed or cut off: that is quoted text.
   const cdata = [...text.matchAll(/<!\[CDATA\[[\s\S]*?(?:\]\]>|$)/g)].map((c) => ({ start: c.index, end: c.index + c[0].length }));
@@ -286,7 +310,12 @@ function parseApplyXml(xmlText) {
       });
     } else if (ACTION_TAGS.some((t) => t[0] === tag)) {
       const action = { type: tag };
-      ACTION_TAGS.find((t) => t[0] === tag)[1].forEach((name) => (action[name] = xmlAttr(attrs, name)));
+      // `type` is the command's own name here, so a column's type is kept as `kind`.
+      ACTION_TAGS.find((t) => t[0] === tag)[1].forEach((name) => (action[name === 'type' ? 'kind' : name] = xmlAttr(attrs, name)));
+      actions.push(action);
+    } else if (BODY_TAGS.some((t) => t[0] === tag)) {
+      const action = { type: tag, body: xmlBlockText(body).trim() };
+      BODY_TAGS.find((t) => t[0] === tag)[1].forEach((name) => (action[name] = xmlAttr(attrs, name)));
       actions.push(action);
     } else if (tag === 'spark') {
       sparks.push({

@@ -446,9 +446,16 @@ Continue. A pasted reply that holds lookups gets their results copied to
 carry back (`usePasted`). Lookups run without approval; every change
 still waits for Apply. What Chat may change is the command list in
 `compileVault.js` (`APPLY_FORMAT_PROMPT`, `parseApplyXml`; the
-single-tag ones are `ACTION_TAGS`, parsed into `actions`), carried out
+single-tag ones are `ACTION_TAGS`, those with a text body `BODY_TAGS`,
+both parsed into `actions`), carried out
 and undone by `App.jsx`'s `applyCompiledChanges` /
-`undoAppliedChanges`.
+`undoAppliedChanges`. Structured files are changed by small commands
+(`<row>`, `<delete-row>`, `<column>` for a database), never rewritten
+whole: `lib/fileEdits.js`'s `editFile(kind, content, action)` is pure,
+returns the new content or throws the reason, and Apply writes each file
+once and undoes it like a note update. The `read` lookup shows the ids
+those commands name (`fileText`'s `ids` option). An open `DatabaseView`
+re-reads content it did not send itself.
 
 **Standing rule: Chat keeps up with the app.** A feature that adds
 information to the store gets a lookup in `LOOKUPS` (or is covered by
@@ -456,8 +463,9 @@ an existing one); a feature that adds something a person can do gets a
 command (format in `APPLY_FORMAT_PROMPT`, parsing in `parseApplyXml`,
 apply and undo in `App.jsx`, a row in `ChatView.jsx`'s `actionRow`), in
 the same PR as the feature, with the Chat Help entry updated. Not yet
-reachable from Chat (add when touched): writing databases, boards,
-flowcharts, vector files, songs and timelines; spark category order;
+reachable from Chat (add when touched): writing boards,
+flowcharts, vector files, songs and timelines; database views and
+attachment cells; spark category order;
 moving between spaces; uploads; app settings.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
