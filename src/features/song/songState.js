@@ -35,6 +35,7 @@ const DEFAULT_SYNTH = { wave: 'sawtooth', attack: 0.01, release: 0.2, cutoff: 24
 const MAX_BARS = 16;
 const MAX_REPEAT = 64;
 const MAX_SAMPLE_BYTES = 2 * 1024 * 1024;
+const SAMPLE_PITCH_RANGE = [0, 127];
 const DEFAULT_ROOT_PITCH = 60;
 
 function sampleBytes(data) {
@@ -54,7 +55,7 @@ function parseInstruments(raw) {
     instruments.push({
       id: item.id,
       name: typeof item.name === 'string' ? item.name.trim().slice(0, 80) || 'Sample' : 'Sample',
-      rootPitch: Math.round(num(item.rootPitch ?? DEFAULT_ROOT_PITCH, DEFAULT_ROOT_PITCH, 0, 127)),
+      rootPitch: Math.round(num(item.rootPitch ?? DEFAULT_ROOT_PITCH, DEFAULT_ROOT_PITCH, ...SAMPLE_PITCH_RANGE)),
       data
     });
     ids.add(item.id);
@@ -97,7 +98,7 @@ function parseSong(text) {
         .filter((n) => n && (p.instrument === 'drums' ? DRUM_IDS.has(n.pitch) : Number.isFinite(n.pitch)))
         .map((n) => {
           const step = Math.round(num(n.step, 0, 0, steps - 1));
-          const pitch = p.instrument.startsWith('sample-') ? Math.round(num(n.pitch, DEFAULT_ROOT_PITCH, 0, 127)) : n.pitch;
+          const pitch = p.instrument.startsWith('sample-') ? Math.round(num(n.pitch, DEFAULT_ROOT_PITCH, ...SAMPLE_PITCH_RANGE)) : n.pitch;
           return { step, len: Math.round(num(n.len, 1, 1, steps - step)), pitch, vel: num(n.vel, 0.8, 0.05, 1) };
         });
       return { id: p.id, name: String(p.name || 'Pattern'), instrument: p.instrument, bars, notes };
@@ -219,4 +220,4 @@ function songToMidi(doc) {
   return new Uint8Array([...header, ...tracks.flatMap((t) => chunk('MTrk', t))]);
 }
 
-export { songToMidi, DEFAULT_SYNTH, STEPS_PER_BAR, INSTRUMENTS, INSTRUMENT_LABELS, DRUMS, PITCH_RANGE, SYNTH_WAVES, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, DEFAULT_ROOT_PITCH, sampleBytes, pitchName, isBlackKey, emptySong, parseSong, clipBars, songBars, stepSeconds, scheduleSong, schedulePattern };
+export { songToMidi, DEFAULT_SYNTH, STEPS_PER_BAR, INSTRUMENTS, INSTRUMENT_LABELS, DRUMS, PITCH_RANGE, SYNTH_WAVES, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, SAMPLE_PITCH_RANGE, DEFAULT_ROOT_PITCH, sampleBytes, pitchName, isBlackKey, emptySong, parseSong, clipBars, songBars, stepSeconds, scheduleSong, schedulePattern };

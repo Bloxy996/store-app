@@ -5,7 +5,7 @@ import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
 import { detectPitches, monoForPitch, pitchesToNotes } from '../../lib/pitchDetect.js';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { createSongAudio, decodeSample } from './songAudio.js';
-import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
+import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
 import './song.css';
@@ -27,10 +27,11 @@ const LANE_H = coarse ? 34 : 24;
 const STEP_W = coarse ? 24 : 18;
 const ROW_H = coarse ? 22 : 14;
 const KEY_W = 52;
+const [MIN_SAMPLE_PITCH, MAX_SAMPLE_PITCH] = SAMPLE_PITCH_RANGE;
 
 const rowsFor = (instrument) => {
   if (instrument === 'drums') return DRUMS.map((d) => ({ pitch: d.id, label: d.label }));
-  const [lo, hi] = PITCH_RANGE[instrument] || PITCH_RANGE.piano;
+  const [lo, hi] = PITCH_RANGE[instrument] || SAMPLE_PITCH_RANGE;
   const rows = [];
   for (let p = hi; p >= lo; p -= 1) rows.push({ pitch: p, label: pitchName(p), black: isBlackKey(p) });
   return rows;
@@ -303,13 +304,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     else if (d?.kind === 'note') commit(d.next, d.from);
   };
 
-  // Open a pitched pattern around its notes (or the middle of the range).
+  // Open a pitched pattern around its notes, or the sample's original pitch.
   useEffect(() => {
     const el = gridRef.current;
     if (!el || !pattern || pattern.instrument === 'drums') return;
-    const first = pattern.notes.length ? Math.min(...pattern.notes.map((n) => rows.findIndex((r) => r.pitch === n.pitch)).filter((i) => i >= 0)) : rows.length / 2 - 6;
+    const noteRows = pattern.notes.map((n) => rows.findIndex((r) => r.pitch === n.pitch)).filter((i) => i >= 0);
+    const first = noteRows.length ? Math.min(...noteRows) : customInstrument ? MAX_SAMPLE_PITCH - customInstrument.rootPitch : rows.length / 2 - 6;
     el.scrollTop = Math.max(0, (first - 3) * ROW_H);
-  }, [pattern?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pattern?.id, customInstrument?.rootPitch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Takes ---------------------------------------------------------------
   const addTake = async (blob, ext) => {
@@ -698,7 +700,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
                   ...doc,
                   instruments: doc.instruments.map((i) => i.id === customInstrument.id ? { ...i, rootPitch: Number(e.target.value) } : i)
                 })}>
-                  {Array.from({ length: 128 }, (_, pitch) => <option key={pitch} value={pitch}>{pitchName(pitch)}</option>)}
+                  {Array.from({ length: MAX_SAMPLE_PITCH - MIN_SAMPLE_PITCH + 1 }, (_, i) => {
+                    const pitch = MIN_SAMPLE_PITCH + i;
+                    return <option key={pitch} value={pitch}>{pitchName(pitch)}</option>;
+                  })}
                 </select>
               </label>
             )}
