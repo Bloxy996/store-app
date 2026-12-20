@@ -3,7 +3,7 @@
 // holds only the stateful editor itself (see CLAUDE.md 3.7). Nothing here
 // closes over editor state; every function takes what it needs as args.
 import { VERTEX_SNAP_PX, EDGE_SNAP_PX, AXIS_SNAP_PX, subdivideEdge, addVertex } from './vectorState.js';
-import { snapCandidate } from './vectorTopology.js';
+import { snapCandidate, snapStrokeEndpoint } from './vectorTopology.js';
 
 const MOVE_THRESHOLD = 3; // world px before a pointerdown counts as a drag, not a click — same convention as CanvasView
 
@@ -111,8 +111,7 @@ function snapOpts(zoom, grid, snapToggles, opts = {}) {
     // caller includes it in opts.lines in the first place.
     linePx: axisSnapEnabled && opts.allowAxisSnap !== false ? AXIS_SNAP_PX / zoom : -1,
     lines: opts.lines,
-    excludeVertexId: opts.excludeVertexId,
-    allowIncidentEdgeSnap: opts.allowIncidentEdgeSnap
+    excludeVertexId: opts.excludeVertexId
   };
 }
 
@@ -128,7 +127,10 @@ function snapOpts(zoom, grid, snapToggles, opts = {}) {
 // snap-cross-layer toggle can restrict what's snappable without touching
 // what actually gets created (see edgesForSnap/verticesForSnap).
 function resolvePlacement(doc, grid, rawPoint, zoom, snapToggles, opts = {}, snapVertices = doc.vertices, snapEdges = doc.edges) {
-  const snap = snapCandidate(snapVertices, snapEdges, rawPoint, snapOpts(zoom, grid, snapToggles, opts));
+  const options = snapOpts(zoom, grid, snapToggles, opts);
+  const snap = opts.requireNewConnection
+    ? snapStrokeEndpoint(snapVertices, snapEdges, rawPoint, options, doc.edges)
+    : snapCandidate(snapVertices, snapEdges, rawPoint, options);
   if (snap.snappedVertexId) return { nextDoc: doc, vertexId: snap.snappedVertexId, snap };
   if (snap.snappedEdgeId) {
     const nextDoc = subdivideEdge(doc, snap.snappedEdgeId, snap.point);

@@ -709,6 +709,16 @@ function snapCandidate(vertices, edges, rawPoint, opts) {
   return { point: { x: snappedX, y: snappedY }, axisSnapped, axisSnapVertexX, axisSnapVertexY };
 }
 
+function snapStrokeEndpoint(vertices, snapEdges, point, opts, edges) {
+  const snap = snapCandidate(vertices, snapEdges, point, { ...opts, allowIncidentEdgeSnap: true });
+  const start = opts.excludeVertexId;
+  const duplicate = (snap.snappedVertexId || snap.snappedEdgeId) && edges.some((edge) => {
+    const other = edge.v1 === start ? edge.v2 : edge.v2 === start ? edge.v1 : null;
+    return other !== null && (edge.id === snap.snappedEdgeId || other === snap.snappedVertexId);
+  });
+  return duplicate ? { point } : snap;
+}
+
 export {
   SpatialGrid,
   dist,
@@ -726,5 +736,6 @@ export {
   computeMiterJoints,
   computeQuadWarpMatrix3d,
   perpendicularParallelLines,
-  snapCandidate
+  snapCandidate,
+  snapStrokeEndpoint
 };
