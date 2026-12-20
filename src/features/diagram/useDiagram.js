@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOutsideContent } from '../../hooks/useOutsideContent.js';
 
 // ---------------------------------------------------------------------------
 // Shared plumbing for the SVG-based editors (flowchart, timeline):
@@ -10,29 +11,26 @@ const HISTORY_LIMIT = 100;
 // `parse(text)` must return a valid document for any input (including '').
 function useDiagramDoc(content, onChange, parse, loading) {
   const [doc, setDoc] = useState(() => parse(content));
-  const lastSerialized = useRef(content);
   const past = useRef([]);
   const future = useRef([]);
   const [, bump] = useState(0);
 
   // Content changed underneath us (initial load, sync, conflict resolve).
-  useEffect(() => {
-    if (content === lastSerialized.current) return;
-    lastSerialized.current = content;
+  const sent = useOutsideContent(content, loading, (text) => {
     past.current = [];
     future.current = [];
-    setDoc(parse(content));
-  }, [content, parse]);
+    setDoc(parse(text));
+  });
 
   const write = useCallback(
     (next) => {
       setDoc(next);
       if (loading) return;
       const text = JSON.stringify(next, null, 1);
-      lastSerialized.current = text;
+      sent(text);
       onChange(text);
     },
-    [onChange, loading]
+    [onChange, loading, sent]
   );
 
   // `commit(next, from)`: `from` is the state to return to on undo — pass
