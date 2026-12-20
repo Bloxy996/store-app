@@ -2223,6 +2223,7 @@ export default function App() {
       markdown: chatMarkdown,
       getBody: vaultIndex.getBody,
       getFileContent: (id) => driveGetFileContent(token, id),
+      getFileBlob: (id) => driveGetFileBlob(token, id),
       ensureIndexed: vaultIndex.ensureIndexed,
       indexReady: vaultIndex.ready,
       onApplyChanges: applyCompiledChanges,

@@ -14,11 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Chat reads images, songs and audio.** Chat should be able to process
-  images: vector art (`.vec`), the pictures of image sparks, and ordinary
-  image files in the store. Also song editor files (`.song`), MIDI files
-  and audio files. Today Chat reads only text (notes, sparks, saved chats,
-  and the text of databases, boards, flowcharts and timelines).
 - **Chat edits anything the user can edit.** Chat should be able to make
   edits to absolutely any file or spark that a user can also edit, not
   only notes, sparks, database rows and columns, cards and arrows on
@@ -55,6 +50,16 @@ _(none)_
 
 ## Verify
 
+- **Chat reads images, songs and audio.** Checked in Chrome with local
+  fixtures and a scripted model that verified the images, WAV excerpts and
+  scores it received. Not checked: a live model, real Drive or phone width.
+  1. With an image-capable Chat model, ask what is in an ordinary image
+     and a `.vec` drawing referenced with @, and in a picture from an image spark.
+  2. Ask about the tempo and notes in a `.song` and a MIDI file. These are
+     read as scores without playing them.
+  3. With an audio-capable Chat model, ask about an audio file and an audio
+     spark. Ask for a clip starting later and check the lookup under How
+     this was answered.
 - **Sparks app: add tags to new captures.** Checked the panel and offline
   queue on an Android 14 emulator, and the server's inbox format with a
   stubbed Drive. Not checked: phone-to-server sync or real Google Drive.
