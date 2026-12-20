@@ -94,3 +94,14 @@ test('lookups attach media only for scoped files and spark items, and only withi
   assert.deepEqual(limited.content.filter((p) => p.type !== 'text'), [image]);
   assert.match(limited.text, /Media limit reached/);
 });
+
+test('inspect resolves a unique nested filename without guessing between duplicates', async () => {
+  const node = (folder, name) => ({ id: folder, path: `vault/${folder}/${name}`, name, kind: 'image' });
+  const store = { nodes: [node('A', 'Poster.png'), node('B', 'Poster.jpg')] };
+  const read = async (path) => (await runLookups(store, parseLookupTags(`<lookup name="inspect" path="${path}"/>`), { manual: true })).text;
+  assert.match(await read('poster.PNG'), /vault\/A\/Poster\.png/);
+  store.nodes.push(node('C', 'Poster.png'));
+  assert.match(await read('Poster.png'), /No file is at/);
+  assert.match(await read('C/Poster.png'), /vault\/C\/Poster\.png/);
+  assert.match(await read('B/Poster.png'), /No file is at/);
+});

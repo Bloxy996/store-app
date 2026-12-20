@@ -42,8 +42,11 @@ function findNode(store, given) {
   if (exact) return exact;
   // A path with a folder names one place: another file of the same name elsewhere is not it.
   if (full.slice('vault/'.length).includes('/')) return null;
-  const name = path.split('/').pop().toLowerCase().replace(/\.md$/, '');
-  const same = store.nodes.filter((n) => n.name.toLowerCase().replace(/\.[^.]+$/, '') === name);
+  const filename = path.split('/').pop().toLowerCase();
+  const sameFilename = store.nodes.filter((n) => n.name.toLowerCase() === filename);
+  if (sameFilename.length) return sameFilename.length === 1 ? sameFilename[0] : null;
+  const stem = filename.replace(/\.md$/, '');
+  const same = store.nodes.filter((n) => n.name.toLowerCase().replace(/\.[^.]+$/, '') === stem);
   return same.length === 1 ? same[0] : null;
 }
 
