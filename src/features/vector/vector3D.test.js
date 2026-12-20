@@ -92,3 +92,20 @@ test('a raised cap sorts in front of a lower layer even when most of its walls s
   const layers = projectVectorScene(buildVectorScene(doc), { ...DEFAULT_CAMERA, ...CAMERA_PRESETS.front });
   assert.deepEqual(layers.map((layer) => layer.id), ['lower', 'tall']);
 });
+
+test('changing frames preserves the camera framing and shows a whole drawing translate', () => {
+  const doc = parseVectorContent(JSON.stringify({
+    circles: [{ id: 'dot', cx: 0, cy: 0, r: 10, fill: '#ffaa00' }],
+    frames: [{ circles: [{ id: 'dot', cx: 200, cy: 0, r: 10, fill: '#ffaa00' }] }, {}]
+  }));
+  const first = buildVectorScene(doc);
+  const second = buildVectorScene(switchFrame(doc, 1));
+  assert.equal(first.center.x, 100);
+  assert.deepEqual(second.center, first.center);
+  assert.equal(second.radius, first.radius);
+  const camera = { ...DEFAULT_CAMERA, ...CAMERA_PRESETS.front, projection: 'orthographic' };
+  const firstX = (scene) => Number(projectVectorScene(scene, camera)[0].faces[0].d.split(' ')[1]);
+  assert.ok(firstX(first) < 0);
+  assert.ok(firstX(second) > 0);
+  assert.deepEqual(projectVectorScene(buildVectorScene(switchFrame(doc, 2)), camera), []);
+});

@@ -1,5 +1,5 @@
 import { resolveBoundaryPolygon } from './vectorTopology.js';
-import { loopsToPathData } from './vectorState.js';
+import { activeFrameIndex, frameCount, frameDrawing, loopsToPathData } from './vectorState.js';
 
 const CAMERA_PRESETS = {
   angle: { yaw: -35, pitch: 25 },
@@ -33,7 +33,7 @@ function signedArea(loop) {
   }, 0);
 }
 
-function buildVectorScene(doc) {
+function buildVectorFrame(doc) {
   const vertices = new Map(doc.vertices.map((v) => [v.id, v]));
   const layers = new Map(doc.layers.filter((l) => l.visible).map((l) => [l.id, { ...l, profiles: [], strokes: [] }]));
   const validPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
@@ -88,10 +88,23 @@ function buildVectorScene(doc) {
     max.z = Math.max(max.z, top);
     hasDepth ||= solid && depth > 0;
   }
-  if (!geometry.length) return { layers: [], hasDepth };
+  return { layers: geometry, min, max, hasDepth };
+}
+
+function buildVectorScene(doc) {
+  const { layers, min, max, hasDepth } = buildVectorFrame(doc);
+  if (!layers.length) return { layers, hasDepth };
+  for (let i = 0; i < frameCount(doc); i++) {
+    if (i === activeFrameIndex(doc)) continue;
+    const frame = buildVectorFrame({ ...frameDrawing(doc, i), layers: doc.layers });
+    for (const axis of ['x', 'y', 'z']) {
+      min[axis] = Math.min(min[axis], frame.min[axis]);
+      max[axis] = Math.max(max[axis], frame.max[axis]);
+    }
+  }
   const center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 };
   const radius = Math.max(1, Math.hypot(max.x - min.x, max.y - min.y, max.z - min.z) / 2);
-  return { layers: geometry, center, radius, hasDepth };
+  return { layers, center, radius, hasDepth };
 }
 
 function projectVectorScene(scene, camera, shaded = true) {
