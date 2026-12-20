@@ -5,6 +5,7 @@ import {
   NOTES_LIMIT, PLANS, USAGE_KEY, accountKey, countdown, localInputValue, mergeUsage,
   parseLocalInput, parseResetNotice, parseUsage, serializeUsage, sortAccounts, startSession, usageState, withNewAccount
 } from './claudeUsage.js';
+import { showResetAlert } from './claudeUsageAlerts.js';
 import './claudeUsage.css';
 
 const listeners = new Set();
@@ -175,12 +176,10 @@ function ClaudeUsage({ shown, onClose }) {
           const { availableAt } = usageState(row, previousCheck.current);
           const key = accountKey(row.email);
           if (availableAt && availableAt <= current && notified.get(key) !== availableAt) {
-            try {
-              new Notification('Claude usage available', { tag: `store-claude-${key}`, body: 'A tracked account has reset. Open Chat to see which one.' });
-              notified.set(key, availableAt);
-            } catch {
-              // Some browsers permit notification delivery only from a service worker.
-            }
+            notified.set(key, availableAt);
+            showResetAlert(key, navigator.serviceWorker, globalThis.Notification).catch(() => {
+              setError('The account reset, but this browser could not deliver its reset alert.');
+            });
           }
         }
       }
