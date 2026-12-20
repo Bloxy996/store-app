@@ -105,3 +105,25 @@ test('inspect resolves a unique nested filename without guessing between duplica
   assert.match(await read('C/Poster.png'), /vault\/C\/Poster\.png/);
   assert.match(await read('B/Poster.png'), /No file is at/);
 });
+
+test('read continues a long song score without losing the offset or skipping text', async () => {
+  const score = 'Step 3: E4, length 2, velocity 0.8\n'.repeat(420);
+  const path = 'vault/Scores/Long.song';
+  const store = { nodes: [{ id: 's', name: 'Long.song', path, kind: 'song' }], readMedia: () => score };
+  let offset = 0;
+  let joined = '';
+  while (offset < score.length) {
+    const page = await runLookups(store, parseLookupTags(`<lookup name="read" path="${path}" from="${offset}"/>`));
+    assert.doesNotMatch(page.text, /cut off/);
+    const header = `${path}${offset ? ` from character ${offset}` : ''}:\n`;
+    const result = page.text.slice(page.text.indexOf(header) + header.length, page.text.lastIndexOf('\n</result>'));
+    const more = /\n… .*? from="(\d+)"$/.exec(result);
+    const chunk = more ? result.slice(0, more.index) : result;
+    joined += chunk;
+    const next = more ? Number(more[1]) : score.length;
+    assert.ok(next > offset);
+    assert.equal(next - offset, chunk.length);
+    offset = next;
+  }
+  assert.equal(joined, score);
+});

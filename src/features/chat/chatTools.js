@@ -87,10 +87,14 @@ const LOOKUPS = [
       const text = media === 'song' || media === 'midi' ? await store.readMedia(media, node.id) : await textOf(store, node);
       if (['vector', 'image', 'audio'].includes(media)) return `${node.path}: use <lookup name="inspect" path="${node.path}" /> to see or hear this file.`;
       if (text == null) return `${node.path} is a ${node.kind} file; it has no text to read.`;
-      const start = Math.max(0, parseInt(from, 10) || 0);
-      const part = text.slice(start, start + MAX_RESULT);
-      const left = text.length - start - part.length;
-      return `${node.path}${start ? ` from character ${start}` : ''}:\n${part || '(empty)'}${left > 0 ? `\n… ${left.toLocaleString()} more characters: read again with from="${start + part.length}"` : ''}`;
+      const start = Math.min(text.length, Math.max(0, parseInt(from, 10) || 0));
+      const shownPath = node.path.length > MAX_RESULT / 2 ? `…${node.path.slice(-MAX_RESULT / 2)}` : node.path;
+      const header = `${shownPath}${start ? ` from character ${start}` : ''}:\n`;
+      const room = MAX_RESULT - header.length;
+      if (text.length - start <= room) return header + (text.slice(start) || '(empty)');
+      const more = (left, next) => `\n… ${left.toLocaleString()} more characters: read again with from="${next}"`;
+      const end = start + room - more(text.length - start, text.length).length;
+      return header + text.slice(start, end) + more(text.length - end, end);
     }
   },
   {
