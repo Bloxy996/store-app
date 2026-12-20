@@ -2,15 +2,14 @@ import { RangeSetBuilder } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 
 import { isTableSeparatorRow } from '../../lib/markdownRender.jsx';
+import { scanDelimitedBlocks } from './delimitedBlocks.js';
 
 
 // Per-line inline decorations: heading sizing, and marker-dimming for
 // bold / italic / strike / highlight / code / wikilinks / tags / md-links /
-// callouts / toggles / columns / tabs / tables / task checkboxes. Editor
-// never swaps to a rendered widget for any block type (that only happens
-// in reading view, via renderMarkdownBlocks); every bit of markdown syntax
-// always stays visible here, just dimmed, the same way a heading's leading
-// '#'s are. Runs only over visible lines.
+// callouts / toggles / columns / tabs / tables / task checkboxes. Every bit
+// of markdown syntax stays visible here, just dimmed like a heading's leading
+// '#'s. Runs only over visible lines.
 // Length (in raw characters, from column 0) of a list line's marker
 // prefix — indent + marker + the whitespace before its text — for lines
 // that are list items; null for anything else. Order matters: a task
@@ -71,37 +70,18 @@ function tableCellRanges(text) {
 // Mirrors renderMarkdownBlocks: no nesting, a block runs to the first
 // `:::` line, an unclosed block is not a block. Returns a Map of line
 // number -> { type, role: 'open'|'head'|'body'|'close', index, total }.
-function scanDelimitedBlocks(doc) {
+function blockLines(doc) {
   const info = new Map();
-  let n = 1;
-  let inFence = false;
-  while (n <= doc.lines) {
-    const trimmed = doc.line(n).text.trim();
-    if (/^```/.test(trimmed)) inFence = !inFence;
-    const cols = !inFence && /^:::columns-([234])$/.exec(trimmed);
-    const tabs = !inFence && trimmed === ':::tabs';
-    if (!cols && !tabs) {
-      n++;
-      continue;
-    }
-    let end = n + 1;
-    while (end <= doc.lines && doc.line(end).text.trim() !== ':::') end++;
-    if (end > doc.lines) {
-      n++;
-      continue;
-    }
-    const type = tabs ? 'tabs' : 'columns';
-    const total = cols ? Number(cols[1]) : 0;
-    info.set(n, { type, role: 'open', total });
+  for (const { start, end, total, heads } of scanDelimitedBlocks(doc)) {
+    const type = total ? 'columns' : 'tabs';
+    info.set(start, { type, role: 'open', total });
     let index = 0;
-    for (let k = n + 1; k < end; k++) {
-      const t = doc.line(k).text;
-      const isHead = tabs ? /^:::tab\s+/.test(t) : t.trim() === ':::column';
+    for (let k = start + 1; k < end; k++) {
+      const isHead = heads[index] === k;
       if (isHead) index++;
       info.set(k, { type, role: isHead ? 'head' : 'body', index: index || 1, total });
     }
     info.set(end, { type, role: 'close', total });
-    n = end + 1;
   }
   return info;
 }
@@ -272,10 +252,7 @@ function buildInlinePreviewPlugin() {
       out.push({ from: line.from, to: line.to, deco: Decoration.mark({ class: 'cm-mark-dim' }) });
     }
 
-    // Tabs and columns: the lines of a block are drawn as one box. A tab's
-    // `:::tab Name` line reads as its header; a column is as wide as its
-    // share of the note and its `:::column` line says which one it is.
-    // Columns stay one under the other.
+    // Box tab lines and column blocks when editing their source in document order.
     const block = blockInfo.get(line.number);
     if (block) {
       let cls = `cm-block-line cm-block-${block.type} cm-block-${block.role}`;
@@ -423,7 +400,7 @@ function buildInlinePreviewPlugin() {
         tableWidths = new Map();
         if (this.blockDoc !== doc) {
           this.blockDoc = doc;
-          this.blockMap = scanDelimitedBlocks(doc);
+          this.blockMap = blockLines(doc);
         }
         blockInfo = this.blockMap;
         // Computed once per rebuild (not per line) so a frontmatter-less

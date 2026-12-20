@@ -5,6 +5,7 @@
   "type": "module",
   "description": "A minimalist file store that reads/writes directly to Google Drive. Nothing kept locally.",
   "scripts": {
+    "test": "node --test",
     "dev": "vite",
     "build": "node scripts/fetch-model.mjs && vite build",
     "preview": "vite preview"
