@@ -649,8 +649,8 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     let passages = null;
     return {
       ...lookups,
-      // The built-in Timeline page of this space is listed and read like a file, under a fixed path.
-      nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), { id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: BUILT_IN_TIMELINE.split('/').pop(), kind: 'timeline', doc: 'timeline', type: 'file' }],
+      // The built-in Timeline page of this space is listed and read like a file, under a fixed path, when notes are ticked in the scope panel.
+      nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), ...(inScope.note(BUILT_IN_TIMELINE) ? [{ id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: BUILT_IN_TIMELINE.split('/').pop(), kind: 'timeline', doc: 'timeline', type: 'file' }] : [])],
       folders: folders.map((f) => f.path),
       getBody,
       sparks: shown,
@@ -993,7 +993,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         changeState: 'applied',
         results: res.files,
         undo: u,
-        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length + u.folders.length + u.renames.length + u.moves.length + u.words.length + (u.sparksBefore ? 1 : 0) > 0
+        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length + u.folders.length + u.renames.length + u.moves.length + u.words.length + (u.sparksBefore ? 1 : 0) + (u.timeline ? 1 : 0) > 0
       });
     } catch (err) {
       patch(msg.id, { changeState: 'pending', changeError: err.message || 'Could not apply the changes.' });
