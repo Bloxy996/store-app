@@ -25,9 +25,6 @@ A task lives in exactly one section; verified tasks are deleted.
   cards or add file and link cards,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
-- **Song editor: more like Online Sequencer.** Bring the music editor
-  closer to Online Sequencer by adding features; none of the current ones
-  are removed. Which features: not looked into yet.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -40,6 +37,23 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Song editor: more like Online Sequencer.** Checked in Chromium with a
+  local song fixture; not checked with real Drive, at phone width, or in
+  Safari or Firefox.
+  1. Open a song with a pitched pattern. In Select mode, drag a box around
+     notes, Shift-click to adjust the selection, then drag its notes as a
+     group. Use Ctrl/Cmd+arrows to nudge and Shift to move by a bar or octave.
+     Undo a drag once to restore all its notes.
+  2. Cut or copy a phrase, click a step on the pattern ruler, and paste into
+     this or another pitched pattern. Duplicate notes should repeat the
+     phrase immediately after itself if it fits.
+  3. Drag a selected note's right edge to resize. Open Velocity and change
+     the selected notes' percentage. Select notes with gaps and click Legato
+     to extend them to the next selected onset.
+  4. Pick a scale and root, then zoom and reset the roll. Click the two rulers
+     and check that Play song and Play pattern start at their own cursors.
+     Switch back to Draw to add and erase notes as before.
 
 - **Columns side by side while editing.** Checked in Chrome using the note editor with a sample note: three columns shared one row, their syntax stayed dim, and typing in the middle column updated only that column's Markdown. Undo and editing an empty first column also worked. Not checked: real Drive, phone width, Safari, or Firefox.
   1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.

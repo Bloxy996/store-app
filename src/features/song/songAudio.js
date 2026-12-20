@@ -186,6 +186,7 @@ function createSongAudio() {
         }
         if (end > horizon) return;
         run.t0 = end;
+        run.firstStep = 0;
         run.i = 0;
         if (!run.notes.length) return;
       }
@@ -204,7 +205,7 @@ function createSongAudio() {
       if (ctx.state === 'suspended') ctx.resume();
       stop();
       const start = fromStep >= totalSteps ? 0 : fromStep;
-      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
+      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, firstStep: start, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
       if (run.i === -1) run.i = notes.length;
       timer = setInterval(tick, TICK_MS);
       tick();
@@ -213,7 +214,7 @@ function createSongAudio() {
     // Current position in steps (fractional), or null when stopped.
     position() {
       if (!run) return null;
-      return Math.max(0, (ctx.currentTime - run.t0) / stepSeconds(run.bpm));
+      return Math.max(run.firstStep, (ctx.currentTime - run.t0) / stepSeconds(run.bpm));
     },
     // A single note right now, for feedback when one is placed.
     preview(note, synth, samples) {

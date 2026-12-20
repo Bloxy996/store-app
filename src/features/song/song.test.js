@@ -86,4 +86,8 @@ test('sample preview and transport play the buffer at the relative pitch', (t) =
   assert.equal(sources[1].buffer, buffer);
   assert.equal(sources[1].playbackRate.value, 2);
   assert.equal(sources[1].stopped, sources[1].started + 0.25);
+
+  audio.play({ notes: scheduleSong(doc), bpm: 120, totalSteps: 16, fromStep: 8, synth: DEFAULT_SYNTH, samples });
+  assert.equal(audio.position(), 8);
+  assert.equal(sources.length, 2);
 });
