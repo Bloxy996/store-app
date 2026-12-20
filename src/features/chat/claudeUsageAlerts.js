@@ -6,17 +6,17 @@ function scheduleResetAlerts({ read, enabled, deliver, now = Date.now, schedule 
   let checkedThrough = now();
   let wasEnabled = false;
   let timer;
-  const refresh = () => {
+  const check = (rebaseline) => {
     cancel(timer);
     const time = now();
     if (!enabled()) {
       wasEnabled = false;
       return;
     }
-    if (!wasEnabled) checkedThrough = time;
+    if (rebaseline || !wasEnabled) checkedThrough = time;
     wasEnabled = true;
     let next = Infinity;
-  const due = [];
+    const due = [];
     for (const row of read()) {
       const { availableAt } = usageState(row, checkedThrough);
       if (!availableAt) continue;
@@ -27,7 +27,9 @@ function scheduleResetAlerts({ read, enabled, deliver, now = Date.now, schedule 
     if (next !== Infinity) timer = schedule(refresh, Math.min(MAX_DELAY, next - time));
     for (const args of due) deliver(...args);
   };
-  return { refresh, stop: () => cancel(timer) };
+  const refresh = () => check(false);
+  const reschedule = () => check(true);
+  return { refresh, reschedule, stop: () => cancel(timer) };
 }
 
 function claimResetAlert(key, reset, storage, locks, eligible = () => true) {

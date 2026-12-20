@@ -23,6 +23,7 @@ function alertClock(accounts) {
     delivered,
     setEnabled: (value) => { enabled = value; scheduler.refresh(); },
     next: () => timer?.at,
+    jump: (time) => { clock = time; },
     advance: (time) => { clock = time; if (timer?.at <= clock) timer.callback(); }
   };
 }
@@ -47,7 +48,7 @@ test('tracker edits, opt-out and app teardown reschedule or cancel the outstandi
   const clock = alertClock([row]);
   clock.refresh();
   row.weeklyEnds = 500;
-  clock.refresh();
+  clock.reschedule();
   assert.equal(clock.next(), 500);
   clock.setEnabled(false);
   clock.advance(510);
@@ -55,9 +56,34 @@ test('tracker edits, opt-out and app teardown reschedule or cancel the outstandi
   assert.equal(clock.next(), undefined);
   assert.deepEqual(clock.delivered, []);
   row.weeklyEnds = 600;
-  clock.refresh();
+  clock.reschedule();
   clock.stop();
   clock.advance(610);
+  assert.deepEqual(clock.delivered, []);
+});
+
+test('importing expired resets does not alert and future imported resets still do', () => {
+  const accounts = [];
+  const clock = alertClock(accounts);
+  clock.refresh();
+  clock.jump(250);
+  accounts.push({ email: 'expired@example.com', weeklyEnds: 200 }, { email: 'future@example.com', weeklyEnds: 400 });
+  clock.reschedule();
+  assert.deepEqual(clock.delivered, []);
+  assert.equal(clock.next(), 400);
+  clock.advance(400);
+  assert.deepEqual(clock.delivered, [['future@example.com', 400]]);
+});
+
+test('clearing a weekly limit cannot alert for an already-expired session', () => {
+  const row = { email: 'edit@example.com', weeklyEnds: 800, sessionEnds: 300, sessionLimited: true };
+  const clock = alertClock([row]);
+  clock.refresh();
+  clock.jump(400);
+  row.weeklyEnds = null;
+  clock.reschedule();
+  assert.equal(clock.next(), undefined);
+  clock.advance(800);
   assert.deepEqual(clock.delivered, []);
 });
 

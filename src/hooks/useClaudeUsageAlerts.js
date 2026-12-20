@@ -8,7 +8,7 @@ function useClaudeUsageAlerts() {
   useEffect(() => {
     let active = true;
     const enabled = () => active && getNotifications() && globalThis.Notification?.permission === 'granted';
-    const { refresh, stop } = scheduleResetAlerts({
+    const { refresh, reschedule, stop } = scheduleResetAlerts({
       read: getAccounts,
       enabled,
       deliver: async (key, reset) => {
@@ -22,9 +22,19 @@ function useClaudeUsageAlerts() {
         }
       }
     });
-    const unsubscribe = subscribe(refresh);
+    let accounts;
+    let notifications;
+    const sync = () => {
+      const nextAccounts = getAccounts();
+      const nextNotifications = getNotifications();
+      if (accounts === nextAccounts && notifications === nextNotifications) return;
+      accounts = nextAccounts;
+      notifications = nextNotifications;
+      reschedule();
+    };
+    const unsubscribe = subscribe(sync);
     document.addEventListener('visibilitychange', refresh);
-    refresh();
+    sync();
     return () => {
       active = false;
       stop();
