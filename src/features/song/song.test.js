@@ -54,6 +54,7 @@ test('overlapping built-in piano and sample notes at the same pitch have separat
 
 test('sample preview and transport play the buffer at the relative pitch', (t) => {
   const sources = [];
+  const gainEvents = [];
   const node = () => ({ connect() {}, disconnect() {} });
   t.mock.method(globalThis, 'setTimeout', () => {});
   const originalWindow = globalThis.window;
@@ -64,7 +65,11 @@ test('sample preview and transport play the buffer at the relative pitch', (t) =
     createDynamicsCompressor = node;
     createConvolver = node;
     createBuffer = () => ({ getChannelData: () => new Float32Array(2) });
-    createGain = () => ({ ...node(), gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} } });
+    createGain = () => ({ ...node(), gain: {
+      setValueAtTime: (v, at) => gainEvents.push(['set', v, at]),
+      linearRampToValueAtTime: (v, at) => gainEvents.push(['ramp', v, at]),
+      setTargetAtTime() {}
+    } });
     createBufferSource() {
       const src = { ...node(), playbackRate: {}, start(t) { this.started = t; }, stop(t) { this.stopped = t; } };
       sources.push(src);
@@ -86,4 +91,24 @@ test('sample preview and transport play the buffer at the relative pitch', (t) =
   assert.equal(sources[1].buffer, buffer);
   assert.equal(sources[1].playbackRate.value, 2);
   assert.equal(sources[1].stopped, sources[1].started + 0.25);
+
+  audio.play({ notes: scheduleSong(doc), bpm: 120, totalSteps: 16, fromStep: 8, synth: DEFAULT_SYNTH, samples });
+  assert.equal(audio.position(), 8);
+  assert.equal(sources.length, 2);
+
+  audio.play({ notes: scheduleSong(doc), bpm: 120, totalSteps: 16, fromStep: 1, synth: DEFAULT_SYNTH, samples });
+  assert.equal(sources.length, 3);
+  assert.equal(sources[2].started, 10.06);
+  assert.equal(sources[2].stopped, 10.185);
+
+  audio.play({ notes: scheduleSong(doc), bpm: 120, totalSteps: 16, fromStep: 2, synth: DEFAULT_SYNTH, samples });
+  assert.equal(sources.length, 3);
+
+  const automated = roundTrip({ instruments: [sample], patterns: [pattern], clips: [{
+    ...clip, automation: { volume: [{ t: 0, v: 0 }, { t: 0.125, v: 1 }] }
+  }] });
+  gainEvents.length = 0;
+  audio.play({ notes: scheduleSong(automated), bpm: 120, totalSteps: 16, fromStep: 1, synth: DEFAULT_SYNTH, samples });
+  assert.ok(gainEvents.some(([kind, v, at]) => kind === 'set' && v === 0.4 && at === 10.06));
+  assert.ok(gainEvents.some(([kind, v, at]) => kind === 'ramp' && v === 0.8 && at === 10.185));
 });

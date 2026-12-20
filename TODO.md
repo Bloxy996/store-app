@@ -14,9 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Song editor: more like Online Sequencer.** Bring the music editor
-  closer to Online Sequencer by adding features; none of the current ones
-  are removed. Which features: not looked into yet.
 
 ## Pending
 
@@ -27,6 +24,23 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Song editor: more like Online Sequencer.** Checked in Chromium with a
+  local song fixture; not checked with real Drive, at phone width, or in
+  Safari or Firefox.
+  1. Open a song with a pitched pattern. In Select mode, drag a box around
+     notes, Shift-click to adjust the selection, then drag its notes as a
+     group. Use Ctrl/Cmd+arrows to nudge and Shift to move by a bar or octave.
+     Undo a drag once to restore all its notes.
+  2. Cut or copy a phrase, click a step on the pattern ruler, and paste into
+     this or another pitched pattern. Duplicate notes should repeat the
+     phrase immediately after itself if it fits.
+  3. Drag a selected note's right edge to resize. Open Velocity and change
+     the selected notes' percentage. Select notes with gaps and click Legato
+     to extend them to the next selected onset.
+  4. Pick a scale and root, then zoom and reset the roll. Click the two rulers
+     and check that Play song and Play pattern start at their own cursors.
+     Switch back to Draw to add and erase notes as before.
 
 - **Reusable music segments and clip automation.**
   1. Open Music segments, create and audition a phrase, add custom tags, and try Sound and Similar to selected sorting.

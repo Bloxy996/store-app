@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { IconDownload, IconPlus, IconRedo, IconTrash, IconUndo, IconUpload, IconX } from '../../components/icons.jsx';
 import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
@@ -7,6 +7,7 @@ import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { createSongAudio, decodeSample } from './songAudio.js';
 import { AutomationCurveEditor, AutomationPreview } from './AutomationCurveEditor.jsx';
 import { SegmentPicker } from './SegmentsView.jsx';
+import { copyNotes, isScalePitch, legatoNotes, moveNotes, notesInBox, pasteNotes, removeNotes, resizeNotes, setNoteVelocity, velocityBarSlots } from './songNoteEdits.js';
 import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, midiToSong, parsePattern, parseSong, pitchName, resolveClip, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
@@ -29,6 +30,11 @@ const LANE_H = coarse ? 34 : 24;
 const STEP_W = coarse ? 24 : 18;
 const ROW_H = coarse ? 22 : 14;
 const KEY_W = 52;
+const RULER_H = 24;
+const VELOCITY_H = 62;
+const ZOOM_LEVELS = [0.5, 0.75, 1, 1.5, 2, 3];
+const KEY_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const EMPTY_SELECTION = new Set();
 const [MIN_SAMPLE_PITCH, MAX_SAMPLE_PITCH] = SAMPLE_PITCH_RANGE;
 
 const rowsFor = ({ instrument, notes }) => {
@@ -57,16 +63,50 @@ function Slider({ label, value, min, max, step, onChange, format }) {
 
 // A number box that applies its value on Enter or when left, not per
 // keystroke (typing "16" must not pass through "1").
-function NumField({ value, min, max, onCommit }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
+function NumField({ value, min, max, onCommit, placeholder, disabled }) {
+  const formatted = value === null ? '' : String(value);
+  const [text, setText] = useState(formatted);
+  useEffect(() => setText(formatted), [formatted]);
   const apply = () => {
     const n = Math.round(Number(text));
     const next = text.trim() === '' || Number.isNaN(n) ? value : Math.min(max, Math.max(min, n));
-    setText(String(next));
+    setText(next === null ? '' : String(next));
     if (next !== value) onCommit(next);
   };
-  return <input className="song-num" data-dirty={text !== String(value) ? '' : undefined} type="number" min={min} max={max} value={text} onChange={(e) => setText(e.target.value)} onBlur={apply} onKeyDown={(e) => e.key === 'Enter' && apply()} />;
+  return <input className="song-num" data-dirty={text !== formatted ? '' : undefined} type="number" min={min} max={max} value={text} placeholder={placeholder} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={apply} onKeyDown={(e) => e.key === 'Enter' && apply()} />;
+}
+
+function SongRuler({ label, width, unit, divisions, shown, value, onChange, onPlay, className = '', style }) {
+  const max = Math.max(0, divisions - 1);
+  return (
+    <div
+      className={`song-ruler ${className}`}
+      style={{ width, ...style }}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={1}
+      aria-valuemax={max + 1}
+      aria-valuenow={(value ?? 0) + 1}
+      title={`${label} • Click to set, Enter to play`}
+      onClick={(e) => {
+        if (divisions) onChange(Math.min(max, Math.max(0, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / unit))));
+      }}
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey || !divisions) return;
+        const at = value ?? 0;
+        const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: max }[e.key];
+        if (e.key !== 'Enter' && next === undefined) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Enter') onPlay(at);
+        else onChange(Math.min(max, Math.max(0, next)));
+      }}
+    >
+      {shown}
+      {value !== null && <i className="song-cursor-tick" style={{ left: value * unit }} />}
+    </div>
+  );
 }
 
 function SongEditorView({ file, content, onChange, loading, handlers }) {
@@ -85,13 +125,28 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const [playing, setPlaying] = useState(null); // 'song' | 'pattern' | null
   const [loop, setLoop] = useState(true);
   const [head, setHead] = useState(null); // playhead, in steps
+  const [songCursor, setSongCursor] = useState(null);
+  const [editCursor, setEditCursor] = useState(null);
+  const [editScope, setEditScope] = useState('arrangement');
+  const [tool, setTool] = useState('draw');
+  const [selection, setSelection] = useState(null);
+  const [clipboard, setClipboard] = useState(null);
+  const [marquee, setMarquee] = useState(null);
+  const [noteStatus, setNoteStatus] = useState('');
+  const [velocityLane, setVelocityLane] = useState(false);
+  const [scale, setScale] = useState('off');
+  const [scaleRoot, setScaleRoot] = useState(0);
+  const [zoom, setZoom] = useState(1);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState('');
   const [takeUrl, setTakeUrl] = useState(null); // { name, url } being played
   const recorder = useRef(null);
   const takeBlobs = useRef(new Map()); // take name -> Blob, for this session
   const drag = useRef(null);
+  const consumeVelocityClick = useRef(false);
+  const viewRef = useRef(null);
   const gridRef = useRef(null);
+  const zoomAnchor = useRef(null);
   const fileInput = useRef(null);
   const midiInput = useRef(null);
   const sampleInput = useRef(null);
@@ -110,9 +165,18 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const selectedSegment = segmentsById.get(segmentId);
   const clipPattern = clip && resolveClip(clip, patternsById, segmentsById);
   const totalBars = songBars(doc, segmentsById);
+  const steps = pattern ? pattern.bars * STEPS_PER_BAR : 0;
+  const drums = pattern?.instrument === 'drums';
+  const patternCursor = editCursor?.id === pattern?.id && editCursor?.step < steps ? editCursor.step : null;
+  const playSongCursor = songCursor < totalBars * STEPS_PER_BAR ? songCursor : null;
+  const stepWidth = STEP_W * zoom;
+  const activeDrag = drag.current;
+  const selected = activeDrag?.kind === 'edit-notes' ? activeDrag.selected
+    : selection?.id === pattern?.id && selection?.notes === pattern?.notes ? selection?.indices ?? EMPTY_SELECTION : EMPTY_SELECTION;
   // At least a window's width of bars, so the grid never stops short of the pane.
   const shownBars = Math.max(16, Math.ceil(totalBars) + 8, Math.ceil(window.innerWidth / BAR_W));
-  const rows = useMemo(() => (pattern ? rowsFor(pattern) : []), [pattern]);
+  const patternRows = useMemo(() => (pattern ? rowsFor(pattern) : []), [pattern]);
+  const rows = activeDrag?.rows ?? patternRows;
   const canSaveAudio = !!handlers?.token && !isProxy(handlers.token) && !!file.parents?.[0];
 
   useEffect(() => () => audio.dispose(), [audio]);
@@ -222,6 +286,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   };
   const onArrangeDown = (e) => {
     if (e.button) return;
+    setSelection(null);
+    viewRef.current?.focus({ preventScroll: true });
     const el = e.currentTarget;
     const target = e.target.closest('[data-clip]');
     const at = laneAt(e, el);
@@ -266,22 +332,103 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   // A cancelled touch (the browser took it for scrolling) changes nothing.
   const onPointerCancel = () => {
     const d = finishDrag();
+    setMarquee(null);
     if (d?.from) preview(d.from);
   };
 
   // --- Pattern grid --------------------------------------------------------
-  const cellAt = (e, el) => {
+  const selectNotes = (indices, notes = pattern.notes) => {
+    setEditScope('pattern');
+    setSelection(indices.size ? { id: pattern.id, notes, indices } : null);
+    setNoteStatus('');
+  };
+  const writeNotes = (notes, indices = selected) => {
+    if (notes === pattern.notes) return;
+    setPattern(pattern.id, () => ({ notes }));
+    selectNotes(indices, notes);
+  };
+  const setCursor = (step) => {
+    setEditCursor({ id: pattern.id, step });
+    setNoteStatus('');
+  };
+  const copySelection = (cut = false) => {
+    const phrase = copyNotes(pattern.notes, selected, pattern.instrument);
+    if (!phrase) return;
+    setClipboard(phrase);
+    if (cut) writeNotes(removeNotes(pattern.notes, selected), EMPTY_SELECTION);
+    setNoteStatus(`${phrase.notes.length} ${cut ? 'cut' : 'copied'}`);
+  };
+  const insertPhrase = (phrase, step) => {
+    const notes = pasteNotes(pattern.notes, phrase, pattern.instrument, step, steps);
+    if (notes === pattern.notes) {
+      setNoteStatus(phrase.drums !== drums ? 'Paste into a matching pitched or drum pattern.' : 'The phrase does not fit. Move the cursor or add bars.');
+      return;
+    }
+    setTool('select');
+    writeNotes(notes, new Set(phrase.notes.map((_, i) => pattern.notes.length + i)));
+    setCursor(step);
+  };
+  const duplicateSelection = () => {
+    const phrase = copyNotes(pattern.notes, selected, pattern.instrument);
+    if (phrase) insertPhrase(phrase, phrase.end);
+  };
+  const changeTool = (next) => {
+    setTool(next);
+    if (next === 'draw') selectNotes(EMPTY_SELECTION);
+  };
+  const changeZoom = (next) => {
+    const el = gridRef.current;
+    if (!el || next === zoom) return;
+    const visibleWidth = Math.max(0, el.clientWidth - KEY_W);
+    const cursorX = patternCursor === null ? -1 : patternCursor * stepWidth - el.scrollLeft;
+    const offset = cursorX >= 0 && cursorX <= visibleWidth ? cursorX : visibleWidth / 2;
+    zoomAnchor.current = { step: (el.scrollLeft + offset) / stepWidth, offset };
+    setZoom(next);
+  };
+  useLayoutEffect(() => {
+    const anchor = zoomAnchor.current;
+    if (!anchor || !gridRef.current) return;
+    gridRef.current.scrollLeft = anchor.step * stepWidth - anchor.offset;
+    zoomAnchor.current = null;
+  }, [stepWidth]);
+  const cellAt = (e, el, rowCount = rows.length) => {
     const r = el.getBoundingClientRect();
     return {
-      step: Math.min(pattern.bars * STEPS_PER_BAR - 1, Math.max(0, Math.floor((e.clientX - r.left) / STEP_W))),
-      row: Math.min(rows.length - 1, Math.max(0, Math.floor((e.clientY - r.top) / ROW_H)))
+      step: Math.min(steps - 1, Math.max(0, Math.floor((e.clientX - r.left) / stepWidth))),
+      row: Math.min(rowCount - 1, Math.max(0, Math.floor((e.clientY - r.top) / ROW_H)))
     };
   };
   const onGridDown = (e) => {
-    if (e.button || !pattern) return;
+    if (e.button || !pattern || drag.current) return;
+    viewRef.current?.focus({ preventScroll: true });
     const el = e.currentTarget;
     const { step, row } = cellAt(e, el);
     const pitch = rows[row].pitch;
+    if (tool === 'select') {
+      el.setPointerCapture(e.pointerId);
+      const index = e.target.closest('[data-note]')?.dataset.note;
+      const i = index === undefined ? -1 : Number(index);
+      if (i === -1) {
+        drag.current = { kind: 'marquee', fromCell: { step, row }, at: { step, row }, base: e.shiftKey ? selected : EMPTY_SELECTION, el, pointer: e.pointerId };
+        setMarquee({ firstStep: step, lastStep: step, firstRow: row, lastRow: row });
+      } else if (e.shiftKey) {
+        const next = new Set(selected);
+        if (next.has(i)) next.delete(i);
+        else next.add(i);
+        selectNotes(next);
+        return;
+      } else {
+        const indices = selected.has(i) ? selected : new Set([i]);
+        selectNotes(indices);
+        drag.current = {
+          kind: 'edit-notes', mode: e.target.hasAttribute('data-note-edge') ? 'resize' : 'move',
+          from: doc, notes: pattern.notes, pid: pattern.id, selected: indices,
+          step, row, rows, el, pointer: e.pointerId
+        };
+      }
+      setDragging(true);
+      return;
+    }
     const hit = pattern.notes.find((n) => n.pitch === pitch && step >= n.step && step < n.step + n.len);
     const note = { step, len: 1, pitch, vel: 0.8 };
     if (e.pointerType === 'touch') {
@@ -308,7 +455,27 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   };
   const onGridMove = (e) => {
     const d = drag.current;
-    if (!d || d.kind !== 'note' || pattern.instrument === 'drums') return;
+    if (!d || (d.pointer !== undefined && d.pointer !== e.pointerId)) return;
+    if (d.kind === 'marquee') {
+      d.at = cellAt(e, d.el);
+      setMarquee({
+        firstStep: Math.min(d.fromCell.step, d.at.step), lastStep: Math.max(d.fromCell.step, d.at.step),
+        firstRow: Math.min(d.fromCell.row, d.at.row), lastRow: Math.max(d.fromCell.row, d.at.row)
+      });
+      return;
+    }
+    if (d.kind === 'edit-notes') {
+      const at = cellAt(e, d.el, d.rows.length);
+      const delta = at.step - d.step;
+      const notes = d.mode === 'resize'
+        ? resizeNotes(d.notes, d.selected, delta, steps)
+        : moveNotes(d.notes, d.selected, delta, drums ? 0 : d.rows[at.row].pitch - d.rows[d.row].pitch, steps);
+      d.nextNotes = notes;
+      d.next = notes === d.notes ? d.from : { ...d.from, patterns: d.from.patterns.map((p) => p.id === d.pid ? { ...p, notes } : p) };
+      preview(d.next);
+      return;
+    }
+    if (d.kind !== 'note' || drums) return;
     const { step } = cellAt(e, d.el);
     const len = Math.max(1, step - d.note.step + 1);
     if (len === d.note.len) return;
@@ -316,10 +483,23 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     d.next = { ...d.from, patterns: d.from.patterns.map((p) => (p.id === d.pid ? { ...p, notes: [...p.notes, d.note] } : p)) };
     preview(d.next);
   };
-  const onGridUp = () => {
+  const onGridUp = (e) => {
+    const active = drag.current;
+    if (active?.pointer !== undefined && active.pointer !== e.pointerId) return;
     const d = finishDrag();
     if (d?.kind === 'tap') d.run();
     else if (d?.kind === 'note') commit(d.next, d.from);
+    else if (d?.kind === 'edit-notes' && d.next && d.next !== d.from) {
+      commit(d.next, d.from);
+      selectNotes(d.selected, d.nextNotes);
+    } else if (d?.kind === 'marquee') {
+      const { step, row } = cellAt(e, d.el);
+      const { step: firstStep, row: firstRow } = d.fromCell;
+      const pitches = new Set(rows.slice(Math.min(firstRow, row), Math.max(firstRow, row) + 1).map((r) => r.pitch));
+      selectNotes(new Set([...d.base, ...notesInBox(pattern.notes, pitches, Math.min(firstStep, step), Math.max(firstStep, step))]));
+      if (step === firstStep && row === firstRow) setCursor(step);
+      setMarquee(null);
+    }
   };
 
   // Open a pitched pattern around its notes, or the sample's original pitch.
@@ -504,45 +684,92 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const trackEditScope = (e) => {
+    const scope = e.target.closest('[data-song-edit-scope]')?.dataset.songEditScope;
+    if (!scope || scope === editScope) return;
+    setEditScope(scope);
+    if (scope === 'arrangement') {
+      setSelection(null);
+      setNoteStatus('');
+    }
+  };
   // A press elsewhere while a number box holds an unapplied value only
   // applies that value: the handlers under the press still see the doc
   // (and the selected block) from before it.
-  const applyPendingNumber = (e) => {
+  const onPointerDownCapture = (e) => {
+    consumeVelocityClick.current = false;
     const field = document.activeElement;
-    if (!field?.matches?.('.song-num[data-dirty]') || field === e.target) return;
-    field.blur();
-    if (e.target.closest('.song-arrange, .song-grid')) e.stopPropagation();
+    if (field?.matches?.('.song-num[data-dirty]') && field !== e.target) {
+      field.blur();
+      if (e.target.closest('.song-arrange, .song-grid, .song-velocity')) {
+        consumeVelocityClick.current = !!e.target.closest('.song-velocity-bar');
+        e.stopPropagation();
+        return;
+      }
+    }
+    trackEditScope(e);
   };
 
   const onKeyDown = (e) => {
-    if (e.target.closest('input, select, textarea')) return;
+    if (e.target.closest('input, select, textarea, [contenteditable="true"]') || drag.current) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (e.key === ' ') {
+    const key = e.key.toLowerCase();
+    const deleting = key === 'delete' || key === 'backspace';
+    if (key === ' ' && !mod && !e.target.closest('button')) {
       e.preventDefault();
       if (playing) stop();
-      else start(totalBars ? 'song' : 'pattern');
-    } else if (mod && e.key.toLowerCase() === 'z') {
+      else if (totalBars) start('song', playSongCursor ?? 0);
+      else start('pattern', patternCursor ?? 0);
+    } else if (mod && (key === 'z' || key === 'y')) {
       e.preventDefault();
-      if (e.shiftKey) redo();
+      if (e.shiftKey || key === 'y') redo();
       else undo();
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && clip) {
+    } else if (pattern && mod && !e.altKey && key === 'a') {
+      e.preventDefault();
+      setTool('select');
+      selectNotes(new Set(pattern.notes.map((_, i) => i)));
+    } else if (pattern && !mod && key === 'escape' && selected.size) {
+      e.preventDefault();
+      selectNotes(EMPTY_SELECTION);
+    } else if (pattern && mod && !e.altKey && key === 'v' && clipboard) {
+      e.preventDefault();
+      insertPhrase(clipboard, patternCursor ?? 0);
+    } else if (pattern && selected.size && mod && !e.altKey && ['c', 'x', 'd', 'l'].includes(key)) {
+      e.preventDefault();
+      if (key === 'c' || key === 'x') copySelection(key === 'x');
+      else if (key === 'd') duplicateSelection();
+      else if (!drums) writeNotes(legatoNotes(pattern.notes, selected));
+    } else if (pattern && selected.size && mod && !e.altKey && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key)) {
+      e.preventDefault();
+      const time = e.shiftKey ? STEPS_PER_BAR : 1;
+      const pitch = e.shiftKey ? 12 : 1;
+      writeNotes(moveNotes(pattern.notes, selected, key === 'arrowleft' ? -time : key === 'arrowright' ? time : 0, key === 'arrowdown' ? -pitch : key === 'arrowup' ? pitch : 0, steps));
+    } else if (deleting && editScope === 'pattern') {
+      e.preventDefault();
+      if (pattern && selected.size) writeNotes(removeNotes(pattern.notes, selected), EMPTY_SELECTION);
+    } else if (deleting && clip) {
+      e.preventDefault();
       commit({ ...doc, clips: doc.clips.filter((c) => c.id !== clip.id) });
     }
   };
 
-  const steps = pattern ? pattern.bars * STEPS_PER_BAR : 0;
+  const selectedNotes = pattern?.notes.filter((_, i) => selected.has(i)) ?? [];
+  const sharedVelocity = selectedNotes.length && selectedNotes.every((note) => note.vel === selectedNotes[0].vel)
+    ? Math.round(selectedNotes[0].vel * 100) : null;
+  const velocitySlots = useMemo(() => velocityLane && pattern ? velocityBarSlots(pattern.notes) : [], [velocityLane, pattern?.notes]);
+  const zoomIndex = ZOOM_LEVELS.indexOf(zoom);
   const pct = (v) => `${Math.round(v * 100)}%`;
   const synth = doc.synth || DEFAULT_SYNTH;
   const setSynth = (change) => commit({ ...doc, synth: { ...synth, ...change } });
 
   return (
-    <div className="diagram-view song-view" tabIndex={0} onKeyDown={onKeyDown} onPointerDownCapture={applyPendingNumber}>
+    <div className="diagram-view song-view" tabIndex={0} ref={viewRef} onKeyDown={onKeyDown} onFocusCapture={trackEditScope} onPointerDownCapture={onPointerDownCapture}>
       <div className="diagram-toolbar">
         <div className="diagram-toolbar-group">
-          <button className={`diagram-text-btn ${playing === 'song' ? 'active' : ''}`} disabled={!totalBars} title="Play the whole song (Space)" onClick={() => (playing === 'song' ? stop() : start('song'))}>
+          <button className={`diagram-text-btn ${playing === 'song' ? 'active' : ''}`} disabled={!totalBars} title="Play the song from its ruler cursor (Space)" onClick={() => (playing === 'song' ? stop() : start('song', playSongCursor ?? 0))}>
             {playing === 'song' ? 'Stop' : 'Play song'}
           </button>
-          <button className={`diagram-text-btn ${playing === 'pattern' ? 'active' : ''}`} disabled={!pattern} title="Play the pattern below on its own" onClick={() => (playing === 'pattern' ? stop() : start('pattern'))}>
+          <button className={`diagram-text-btn ${playing === 'pattern' ? 'active' : ''}`} disabled={!pattern} title="Play this pattern from its ruler cursor" onClick={() => (playing === 'pattern' ? stop() : start('pattern', patternCursor ?? 0))}>
             {playing === 'pattern' ? 'Stop' : 'Play pattern'}
           </button>
           <button className={`diagram-text-btn ${loop ? 'active' : ''}`} title="Repeat when the end is reached" onClick={() => setLoop((v) => !v)}>
@@ -602,15 +829,16 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       {libraryError && <div className="song-strip" role="alert">{libraryError}</div>}
 
       <div className="song-arrange-wrap">
-        <div className="song-ruler" style={{ width: shownBars * BAR_W }}>
-          {Array.from({ length: shownBars }, (_, i) => (
-            <span key={i} style={{ width: BAR_W }}>
-              {i % 4 === 0 ? i + 1 : ''}
-            </span>
-          ))}
-        </div>
+        <SongRuler
+          label="Song start bar" width={shownBars * BAR_W} unit={BAR_W} divisions={Math.ceil(totalBars)}
+          value={playSongCursor === null ? null : playSongCursor / STEPS_PER_BAR}
+          onChange={(bar) => setSongCursor(bar * STEPS_PER_BAR)}
+          onPlay={(bar) => start('song', bar * STEPS_PER_BAR)}
+          shown={Array.from({ length: shownBars }, (_, i) => <span key={i} style={{ width: BAR_W }}>{i % 4 === 0 ? i + 1 : ''}</span>)}
+        />
         <div
           className="song-arrange"
+          data-song-edit-scope="arrangement"
           style={{ width: shownBars * BAR_W, height: doc.lanes * LANE_H, backgroundSize: `${BAR_W}px ${LANE_H}px, ${BAR_W * 4}px ${LANE_H}px` }}
           onPointerDown={onArrangeDown}
           onPointerMove={onArrangeMove}
@@ -619,11 +847,12 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         >
           {doc.clips.map((c) => {
             const p = resolveClip(c, patternsById, segmentsById);
+            const active = c.id === clipId;
             return (
               <div
                 key={c.id}
                 data-clip={c.id}
-                className={`song-clip ${instrumentClass(p?.instrument)} ${c.id === clipId ? 'selected' : ''}`}
+                className={`song-clip ${instrumentClass(p?.instrument)} ${active ? 'is-active' : ''} ${active && editScope === 'arrangement' ? 'selected' : ''}`}
                 style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: Math.max(12, (p ? clipBars(c, p) : 1) * BAR_W), height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${clipBars({ ...c, repeat: 1 }, p) * BAR_W}px 100%` }}
                 title={`${p?.name || 'Unavailable segment'} × ${c.repeat}`}
               >
@@ -633,12 +862,13 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
               </div>
             );
           })}
+          {playSongCursor !== null && <div className="song-edit-cursor" style={{ left: playSongCursor / STEPS_PER_BAR * BAR_W }} />}
           {playing === 'song' && head !== null && <div className="song-head" style={{ transform: `translateX(${(head / STEPS_PER_BAR) * BAR_W}px)` }} />}
         </div>
       </div>
 
       {clip && (
-        <div className="song-strip">
+        <div className="song-strip" data-song-edit-scope="arrangement">
           <span className="song-strip-title">Block: {clipPattern?.name || 'Unavailable segment'}{clip.segmentId && ' · Shared'}</span>
           <label className="song-field">
             <span>Repeat</span>
@@ -659,7 +889,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       )}
       {clip && clipPattern && <AutomationCurveEditor key={clip.id} clip={clip} onChange={(automation) => setClip(clip.id, { automation })} />}
 
-      <div className="song-strip song-patterns">
+      <div className="song-strip song-patterns" data-song-edit-scope="pattern">
         {doc.patterns.map((p) => (
           <button key={p.id} className={`song-chip ${instrumentClass(p.instrument)} ${pattern?.id === p.id ? 'active' : ''}`} onClick={() => { setPatternId(p.id); setSegmentId(''); }}>
             {p.name}
@@ -726,7 +956,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
       {pattern ? (
         <>
-          <div className="song-strip">
+          <div className="song-strip" data-song-edit-scope="pattern">
             <input className="song-name" value={pattern.name} aria-label="Pattern name" onChange={(e) => setPattern(pattern.id, () => ({ name: e.target.value }))} />
             <span className="song-strip-title">{customInstrument?.name || INSTRUMENT_LABELS[pattern.instrument]}</span>
             <label className="song-field">
@@ -778,31 +1008,120 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
               </>
             )}
           </div>
-          <div className="song-grid-scroll" ref={gridRef}>
-            <div className="song-grid-inner" style={{ width: KEY_W + steps * STEP_W, height: rows.length * ROW_H }}>
+          <div className="song-strip song-note-tools" aria-label="Pattern note tools" data-song-edit-scope="pattern">
+            <div className="song-tool-group" role="group" aria-label="Note tools">
+              <button className="ui-btn" aria-pressed={tool === 'draw'} onClick={() => changeTool('draw')}>Draw</button>
+              <button className="ui-btn" aria-pressed={tool === 'select'} onClick={() => changeTool('select')}>Select</button>
+            </div>
+            <div className="song-tool-group" role="group" aria-label="Edit selected notes">
+              <button className="ui-btn" disabled={!selected.size} title="Cut notes (Ctrl/Cmd+X)" onClick={() => copySelection(true)}>Cut</button>
+              <button className="ui-btn" disabled={!selected.size} title="Copy notes (Ctrl/Cmd+C)" onClick={() => copySelection()}>Copy</button>
+              <button className="ui-btn" disabled={!clipboard} title="Paste at cursor (Ctrl/Cmd+V)" onClick={() => insertPhrase(clipboard, patternCursor ?? 0)}>Paste</button>
+              <button className="ui-btn" disabled={!selected.size} title="Duplicate selected notes (Ctrl/Cmd+D)" onClick={duplicateSelection}>Duplicate notes</button>
+              {!drums && <button className="ui-btn" disabled={selected.size < 2} title="Set lengths to the next selected onset (Ctrl/Cmd+L)" onClick={() => writeNotes(legatoNotes(pattern.notes, selected))}>Legato</button>}
+            </div>
+            <div className="song-tool-group">
+              <button className="ui-btn" aria-pressed={velocityLane} onClick={() => setVelocityLane((value) => !value)}>Velocity</button>
+              {velocityLane && (
+                <label className="song-field">
+                  <span>Velocity %</span>
+                  <NumField key={pattern.id} min={5} max={100} value={sharedVelocity} placeholder={selected.size ? 'Mixed' : '—'} disabled={!selected.size} onCommit={(vel) => writeNotes(setNoteVelocity(pattern.notes, selected, vel / 100))} />
+                </label>
+              )}
+              {!drums && (
+                <>
+                  <label className="song-field">
+                    <span>Scale</span>
+                    <select className="ui-select" value={scale} onChange={(e) => setScale(e.target.value)}>
+                      <option value="off">Off</option>
+                      <option value="major">Major</option>
+                      <option value="minor">Minor</option>
+                    </select>
+                  </label>
+                  {scale !== 'off' && (
+                    <select aria-label="Scale root" className="ui-select" value={scaleRoot} onChange={(e) => setScaleRoot(Number(e.target.value))}>
+                      {KEY_NAMES.map((name, root) => <option key={name} value={root}>{name}</option>)}
+                    </select>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="song-tool-group" role="group" aria-label="Piano roll zoom">
+              <button className="ui-btn" aria-label="Zoom out" disabled={zoomIndex === 0} onClick={() => changeZoom(ZOOM_LEVELS[zoomIndex - 1])}>−</button>
+              <button className="ui-btn" aria-label={`Reset zoom, currently ${pct(zoom)}`} onClick={() => changeZoom(1)}>{pct(zoom)}</button>
+              <button className="ui-btn" aria-label="Zoom in" disabled={zoomIndex === ZOOM_LEVELS.length - 1} onClick={() => changeZoom(ZOOM_LEVELS[zoomIndex + 1])}>+</button>
+            </div>
+          </div>
+          <div className="song-note-status" role="status">{noteStatus || (selected.size > 0 ? `${selected.size} selected` : '')}</div>
+          <div className="song-grid-scroll" ref={gridRef} data-song-edit-scope="pattern">
+            <div className="song-grid-ruler" style={{ width: KEY_W + steps * stepWidth, height: RULER_H }}>
+              <span className="song-grid-label" style={{ width: KEY_W }}>Bar</span>
+              <SongRuler
+                label="Pattern start step" width={steps * stepWidth} unit={stepWidth} divisions={steps}
+                value={patternCursor} onChange={setCursor} onPlay={(step) => start('pattern', step)}
+                style={{ left: KEY_W }}
+                shown={Array.from({ length: pattern.bars }, (_, i) => <span key={i} style={{ width: stepWidth * STEPS_PER_BAR }}>{i + 1}</span>)}
+              />
+            </div>
+            <div className="song-grid-inner" style={{ width: KEY_W + steps * stepWidth, height: rows.length * ROW_H }}>
               <div className="song-keys" style={{ width: KEY_W }}>
                 {rows.map((r) => (
-                  <div key={r.pitch} className={r.black ? 'black' : ''} style={{ height: ROW_H }} onPointerDown={() => previewPitch(r.pitch)}>
-                    {pattern.instrument === 'drums' || !r.black ? r.label : ''}
+                  <div key={r.pitch} className={`${r.black ? 'black' : ''} ${!drums && isScalePitch(r.pitch, scaleRoot, scale) ? 'song-scale-key' : ''}`} style={{ height: ROW_H }} onPointerDown={() => previewPitch(r.pitch)}>
+                    {drums || !r.black || scale !== 'off' ? r.label : ''}
                   </div>
                 ))}
               </div>
               <div
-                className={`song-grid ${pattern.instrument === 'drums' ? '' : 'pitched'}`}
-                style={{ left: KEY_W, width: steps * STEP_W, height: rows.length * ROW_H, backgroundSize: `${STEP_W}px ${ROW_H}px, ${STEP_W * 4}px ${ROW_H}px, ${STEP_W * STEPS_PER_BAR}px ${ROW_H}px` }}
+                className={`song-grid ${drums ? '' : 'pitched'} ${tool === 'select' ? 'song-grid-select' : ''}`}
+                style={{ left: KEY_W, width: steps * stepWidth, height: rows.length * ROW_H, backgroundSize: `${stepWidth}px ${ROW_H}px, ${stepWidth * 4}px ${ROW_H}px, ${stepWidth * STEPS_PER_BAR}px ${ROW_H}px` }}
                 onPointerDown={onGridDown}
                 onPointerMove={onGridMove}
                 onPointerUp={onGridUp}
                 onPointerCancel={onPointerCancel}
               >
-                {rows.map((r, i) => (r.black ? <div key={r.pitch} className="song-row-black" style={{ top: i * ROW_H, height: ROW_H }} /> : null))}
+                {!drums && rows.map((r, i) => {
+                  const inScale = isScalePitch(r.pitch, scaleRoot, scale);
+                  return r.black || inScale ? <div key={r.pitch} className={`song-row-black ${inScale ? 'song-scale-row' : ''}`} style={{ top: i * ROW_H, height: ROW_H }} /> : null;
+                })}
                 {pattern.notes.map((n, i) => {
                   const row = rows.findIndex((r) => r.pitch === n.pitch);
-                  return row < 0 ? null : <div key={i} className={`song-note ${instrumentClass(pattern.instrument)}`} style={{ left: n.step * STEP_W, top: row * ROW_H, width: n.len * STEP_W - 1, height: ROW_H - 1 }} />;
+                  return row < 0 ? null : (
+                    <div key={i} data-note={i} className={`song-note ${instrumentClass(pattern.instrument)} ${selected.has(i) ? 'selected' : ''}`} style={{ left: n.step * stepWidth, top: row * ROW_H, width: n.len * stepWidth - 1, height: ROW_H - 1, '--song-vel': 45 + n.vel * 55 + '%' }} title={`${rows[row].label} · step ${n.step + 1} · length ${n.len} · velocity ${pct(n.vel)}`}>
+                      {tool === 'select' && !drums && selected.has(i) && <i data-note-edge="" title="Drag to resize selected notes" />}
+                    </div>
+                  );
                 })}
-                {playing === 'pattern' && head !== null && <div className="song-head" style={{ transform: `translateX(${(head % steps) * STEP_W}px)` }} />}
+                {patternCursor !== null && <div className="song-edit-cursor" style={{ left: patternCursor * stepWidth }} />}
+                {marquee && <div className="song-marquee" style={{ left: marquee.firstStep * stepWidth, top: marquee.firstRow * ROW_H, width: (marquee.lastStep - marquee.firstStep + 1) * stepWidth, height: (marquee.lastRow - marquee.firstRow + 1) * ROW_H }} />}
+                {playing === 'pattern' && head !== null && <div className="song-head" style={{ transform: `translateX(${(head % steps) * stepWidth}px)` }} />}
               </div>
             </div>
+            {velocityLane && (
+              <div className="song-velocity" style={{ width: KEY_W + steps * stepWidth, height: VELOCITY_H }}>
+                <span className="song-grid-label" style={{ width: KEY_W }}>Vel. %</span>
+                {pattern.notes.map((n, i) => {
+                  const { order, count } = velocitySlots[i];
+                  const slotWidth = (stepWidth - 2) / count;
+                  return (
+                    <button type="button" key={i} className={`song-velocity-bar ${instrumentClass(pattern.instrument)} ${selected.has(i) ? 'selected' : ''}`}
+                      style={{ left: KEY_W + n.step * stepWidth + 1 + order * slotWidth, height: (VELOCITY_H - 7) * n.vel, width: slotWidth - Math.min(1, slotWidth / 5) }}
+                      title={`Step ${n.step + 1} · ${pct(n.vel)}`} aria-label={`${drums ? rows.find((r) => r.pitch === n.pitch)?.label : pitchName(n.pitch)} at step ${n.step + 1}: ${pct(n.vel)}`}
+                      onClick={(e) => {
+                        if (e.detail && consumeVelocityClick.current) {
+                          consumeVelocityClick.current = false;
+                          return;
+                        }
+                        const next = e.shiftKey ? new Set(selected) : new Set();
+                        if (next.has(i)) next.delete(i);
+                        else next.add(i);
+                        setTool('select');
+                        selectNotes(next);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
         </>
       ) : (

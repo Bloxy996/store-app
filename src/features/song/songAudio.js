@@ -1,4 +1,4 @@
-import { stepSeconds } from './songState.js';
+import { evaluateCurve, stepSeconds } from './songState.js';
 
 // ---------------------------------------------------------------------------
 // Web Audio engine for the MIDI editor. Built-in piano, bass and synth use oscillators
@@ -11,6 +11,16 @@ const LOOKAHEAD_S = 0.12;
 const TICK_MS = 25;
 const midiHz = (p) => 440 * 2 ** ((p - 69) / 12);
 const SAMPLE_RELEASE = 0.015;
+
+function resumeNote(note, offset) {
+  if (!note.automation) return note;
+  const next = { ...note, automation: {} };
+  for (const [key, points] of Object.entries(note.automation)) {
+    next[key] = evaluateCurve([{ t: 0, v: note[key] }, ...points.map(({ step, v }) => ({ t: step, v }))], offset, note[key]);
+    next.automation[key] = points.filter(({ step }) => step > offset).map(({ step, v }) => ({ step: step - offset, v }));
+  }
+  return next;
+}
 
 async function decodeSample(bytes) {
   const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -202,6 +212,7 @@ function createSongAudio() {
         }
         if (end > horizon) return;
         run.t0 = end;
+        run.firstStep = 0;
         run.i = 0;
         if (!run.notes.length) return;
       }
@@ -220,8 +231,16 @@ function createSongAudio() {
       if (ctx.state === 'suspended') ctx.resume();
       stop();
       const start = fromStep >= totalSteps ? 0 : fromStep;
-      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
+      const sec = stepSeconds(bpm);
+      const startAt = ctx.currentTime + 0.06;
+      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, firstStep: start, i: notes.findIndex((n) => n.step >= start), t0: startAt - start * sec };
       if (run.i === -1) run.i = notes.length;
+      for (let i = 0; i < run.i; i += 1) {
+        const n = notes[i];
+        const offset = start - n.step;
+        const remaining = n.len - offset;
+        if (remaining > 0 && n.instrument !== 'drums') playNote(resumeNote(n, offset), startAt, remaining * sec, synth, samples, run.bus, sec);
+      }
       timer = setInterval(tick, TICK_MS);
       tick();
     },
@@ -229,7 +248,7 @@ function createSongAudio() {
     // Current position in steps (fractional), or null when stopped.
     position() {
       if (!run) return null;
-      return Math.max(0, (ctx.currentTime - run.t0) / stepSeconds(run.bpm));
+      return Math.max(run.firstStep, (ctx.currentTime - run.t0) / stepSeconds(run.bpm));
     },
     // A single note right now, for feedback when one is placed.
     preview(note, synth, samples) {
