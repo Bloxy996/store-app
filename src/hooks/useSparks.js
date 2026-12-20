@@ -148,14 +148,16 @@ function useSparks(token, folder, sync) {
   }, [token]);
 
   const persist = useCallback(
-    async (nextSparks) => {
+    async (nextSparks, captureBase = null) => {
       const { sparkFileId } = await ensureSparkFile();
       // This rewrites spark.txt whole, so first take in whatever changed on
       // Drive since this tab's copy (another tab, another device).
       const raw = await driveGetFileContent(token, sparkFileId);
-      const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(readSparks(lastRawRef.current), nextSparks, readSparks(raw));
+      const next = captureBase
+        ? reconcileSparks(captureBase, nextSparks, readSparks(raw), { capture: true })
+        : raw === lastRawRef.current ? nextSparks : reconcileSparks(readSparks(lastRawRef.current), nextSparks, readSparks(raw));
       const body = serializeSparkFile(next);
-      await driveUpdateFileContent(token, sparkFileId, body);
+      if (!captureBase || body !== raw) await driveUpdateFileContent(token, sparkFileId, body);
       lastRawRef.current = body;
       clearLegacySortedCategories();
       sparksRef.current = next;
@@ -205,7 +207,7 @@ function useSparks(token, folder, sync) {
         if (raw !== null) lastRawRef.current = raw;
         const have = new Set(base.map((s) => s.id));
         const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
-        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added]);
+        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added], base);
         else setSparks(base);
         for (const id of fileIds) await driveTrashItem(token, id);
       } finally {
@@ -268,8 +270,9 @@ function useSparks(token, folder, sync) {
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
-        const checked = dedupeCapture(sparksRef.current, newSparks);
-        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added]);
+        const base = sparksRef.current;
+        const checked = dedupeCapture(base, newSparks);
+        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added], base);
         return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');
