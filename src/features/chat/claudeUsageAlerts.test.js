@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import { showResetAlert } from './claudeUsageAlerts.js';
 
@@ -30,4 +32,52 @@ test('delivery rejects for the tracker to report if neither mechanism works', as
   await assert.rejects(showResetAlert('example', undefined, class {
     constructor() { throw new Error('Page could not notify'); }
   }), /Page could not notify/);
+});
+
+const workerScript = readFileSync(new URL('../../../public/reset-alert-sw.js', import.meta.url), 'utf8');
+
+async function clickResetNotification(tag, urls, focusSucceeds = true) {
+  const calls = [];
+  let listener;
+  const scope = 'https://example.com/store-app/';
+  runInNewContext(workerScript, { self: {
+    registration: { scope },
+    clients: {
+      matchAll: async () => urls.map((url) => ({
+        url,
+        focus: async () => {
+          calls.push(['focus', url]);
+          if (!focusSucceeds) throw new Error('Window closed');
+          return {};
+        }
+      })),
+      openWindow: async (url) => calls.push(['open', url])
+    },
+    addEventListener: (type, handle) => {
+      assert.equal(type, 'notificationclick');
+      listener = handle;
+    }
+  } });
+  let done;
+  listener({
+    notification: { tag, close: () => calls.push(['close']) },
+    waitUntil: (promise) => { done = promise; }
+  });
+  await done;
+  return calls;
+}
+
+test('a reset notification click focuses an existing scoped app window', async () => {
+  const app = 'https://example.com/store-app/?edit=1';
+  assert.deepEqual(await clickResetNotification('store-claude-example', ['https://example.com/other/', app]), [['close'], ['focus', app]]);
+});
+
+test('a reset notification click otherwise opens the app at its deployment base', async () => {
+  const app = 'https://example.com/store-app/';
+  assert.deepEqual(await clickResetNotification('store-claude-example', ['https://example.com/other/']), [['close'], ['open', app]]);
+  assert.deepEqual(await clickResetNotification('store-claude-example', [app], false), [['close'], ['focus', app], ['open', app]]);
+});
+
+test('the reset notification listener ignores unrelated alerts', async () => {
+  assert.deepEqual(await clickResetNotification('other-feature', []), []);
 });
