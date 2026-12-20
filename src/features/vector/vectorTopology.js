@@ -602,7 +602,7 @@ function perpendicularParallelLines(anchor, referenceEdges) {
 // point.
 // ---------------------------------------------------------------------------
 function snapCandidate(vertices, edges, rawPoint, opts) {
-  const { grid, vertexPx, edgePx, axisPx, linePx, lines, excludeVertexId } = opts;
+  const { grid, vertexPx, edgePx, axisPx, linePx, lines, excludeVertexId, allowIncidentEdgeSnap } = opts;
 
   const nearVertexIds = grid ? grid.queryRadius(rawPoint.x, rawPoint.y, vertexPx) : vertices.map((v) => v.id);
   let bestVertex = null, bestVertexDist = Infinity;
@@ -620,11 +620,13 @@ function snapCandidate(vertices, edges, rawPoint, opts) {
 
   let bestEdge = null, bestEdgeDist = Infinity, bestEdgePoint = null, bestEdgeT = 0;
   for (const e of edges) {
-    if (e.v1 === excludeVertexId || e.v2 === excludeVertexId) continue;
+    const incident = e.v1 === excludeVertexId || e.v2 === excludeVertexId;
+    if (incident && !allowIncidentEdgeSnap) continue;
     const a = vertices.find((v) => v.id === e.v1);
     const b = vertices.find((v) => v.id === e.v2);
     if (!a || !b) continue;
     const res = closestPointOnSegment(rawPoint, a, b);
+    if (incident && (res.t === 0 || res.t === 1)) continue;
     if (res.dist < edgePx && res.dist < bestEdgeDist) {
       bestEdgeDist = res.dist;
       bestEdge = e;

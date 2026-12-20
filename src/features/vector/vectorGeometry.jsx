@@ -111,7 +111,8 @@ function snapOpts(zoom, grid, snapToggles, opts = {}) {
     // caller includes it in opts.lines in the first place.
     linePx: axisSnapEnabled && opts.allowAxisSnap !== false ? AXIS_SNAP_PX / zoom : -1,
     lines: opts.lines,
-    excludeVertexId: opts.excludeVertexId
+    excludeVertexId: opts.excludeVertexId,
+    allowIncidentEdgeSnap: opts.allowIncidentEdgeSnap
   };
 }
 
