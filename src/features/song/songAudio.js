@@ -1,8 +1,7 @@
 import { stepSeconds } from './songState.js';
 
 // ---------------------------------------------------------------------------
-// Web Audio engine for the MIDI editor. Every instrument is synthesized (no
-// sample files): piano, bass and the configurable synth are oscillators
+// Web Audio engine for the MIDI editor. Built-in piano, bass and synth use oscillators
 // through a low-pass filter and an envelope; drums are noise and pitch
 // sweeps. Playback uses the usual look-ahead scheduler: a timer wakes every
 // 25 ms and schedules the notes that start in the next 120 ms on the audio
@@ -11,6 +10,14 @@ import { stepSeconds } from './songState.js';
 const LOOKAHEAD_S = 0.12;
 const TICK_MS = 25;
 const midiHz = (p) => 440 * 2 ** ((p - 69) / 12);
+const SAMPLE_RELEASE = 0.015;
+
+async function decodeSample(bytes) {
+  const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const buffer = await new OfflineContext(1, 1, 44100).decodeAudioData(bytes);
+  if (buffer.duration > 10) throw new Error('Choose a sample no longer than 10 seconds.');
+  return buffer;
+}
 
 function createSongAudio() {
   let ctx = null;
@@ -124,7 +131,24 @@ function createSongAudio() {
   };
 
   // Play one note at audio time `t` for `dur` seconds.
-  const playNote = (n, t, dur, synth, bus) => {
+  const playNote = (n, t, dur, synth, samples, bus) => {
+    const sample = samples?.get(n.instrument);
+    if (n.instrument.startsWith('sample-')) {
+      if (!sample?.buffer) return;
+      const src = ctx.createBufferSource();
+      src.buffer = sample.buffer;
+      const rate = 2 ** ((n.pitch - sample.rootPitch) / 12);
+      src.playbackRate.value = rate;
+      const end = t + Math.min(dur, src.buffer.duration / rate);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(1, Math.max(t, end - SAMPLE_RELEASE));
+      env.gain.linearRampToValueAtTime(0, end);
+      src.connect(env);
+      env.connect(output(n.volume * n.vel, n.reverb, bus));
+      src.start(t);
+      src.stop(end);
+      return;
+    }
     const out = output(n.volume * n.vel, n.reverb, bus);
     if (n.instrument === 'drums') return drum(out, n.pitch, t);
     const freq = midiHz(n.pitch);
@@ -168,19 +192,19 @@ function createSongAudio() {
       const n = run.notes[run.i];
       const t = run.t0 + n.step * sec;
       if (t > horizon) return;
-      if (n.step < run.totalSteps) playNote(n, Math.max(t, ctx.currentTime), n.len * sec, run.synth, run.bus);
+      if (n.step < run.totalSteps) playNote(n, Math.max(t, ctx.currentTime), n.len * sec, run.synth, run.samples, run.bus);
       run.i += 1;
     }
   };
 
   return {
     // `notes` from scheduleSong / schedulePattern; `fromStep` skips ahead.
-    play({ notes, bpm, totalSteps, loop, synth, fromStep = 0, onEnd }) {
+    play({ notes, bpm, totalSteps, loop, synth, samples, fromStep = 0, onEnd }) {
       ensure();
       if (ctx.state === 'suspended') ctx.resume();
       stop();
       const start = fromStep >= totalSteps ? 0 : fromStep;
-      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
+      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
       if (run.i === -1) run.i = notes.length;
       timer = setInterval(tick, TICK_MS);
       tick();
@@ -192,10 +216,10 @@ function createSongAudio() {
       return Math.max(0, (ctx.currentTime - run.t0) / stepSeconds(run.bpm));
     },
     // A single note right now, for feedback when one is placed.
-    preview(note, synth) {
+    preview(note, synth, samples) {
       ensure();
       if (ctx.state === 'suspended') ctx.resume();
-      playNote({ volume: 0.8, reverb: 0, vel: 0.8, ...note }, ctx.currentTime + 0.01, 0.25, synth, (previewBus ||= makeBus()));
+      playNote({ volume: 0.8, reverb: 0, vel: 0.8, ...note }, ctx.currentTime + 0.01, 0.25, synth, samples, (previewBus ||= makeBus()));
     },
     async decode(blob) {
       ensure();
@@ -211,4 +235,4 @@ function createSongAudio() {
   };
 }
 
-export { createSongAudio };
+export { createSongAudio, decodeSample };

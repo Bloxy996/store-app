@@ -40,8 +40,6 @@ A task lives in exactly one section; verified tasks are deleted.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
-- **Song editor: your own instruments.** Upload your own instruments and
-  use them in a song.
 - **Video sparks: Similar, Sort, Place and Dedupe.** Image and audio
   sparks have them; video would need frames sampled for the picture
   model, or a third model.
@@ -57,6 +55,15 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Song editor: your own instruments.** Not checked against real Drive.
+  1. In a song, choose Upload instrument and pick a short audio sample.
+     Set Sample pitch to the original note, then draw notes in the new
+     pattern and play it.
+  2. Place the pattern on the timeline and play the song. Use the + button
+     beside the instrument to make another pattern with the same sample.
+  3. Reopen the song and play it again. Export MIDI: the custom notes are
+     present as piano, without the sample audio.
 
 - **Sparks app: add tags to new captures.** Checked the panel and offline
   queue on an Android 14 emulator, and the server's inbox format with a
