@@ -127,3 +127,26 @@ test('an edge and unfilled circle sharing a point stay joined on both sides of a
     assert.deepEqual(start('#ffffff'), start('#ff0066'));
   }
 });
+
+test('animation bounds include raw fill crossings without framing hidden art or long guide endpoints', () => {
+  const doc = parseVectorContent(JSON.stringify({
+    layers: [{ id: 'visible' }, { id: 'hidden', visible: false }],
+    circles: [{ id: 'dot', cx: 0, cy: 0, r: 10, fill: '#ffaa00', style: { thickness: 0 } }],
+    frames: [{
+      vertices: [
+        ['a', -1000, 0], ['b', 1000, 0], ['c', 70, -20], ['d', 70, 20], ['p', 75, 5], ['q', 80, 10]
+      ].map(([id, x, y]) => ({ id, x, y })),
+      edges: [
+        { id: 'horizontal', v1: 'a', v2: 'b', style: { thickness: 0 } },
+        { id: 'vertical', v1: 'c', v2: 'd', style: { thickness: 0 } }
+      ],
+      fills: [{ id: 'triangle', color: '#ffaa00', boundary: [{ type: 'crossing', edgeA: 'horizontal', edgeB: 'vertical' }, ...boundary(['p', 'q'])] }],
+      circles: [{ id: 'hidden-dot', layerId: 'hidden', cx: 3000, cy: 3000, r: 500, fill: '#ffffff' }]
+    }]
+  }));
+  const first = buildVectorScene(doc);
+  const second = buildVectorScene(switchFrame(doc, 1));
+  assert.equal(first.center.x, 35);
+  assert.deepEqual(second.center, first.center);
+  assert.equal(second.radius, first.radius);
+});

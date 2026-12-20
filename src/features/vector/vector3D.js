@@ -33,10 +33,67 @@ function signedArea(loop) {
   }, 0);
 }
 
+function validPoint(p) {
+  return Number.isFinite(p?.x) && Number.isFinite(p?.y);
+}
+
+function expandBounds(min, max, x, y, extent, base, top = base) {
+  min.x = Math.min(min.x, x - extent);
+  min.y = Math.min(min.y, y - extent);
+  min.z = Math.min(min.z, base);
+  max.x = Math.max(max.x, x + extent);
+  max.y = Math.max(max.y, y + extent);
+  max.z = Math.max(max.z, top);
+}
+
+function expandFrameBounds(min, max, frame, layers) {
+  const vertices = new Map(frame.vertices.map((v) => [v.id, v]));
+  const edges = new Map(frame.edges.map((e) => [e.id, e]));
+  const add = (p, layer, extent, solid = false) => {
+    if (!layer || !validPoint(p)) return;
+    const base = layer.elevation || 0;
+    const top = base + (layer.depth || 0);
+    expandBounds(min, max, p.x, p.y, extent, solid ? base : top, top);
+  };
+  for (const { layerId, v1, v2, style } of frame.edges) {
+    const layer = layers.get(layerId);
+    if (!layer || style.thickness <= 0 || !hasInk(style.color)) continue;
+    add(vertices.get(v1), layer, style.thickness / 2);
+    add(vertices.get(v2), layer, style.thickness / 2);
+  }
+  for (const { layerId, cx, cy, r, fill, style } of frame.circles) {
+    if (!Number.isFinite(r) || (!hasInk(fill) && !(style.thickness > 0 && hasInk(style.color)))) continue;
+    add({ x: cx, y: cy }, layers.get(layerId), r + Math.max(0, style.thickness) / 2, hasInk(fill));
+  }
+  for (const { layerId, boundary, color } of frame.fills) {
+    const layer = layers.get(layerId);
+    if (!layer || !hasInk(color)) continue;
+    const loops = Array.isArray(boundary) ? [boundary] : [boundary.outer, ...(boundary.holes || [])];
+    for (const loop of loops) {
+      for (const part of loop) {
+        if (part.type === 'vertex') {
+          add(vertices.get(part.id), layer, 0, true);
+        } else {
+          const a = edges.get(part.edgeA), b = edges.get(part.edgeB);
+          const points = [vertices.get(a?.v1), vertices.get(a?.v2), vertices.get(b?.v1), vertices.get(b?.v2)];
+          if (!points.every(validPoint)) continue;
+          const [p, q, r, s] = points;
+          const low = (axis) => Math.max(Math.min(p[axis], q[axis]), Math.min(r[axis], s[axis]));
+          const high = (axis) => Math.min(Math.max(p[axis], q[axis]), Math.max(r[axis], s[axis]));
+          const x0 = low('x'), x1 = high('x'), y0 = low('y'), y1 = high('y');
+          if (x0 <= x1 && y0 <= y1) {
+            add({ x: x0, y: y0 }, layer, 0, true);
+            add({ x: x1, y: y1 }, layer, 0, true);
+          }
+        }
+      }
+    }
+  }
+}
+
 function buildVectorFrame(doc) {
   const vertices = new Map(doc.vertices.map((v) => [v.id, v]));
   const layers = new Map(doc.layers.filter((l) => l.visible).map((l) => [l.id, { ...l, profiles: [], strokes: [] }]));
-  const validPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
   const addProfile = (layer, loops, fill, style) => {
     if (!loops[0] || loops[0].length < 3 || !loops[0].every(validPoint)) return;
     layer.profiles.push({ loops: loops.filter((loop) => loop.length >= 3 && loop.every(validPoint)), fill, style });
@@ -72,34 +129,32 @@ function buildVectorFrame(doc) {
     const base = layer.elevation || 0;
     const depth = layer.depth || 0;
     const top = base + depth;
+    const solid = layer.profiles.some((p) => hasInk(p.fill));
     for (const { points, extent } of [
       ...layer.profiles.map((p) => ({ points: p.loops.flat(), extent: (p.style?.thickness || 0) / 2 })),
       ...layer.strokes.map((s) => ({ points: s.points, extent: s.style.thickness / 2 }))
     ]) {
       for (const { x, y } of points) {
-        min.x = Math.min(min.x, x - extent);
-        min.y = Math.min(min.y, y - extent);
-        max.x = Math.max(max.x, x + extent);
-        max.y = Math.max(max.y, y + extent);
+        expandBounds(min, max, x, y, extent, solid ? base : top, top);
       }
     }
-    const solid = layer.profiles.some((p) => hasInk(p.fill));
-    min.z = Math.min(min.z, solid ? base : top);
-    max.z = Math.max(max.z, top);
     hasDepth ||= solid && depth > 0;
   }
   return { layers: geometry, min, max, hasDepth };
 }
 
 function buildVectorScene(doc) {
-  const { layers, min, max, hasDepth } = buildVectorFrame(doc);
+  const { layers, min: activeMin, max: activeMax, hasDepth } = buildVectorFrame(doc);
   if (!layers.length) return { layers, hasDepth };
-  for (let i = 0; i < frameCount(doc); i++) {
-    if (i === activeFrameIndex(doc)) continue;
-    const frame = buildVectorFrame({ ...frameDrawing(doc, i), layers: doc.layers });
-    for (const axis of ['x', 'y', 'z']) {
-      min[axis] = Math.min(min[axis], frame.min[axis]);
-      max[axis] = Math.max(max[axis], frame.max[axis]);
+  const frames = frameCount(doc);
+  let min = activeMin;
+  let max = activeMax;
+  if (frames > 1) {
+    min = { x: Infinity, y: Infinity, z: Infinity };
+    max = { x: -Infinity, y: -Infinity, z: -Infinity };
+    const visible = new Map(doc.layers.filter((l) => l.visible).map((l) => [l.id, l]));
+    for (let i = 0; i < frames; i++) {
+      expandFrameBounds(min, max, frameDrawing(doc, i), visible);
     }
   }
   const center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 };
