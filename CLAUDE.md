@@ -451,20 +451,27 @@ still waits for Apply. What Chat may change is the command list in
 single-tag ones are `ACTION_TAGS`, those with a text body `BODY_TAGS`,
 both parsed into `actions`), carried out
 and undone by `App.jsx`'s `applyCompiledChanges` /
-`undoAppliedChanges`. Structured files are changed by small commands
-(`<row>`, `<delete-row>`, `<column>` for a database; `<card>`,
-`<delete-card>`, `<arrow>`, `<delete-arrow>` for a board or flowchart,
-which places new cards itself; `<event>`, `<delete-event>`, `<track>`
-for a timeline), never rewritten
-whole: `lib/fileEdits.js`'s `editFile(kind, content, action)` is pure,
-returns the new content or throws the reason, and Apply writes each file
-once and undoes it like a note update. The `read` lookup shows the ids
-those commands name (`fileText`'s `ids` option). An open `DatabaseView`
-or `CanvasView` re-reads content it did not send itself
-(`hooks/useOutsideContent.js`). The built-in Timeline of the space is
-not a file: Chat lists, reads and changes it under the fixed path
-`BUILT_IN_TIMELINE` (`timelineState.js`), Apply writes it through
-`workspaceStore.update` and Undo puts back `undo.timeline`.
+`undoAppliedChanges`. Structured edits cover database rows, columns,
+attachments and views; board and flowchart cards, geometry and arrows;
+timeline tracks and events; vector canvases and shapes; and song
+settings, patterns and clips. `lib/fileEdits.js`'s
+`editFile(kind, content, action, { resolveFile })` returns the new
+content or throws the reason. Apply writes each edited document once
+and Undo restores its previous content. `read` shows the ids the
+commands use (`fileText`'s `ids` option or `songText`); `inspect`
+renders vectors as images. Open editors re-read content they did not
+send themselves (`hooks/useOutsideContent.js`, via `useDiagramDoc`
+for songs and timelines).
+
+Space-scoped lookups and file commands accept a space name or id:
+General, Drafts, or a game project. Files, search, tags and properties
+also accept `space="*"` for lookups. Moves can name a different
+`to-space`. `App.jsx` builds each space with `buildScope` and makes
+the Drafts root when needed. The built-in Timeline is listed and edited
+as `vault/Timeline.builtin` in each space; Apply and Undo write that
+space's document through `workspaceStore.update`. Spark edits can
+replace links and pictures by reference, and category order is saved
+and restored through `sparks.saveCategoryOrder`.
 
 **Standing rule: Chat keeps up with the app.** A feature that adds
 information to the store gets a lookup in `LOOKUPS` (or is covered by
@@ -472,10 +479,7 @@ an existing one); a feature that adds something a person can do gets a
 command (format in `APPLY_FORMAT_PROMPT`, parsing in `parseApplyXml`,
 apply and undo in `App.jsx`, a row in `ChatView.jsx`'s `actionRow`), in
 the same PR as the feature, with the Chat Help entry updated. Not yet
-reachable from Chat (add when touched): writing boards,
-flowcharts, vector files, songs and timelines; database views and
-attachment cells; spark category order;
-moving between spaces; uploads; app settings.
+reachable from Chat (add when touched): uploads and app settings.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
 and spark categories, ticks stored per store and project in
@@ -739,4 +743,3 @@ Moves cut the whole entry from one section and paste it into the next,
 leaving nothing behind. Durable facts learned along the way (architecture,
 constraints, tradeoffs) go into the relevant `CLAUDE.md` section, not
 `TODO.md`.
-
