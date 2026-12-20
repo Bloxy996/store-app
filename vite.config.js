@@ -135,7 +135,7 @@ export default defineConfig({
       workbox: {
         // Extra handlers for the generated worker; generateSW stays in charge
         // of caching.
-        importScripts: [`${base}share-target-sw.js`],
+        importScripts: [`${base}share-target-sw.js`, `${base}reset-alert-sw.js`],
         // Only the app shell (build output) is precached. Never precache
         // API responses or note bodies.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],

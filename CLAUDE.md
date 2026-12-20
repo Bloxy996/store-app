@@ -515,6 +515,24 @@ for Claude" copies the identical prompt, and a pasted reply goes
 through the same parser, so the command format has one definition
 (`APPLY_FORMAT_PROMPT`) for the app, Groq and any other assistant.
 
+Chat’s **Claude usage** tracker is separate from model/API usage. It
+stores email, plan, reset times and short notes on this browser only;
+accounts aren’t sent to models or stored with conversations. [Claude
+Free](https://support.claude.com/en/articles/8114491-get-started-with-claude)
+documents a five-hour session and a variable allowance, not a fixed
+message or token count. [The session](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work)
+starts at the first message. [Pro](https://support.claude.com/en/articles/8325606-what-is-the-pro-plan)
+and [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan)
+also have account-specific weekly resets; Max’s separate Fable limit
+doesn’t make the whole account unavailable. Record a weekly reset only
+when Claude reports it. [Limit notices](https://support.claude.com/en/articles/12466728-troubleshoot-claude-error-messages)
+include a time (and a weekday for weekly limits); the tracker converts
+explicit time zones to the browser's local time and never estimates a
+weekly reset from sign-up. For accounts with paid usage credits enabled,
+the tracker shows included allowance, not whether paid requests can still run.
+Optional reset alerts work on any Store tab while the app is open, even
+when Chat is closed.
+
 ## 4. Mobile performance
 
 Priority, not just a desktop app: code-split anything outside the
