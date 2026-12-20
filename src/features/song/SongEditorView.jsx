@@ -398,7 +398,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       if (i === -1) {
         drag.current = { kind: 'marquee', fromCell: { step, row }, at: { step, row }, base: e.shiftKey ? selected : EMPTY_SELECTION, el, pointer: e.pointerId };
         setMarquee({ firstStep: step, lastStep: step, firstRow: row, lastRow: row });
-      } else if (e.shiftKey && !e.target.hasAttribute('data-note-edge')) {
+      } else if (e.shiftKey) {
         const next = new Set(selected);
         if (next.has(i)) next.delete(i);
         else next.add(i);
