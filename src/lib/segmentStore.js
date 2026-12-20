@@ -3,6 +3,11 @@ import { parsePattern } from '../features/song/songState.js';
 const SEGMENTS_FILE_NAME = 'segments.json';
 const isSegmentsFile = (name) => name === SEGMENTS_FILE_NAME || name === `${SEGMENTS_FILE_NAME}.md`;
 
+function findSegmentsFile(internalFiles) {
+  return internalFiles.filter((file) => isSegmentsFile(file.name))
+    .sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || '') || a.id.localeCompare(b.id))[0];
+}
+
 function parseSegment(raw) {
   const pattern = parsePattern(raw);
   if (!pattern?.id) return null;
@@ -41,4 +46,4 @@ function saveSegment(segments, changes, now = new Date().toISOString()) {
 
 const deleteSegment = (segments, id) => segments.filter((segment) => segment.id !== id);
 
-export { SEGMENTS_FILE_NAME, isSegmentsFile, parseSegment, parseSegments, saveSegment, deleteSegment };
+export { SEGMENTS_FILE_NAME, findSegmentsFile, isSegmentsFile, parseSegment, parseSegments, saveSegment, deleteSegment };

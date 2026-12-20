@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveUpdateFileContent } from '../lib/driveApi.js';
-import { deleteSegment, isSegmentsFile, parseSegments, saveSegment, SEGMENTS_FILE_NAME } from '../lib/segmentStore.js';
+import { deleteSegment, findSegmentsFile, parseSegments, saveSegment, SEGMENTS_FILE_NAME } from '../lib/segmentStore.js';
 import { SPARK_FOLDER_NAME } from '../lib/sparkStore.js';
 
 const LOCAL_KEY = 'store-segments';
@@ -14,7 +14,7 @@ function useSegments(token, folder, sync) {
   const synced = !!vault && sync.internalVaultId === vault;
   const internal = synced ? sync.internalFolder : null;
   const internalId = internal?.id;
-  const file = sync.internalFiles.find((item) => isSegmentsFile(item.name) && item.parents?.includes(internalId));
+  const file = synced ? findSegmentsFile(sync.internalFiles) : null;
   const fileId = file?.id;
   const revision = file?.modifiedTime;
 
@@ -24,7 +24,7 @@ function useSegments(token, folder, sync) {
     const load = store.queue.then(async () => {
       if (cancelled) return;
       try {
-        store.folderId ||= internalId;
+        store.folderId ||= file?.parents?.[0] || internalId;
         store.fileId ||= fileId;
         const items = !vault ? readLocal() : store.fileId ? parseSegments(await driveGetFileContent(token, store.fileId)) : [];
         if (!cancelled) setState({ store, items, ready: true, error: '' });
@@ -34,7 +34,7 @@ function useSegments(token, folder, sync) {
     });
     store.queue = load;
     return () => { cancelled = true; };
-  }, [store, vault, token, synced, internalId, fileId, revision, retry]);
+  }, [store, vault, token, synced, internalId, fileId, file?.parents?.[0], revision, retry]);
 
   const ready = state.store === store && state.ready;
   const change = (apply) => {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deleteSegment, isSegmentsFile, parseSegments, saveSegment } from './segmentStore.js';
+import { deleteSegment, findSegmentsFile, isSegmentsFile, parseSegments, saveSegment } from './segmentStore.js';
 import { cosineSimilarity, segmentSound, sortSegments, sortSegmentsBySimilarTo, sortSegmentsBySound } from './segmentSound.js';
+import { splitInternalVaultData } from './sparkStore.js';
 
 const piano = { id: 'p', name: 'Amber keys', instrument: 'piano', bars: 1, notes: [{ step: 0, len: 4, pitch: 60, vel: 0.8 }] };
 
@@ -9,6 +10,18 @@ test('recognizes both Drive and Apps Script segment library names', () => {
   assert.equal(isSegmentsFile('segments.json'), true);
   assert.equal(isSegmentsFile('segments.json.md'), true);
   assert.equal(isSegmentsFile('other-segments.json.md'), false);
+});
+
+test('finds an existing library even when Sparks chooses a different .store folder', () => {
+  const folders = [{ id: 'first', name: '.store' }, { id: 'sparks', name: '.store' }];
+  const library = { id: 'lib', name: 'segments.json.md', parents: ['first'], modifiedTime: '2026-01-02' };
+  const files = [library, { id: 'spark', name: 'spark.txt', parents: ['sparks'] },
+    { id: 'old', name: 'segments.json', parents: ['sparks'], modifiedTime: '2026-01-01' },
+    { id: 'public', name: 'segments.json', parents: ['vault'], modifiedTime: '2026-01-03' }];
+  const split = splitInternalVaultData(folders, files);
+  assert.equal(split.internalFolder.id, 'sparks');
+  assert.equal(findSegmentsFile(split.internalFiles), library);
+  assert.equal(findSegmentsFile([]), undefined);
 });
 
 test('saves, edits and deletes validated reusable segments with custom tags', () => {
