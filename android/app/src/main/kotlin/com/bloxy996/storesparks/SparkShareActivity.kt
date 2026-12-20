@@ -20,10 +20,18 @@ import android.view.WindowManager
 // may hand things over here, but must not be able to start a recording.
 // ---------------------------------------------------------------------------
 class SparkShareActivity : Activity() {
+    companion object {
+        private var current: SparkShareActivity? = null
+        private var activeImports = 0
+    }
+
+    private var panelShown = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = this
         if (savedInstanceState != null) {
-            showPanel()
+            if (activeImports == 0) showPanel()
             return
         }
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
@@ -43,13 +51,29 @@ class SparkShareActivity : Activity() {
             return
         }
         // Copied while this activity still holds the sender's read grant.
+        activeImports++
+        val app = applicationContext
+        val mime = intent.type
         Thread {
-            uris.forEachIndexed { n, uri -> takeIntoDraft(uri, n, intent.type) }
-            runOnUiThread { if (!isFinishing && !isDestroyed) showPanel() }
+            try {
+                uris.forEachIndexed { n, uri -> app.takeIntoDraft(uri, n, mime) }
+            } finally {
+                Handler(Looper.getMainLooper()).post {
+                    activeImports = maxOf(0, activeImports - 1)
+                    if (activeImports == 0) current?.let { if (!it.isFinishing && !it.isDestroyed) it.showPanel() }
+                }
+            }
         }.start()
     }
 
+    override fun onDestroy() {
+        if (current === this) current = null
+        super.onDestroy()
+    }
+
     private fun showPanel() {
+        if (panelShown) return
+        panelShown = true
         val service = SparkAccessibilityService.instance
         if (service != null) {
             finish()
