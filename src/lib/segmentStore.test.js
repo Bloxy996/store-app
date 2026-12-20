@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deleteSegment, findSegmentsFile, isSegmentsFile, parseSegments, saveSegment } from './segmentStore.js';
+import { deleteSegment, findSegmentsFile, isSegmentsFile, parseSegments, saveSegment, segmentChanges } from './segmentStore.js';
 import { cosineSimilarity, segmentSound, sortSegments, sortSegmentsBySimilarTo, sortSegmentsBySound } from './segmentSound.js';
 import { splitInternalVaultData } from './sparkStore.js';
 
@@ -37,6 +37,18 @@ test('saves, edits and deletes validated reusable segments with custom tags', ()
   assert.deepEqual(parseSegments('[null,{"instrument":"unknown"}]'), []);
   assert.throws(() => parseSegments('{}'), /Invalid segment library/);
   assert.throws(() => saveSegment([], { id: 'x', instrument: 'unknown' }), /Invalid segment/);
+});
+
+test('applying only edited fields preserves unrelated changes to the saved segment', () => {
+  const [base] = saveSegment([], { ...piano, tags: ['old'] });
+  const latest = saveSegment([base], { id: base.id, tags: ['new'] });
+  const changes = segmentChanges(base, { ...base, name: 'Renamed' });
+  assert.deepEqual(changes, { id: base.id, name: 'Renamed' });
+  assert.deepEqual(segmentChanges(base, JSON.parse(JSON.stringify(base))), { id: base.id });
+  const [saved] = saveSegment(latest, changes);
+  assert.equal(saved.name, 'Renamed');
+  assert.deepEqual(saved.tags, ['new']);
+  assert.throws(() => saveSegment([], changes), /Invalid segment/);
 });
 
 test('sorts by musical similarity, brightness and density without changing input order', () => {

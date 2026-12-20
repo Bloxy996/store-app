@@ -44,6 +44,14 @@ function saveSegment(segments, changes, now = new Date().toISOString()) {
   return old ? segments.map((item) => item.id === segment.id ? segment : item) : [...segments, segment];
 }
 
+function segmentChanges(base, draft) {
+  const changes = { id: base.id };
+  for (const key of ['name', 'bars', 'notes', 'tags', 'synth']) {
+    if (JSON.stringify(base[key]) !== JSON.stringify(draft[key])) changes[key] = draft[key];
+  }
+  return changes;
+}
+
 const deleteSegment = (segments, id) => segments.filter((segment) => segment.id !== id);
 
-export { SEGMENTS_FILE_NAME, findSegmentsFile, isSegmentsFile, parseSegment, parseSegments, saveSegment, deleteSegment };
+export { SEGMENTS_FILE_NAME, findSegmentsFile, isSegmentsFile, parseSegment, parseSegments, saveSegment, segmentChanges, deleteSegment };

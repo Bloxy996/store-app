@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { sortSegments } from '../../lib/segmentSound.js';
+import { segmentChanges } from '../../lib/segmentStore.js';
 import { newId } from '../diagram/useDiagram.js';
 import { createSongAudio } from './songAudio.js';
 import { DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, pitchName, schedulePattern } from './songState.js';
@@ -113,7 +114,7 @@ function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
   const update = (changes) => setEdit((old) => {
     const base = old?.base || item;
     const draft = { ...(old?.draft || item), ...changes };
-    return JSON.stringify(draft) === JSON.stringify(base) ? null : { base, draft };
+    return Object.keys(segmentChanges(base, draft)).length === 1 ? null : { base, draft };
   });
   const synth = draft.synth || DEFAULT_SYNTH;
   const addTag = () => {
@@ -138,7 +139,7 @@ function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
         }
       }}>{playing ? 'Stop' : 'Play segment'}</button>
       <button className="ui-btn primary" disabled={busy || !edit || !draft.name.trim()} onClick={async () => {
-        if (await onSave(draft)) setEdit((current) => current === edit ? null : current);
+        if (await onSave(segmentChanges(edit.base, draft))) setEdit((current) => current === edit ? null : current);
       }}>Save changes</button>
       <button className="ui-btn" disabled={busy} onClick={() => onDuplicate(draft)}>Duplicate</button>
       <button className="ui-btn ghost" disabled={busy} onClick={() => { if (window.confirm('Delete this segment from the library? Existing placements keep their saved copy.')) onDelete(item.id); }}>Delete</button>
