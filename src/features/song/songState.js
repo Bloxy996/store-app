@@ -178,7 +178,7 @@ function schedulePattern(pattern) {
 }
 
 // Standard MIDI file (format 1, 96 ticks per quarter note): one track per
-// instrument, drums on channel 10 with General MIDI drum notes.
+// built-in instrument, drums on channel 10 and samples on a separate piano track.
 const GM_DRUM = { kick: 36, snare: 38, clap: 39, hat: 42, 'hat-open': 46, tom: 45 };
 const GM_PROGRAM = { piano: 0, bass: 33, synth: 81 };
 function songToMidi(doc) {
@@ -193,8 +193,8 @@ function songToMidi(doc) {
   const customIds = new Set(doc.instruments.map((i) => i.id));
   const usPerBeat = Math.round(60000000 / doc.bpm);
   const tracks = [[0, 0xff, 0x51, 3, (usPerBeat >> 16) & 255, (usPerBeat >> 8) & 255, usPerBeat & 255, 0, 0xff, 0x2f, 0]];
-  INSTRUMENTS.forEach((instrument, i) => {
-    const notes = all.filter((n) => n.instrument === instrument || (instrument === 'piano' && customIds.has(n.instrument)));
+  [...INSTRUMENTS, 'samples'].forEach((instrument, i) => {
+    const notes = all.filter((n) => instrument === 'samples' ? customIds.has(n.instrument) : n.instrument === instrument);
     if (!notes.length) return;
     const ch = instrument === 'drums' ? 9 : i;
     const events = [];
@@ -206,7 +206,7 @@ function songToMidi(doc) {
     });
     // Note-offs first at equal times, so a repeated note is not cut short.
     events.sort((a, b) => a.t - b.t || a.bytes[0] - b.bytes[0]);
-    const bytes = instrument === 'drums' ? [] : [0, 0xc0 | ch, GM_PROGRAM[instrument]];
+    const bytes = instrument === 'drums' ? [] : [0, 0xc0 | ch, GM_PROGRAM[instrument] ?? GM_PROGRAM.piano];
     let last = 0;
     events.forEach((e) => {
       bytes.push(...varLen(e.t - last), ...e.bytes);

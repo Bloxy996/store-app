@@ -38,7 +38,18 @@ test('legacy built-ins are kept and invalid sample references are dropped', () =
 test('MIDI preserves custom notes at the arranged pitch with a piano program', () => {
   const midi = Buffer.from(songToMidi(roundTrip({ instruments: [sample], patterns: [pattern], clips: [clip] })));
   assert.equal(midi.readUInt16BE(10), 2);
-  assert.ok(midi.includes(Buffer.from([0, 0xc0, 0, 0, 0x90, 76, 51, 48, 0x80, 76, 0])));
+  assert.ok(midi.includes(Buffer.from([0, 0xc4, 0, 0, 0x94, 76, 51, 48, 0x84, 76, 0])));
+});
+
+test('overlapping built-in piano and sample notes at the same pitch have separate MIDI channels', () => {
+  const piano = { ...pattern, id: 'piano-pattern', instrument: 'piano', notes: [{ ...pattern.notes[0], pitch: 76, len: 4 }] };
+  const midi = Buffer.from(songToMidi(roundTrip({
+    instruments: [sample], patterns: [piano, pattern],
+    clips: [{ ...clip, id: 'piano-clip', patternId: piano.id, transpose: 0 }, clip]
+  })));
+  assert.equal(midi.readUInt16BE(10), 3);
+  assert.ok(midi.includes(Buffer.from([0, 0xc0, 0, 0, 0x90, 76, 51, 96, 0x80, 76, 0])));
+  assert.ok(midi.includes(Buffer.from([0, 0xc4, 0, 0, 0x94, 76, 51, 48, 0x84, 76, 0])));
 });
 
 test('sample preview and transport play the buffer at the relative pitch', (t) => {
