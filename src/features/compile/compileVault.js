@@ -215,7 +215,7 @@ function trimXmlBlockText(text) {
 // stall the way one backtracking regex over the whole block did.
 // A tag's attributes: a ">" inside a quoted value (label="score > 10") does not end the tag.
 // A quote only opens a value right after "=", so a stray apostrophe cannot run on into the next command.
-const ATTRS = `(?:="[^"]*"|='[^']*'|[^>])`;
+const ATTRS = `(?:=\\s*"[^"]*"|=\\s*'[^']*'|[^>])`;
 function findBlocks(text, names) {
   const open = new RegExp(`<(${names.join('|')})\\b(${ATTRS}*)>`, 'g');
   const out = [];
