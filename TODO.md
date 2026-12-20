@@ -58,6 +58,14 @@ _(none)_
 
 ## Verify
 
+- **Sparks app: add tags to new captures.** Checked the panel and offline
+  queue on an Android 14 emulator, and the server's inbox format with a
+  stubbed Drive. Not checked: phone-to-server sync or real Google Drive.
+  1. Open the Android panel, type a spark, add two comma-separated tags,
+     remove one chip, and tap Save + new.
+  2. Focus the tags field and reuse the remaining tag from the suggestions.
+  3. Once the phone syncs, open the site's Sparks Inbox and check that the
+     saved spark shows only the tag you kept.
 - **Chat changes timelines.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: events and a branching track added to General's built-in timeline (an event on a track that does not exist refused, the rest applied), an event changed, one deleted, a track renamed, a loop refused, Undo; and a new `.timeline` file with two events. Not run: a real model, your real store, a game's timeline, phone width.
   1. Chat: "add three events about <something> to the timeline, in order". The proposal lists Add event lines on Timeline.builtin; Apply, then open Timeline: the events are there, one after another. Undo removes them.
   2. Ask it to add a track branching off one of the events and put an event on it; then to move an event's date.

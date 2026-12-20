@@ -85,6 +85,22 @@ object SparkQueue {
     @Synchronized
     fun draftFiles(context: Context): JSONArray = JSONArray(prefs(context).getString("draftFiles", "[]"))
 
+    private fun readTags(context: Context, key: String): List<String> {
+        val saved = JSONArray(prefs(context).getString(key, "[]"))
+        return (0 until saved.length()).map { saved.getString(it) }
+    }
+
+    fun draftTags(context: Context) = readTags(context, "draftTags")
+    fun recentTags(context: Context) = readTags(context, "recentTags")
+
+    fun cleanTags(tags: List<String>): List<String> = tags.map {
+        it.replace(Regex("[\\s\\p{Z}\\uFEFF;,]+"), " ").trim().trimStart('#').trimStart()
+    }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
+    fun saveDraftTags(context: Context, tags: List<String>) {
+        prefs(context).edit().putString("draftTags", JSONArray(tags).toString()).apply()
+    }
+
     // A file the server would refuse (MAX_UPLOAD_BYTES in
     // server/src/routes/sparks.js) is turned down here, where it can be said.
     @Synchronized
@@ -112,13 +128,14 @@ object SparkQueue {
     // One spark per line, like the web form. With pictures or clips
     // attached it is one spark and the text its caption, also like there.
     @Synchronized
-    fun add(context: Context, text: String, category: String): Int {
+    fun add(context: Context, text: String, category: String, tags: List<String>): Int {
         val queue = readQueue(context)
         val now = System.currentTimeMillis()
         val lines = text.split('\n').map { it.replace(Regex("[\\t\\r]+"), " ").trim() }.filter { it.isNotEmpty() }
         fun entry(line: String) = JSONObject()
             .put("id", now.toString(36) + "-" + (1..6).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString(""))
             .put("createdAt", now).put("category", category.trim().trim('/')).put("text", line)
+            .put("tags", JSONArray(tags))
         val files = draftFiles(context)
         val edit = prefs(context).edit()
         var count = lines.size
@@ -135,6 +152,8 @@ object SparkQueue {
             lines.forEach { queue.put(entry(it)) }
         }
         if (count > 0) {
+            val recent = (tags + recentTags(context)).distinctBy { it.lowercase() }.take(200)
+            edit.putString("recentTags", JSONArray(recent).toString()).remove("draftTags").remove("draftTagInput")
             edit.putString("queue", queue.toString()).commit()
             flush(context)
         }

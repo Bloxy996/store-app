@@ -197,11 +197,13 @@ function serializeSparkFile(sparks) {
 // case, punctuation and spacing are ignored. A duplicate is not added: it
 // is skipped, or, when it is the more carefully written of the two (more
 // punctuation/capitals), its text replaces the stored spark's. Sparks with
-// a screenshot are never treated as duplicates.
-// -> { sparks: stored list with any replaced text, added: sparks to append,
+// a screenshot are never treated as duplicates. Tags are kept on the
+// surviving spark even when its text stays unchanged.
+// -> { sparks: stored list after dedupe, updated: whether it changed, added: sparks to append,
 //      report: [{ text, action: 'added' | 'skipped' | 'replaced', matched, category }] }
 function dedupeCapture(existing, fresh) {
   const sparks = existing.slice();
+  let updated = false;
   const byKey = new Map();
   sparks.forEach((s, i) => {
     const key = s.text && isTextSpark(s) ? duplicateKey(s.text) : '';
@@ -215,21 +217,25 @@ function dedupeCapture(existing, fresh) {
     if (key && byKey.has(key)) {
       const at = byKey.get(key);
       const old = sparks[at];
-      if (formattingDensity(s.text) > formattingDensity(old.text)) {
-        sparks[at] = { ...old, text: s.text };
-        report.push({ text: s.text, action: 'replaced', matched: old.text, category: old.category });
-      } else {
-        report.push({ text: s.text, action: 'skipped', matched: old.text, category: old.category });
+      const replaceText = formattingDensity(s.text) > formattingDensity(old.text);
+      const tags = cleanSparkTags([...(old.tags || []), ...(s.tags || [])]);
+      if (replaceText || tags.length > (old.tags || []).length) {
+        sparks[at] = { ...old, text: replaceText ? s.text : old.text, tags };
+        updated = true;
       }
+      report.push({ text: s.text, action: replaceText ? 'replaced' : 'skipped', matched: old.text, category: old.category });
     } else if (key && addedKeys.has(key)) {
-      report.push({ text: s.text, action: 'skipped', matched: addedKeys.get(key).text, category: s.category });
+      const at = addedKeys.get(key);
+      const first = added[at];
+      added[at] = addSparkTags(first, s.tags || []);
+      report.push({ text: s.text, action: 'skipped', matched: first.text, category: s.category });
     } else {
-      if (key) addedKeys.set(key, s);
+      if (key) addedKeys.set(key, added.length);
       added.push(s);
       report.push({ text: s.text, action: 'added' });
     }
   });
-  return { sparks, added, report };
+  return { sparks, updated, added, report };
 }
 
 // Three-way merge by spark id, for saving a list when spark.txt changed on

@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import * as drive from '../driveClient.js';
 import { ensureFreshAccessToken, refreshAccessToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
+import { serializeSparkFile } from '../../../src/lib/sparkStore.js';
 
 // ---------------------------------------------------------------------------
 // Sparks from the Android companion's native floating panel.
@@ -106,12 +107,12 @@ router.post('/api/sparks/link', express.json(), async (req, res) => {
   }
 });
 
-// { sparks: [{ id, createdAt, category, text }] } -> one new inbox file.
+// { sparks: [{ id, createdAt, category, text, tags, … }] } -> one new inbox file.
 router.post('/api/sparks/append', express.json({ limit: '2mb' }), requireLinkKey, async (req, res) => {
   const incoming = Array.isArray(req.body?.sparks) ? req.body.sparks.slice(0, MAX_SPARKS_PER_CALL) : [];
   try {
     const have = new Set();
-    const lines = [];
+    const sparks = [];
     incoming.forEach((s) => {
       const id = clean(s?.id, 64);
       const text = clean(s?.text, MAX_TEXT);
@@ -121,15 +122,17 @@ router.post('/api/sparks/append', express.json({ limit: '2mb' }), requireLinkKey
       const video = fileIds(s?.videoFileIds);
       if (!id || (!text && !images.length && !audio.length && !video.length) || have.has(id)) return;
       have.add(id);
-      // id, createdAt, category, links, pictures, ~meta (in the Inbox; clips), text
-      const meta = `~u=1${audio.length ? `;a=${audio.join(',')}` : ''}${video.length ? `;v=${video.join(',')}` : ''}`;
-      lines.push([id, Number(s.createdAt) || Date.now(), clean(s.category, 200), '', images.join(','), meta, text].join('\t'));
+      sparks.push({
+        id, text, createdAt: Number(s.createdAt) || Date.now(), category: clean(s.category, 200),
+        imageFileIds: images, audioFileIds: audio, videoFileIds: video, untriaged: true,
+        tags: Array.isArray(s.tags) ? s.tags.filter((tag) => typeof tag === 'string') : []
+      });
     });
-    if (lines.length) {
+    if (sparks.length) {
       const name = `spark-inbox-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.txt`;
-      await drive.createFile(req.accessToken, req.link.f, name, `${lines.join('\n')}\n`, 'text/plain');
+      await drive.createFile(req.accessToken, req.link.f, name, `${serializeSparkFile(sparks)}\n`, 'text/plain');
     }
-    res.json({ ok: true, saved: lines.length });
+    res.json({ ok: true, saved: sparks.length });
   } catch (err) {
     fail(res, err, 'Spark save failed');
   }

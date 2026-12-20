@@ -2,7 +2,7 @@
 
 Three ways to add a spark without opening the app: each opens a small
 **native floating panel** over whatever app you're in (text box, category,
-Save), which saves through the store's server once the phone is linked
+tags, Save), which saves through the store's server once the phone is linked
 (section 3). The older **web sheet** is still there behind the panel's
 **More** button for Find, edit and screenshots: the PWA's capture form
 (`?embed=spark`, `SparkQuickCapture.jsx`) in a *partial Chrome Custom
@@ -53,7 +53,10 @@ it anywhere; it settles on the nearer side edge and remembers the spot.
 Tap it and a native panel (`SparkPanel.kt`) opens over the app you are in
 with the keyboard up: a text box (each line is its own spark), a category
 box with your recent categories as chips, **Save** and **Save + new**.
-No Chrome and no page load. Under the category, five buttons attach a
+No Chrome and no page load. Type one or more comma-separated tags and tap
+**Add tag**. Tap a chip's × to remove it, or select a suggestion from the
+tags you've used on this phone. The tags apply to every spark in that save
+and travel with it when the phone syncs. The media buttons attach a
 picture or a clip, which makes the spark an image or audio spark with
 what you typed as its caption (pictures and clips together are saved as
 two sparks):
@@ -92,7 +95,8 @@ pictures, audio, video and text, selected text included
 (`SparkShareActivity.kt`): the panel opens over the current app with it
 attached or typed in (using the accessibility overlay when on, or
 floating directly in the sender's task when off, so the current app stays
-open), so only the category is left. The installed site takes the same four (`public/share-target-sw.js`).
+open), so you can add a category and tags before saving. The installed site
+takes the same four (`public/share-target-sw.js`).
 
 **More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
 panel by its top bar to move it; it opens there next time (also from
