@@ -1,4 +1,4 @@
-// The picture and sound models behind similarity for image and audio
+// The picture and sound models behind similarity for image, video and audio
 // sparks. Each has two halves that put their input in the same space: one
 // reads the picture or clip, the other reads typed words, so a phrase can be
 // compared with a picture (CLIP) or a sound (CLAP: sound, not speech).
@@ -17,6 +17,7 @@ const MODELS = {
 const AUDIO_RATE = 48000;
 
 const loaded = new Map();
+const modelKind = (kind) => (kind === 'video' ? 'image' : kind);
 // One load per half; a failed load is forgotten so the next call retries.
 function once(key, load) {
   if (!loaded.has(key)) loaded.set(key, load().catch((err) => (loaded.delete(key), Promise.reject(err))));
@@ -47,17 +48,18 @@ function unit(data) {
 // One vector for a picture (`input`: Blob) or a stretch of sound (`input`:
 // Float32Array, mono at AUDIO_RATE, at most 10 seconds).
 async function readMedia(kind, input) {
-  const { processor, model } = await reader(kind);
-  const inputs = await processor(kind === 'image' ? await RawImage.fromBlob(input) : input);
-  return unit((await model(inputs))[MODELS[kind].out].data);
+  const key = modelKind(kind);
+  const { processor, model } = await reader(key);
+  const inputs = await processor(key === 'image' ? await RawImage.fromBlob(input) : input);
+  return unit((await model(inputs))[MODELS[key].out].data);
 }
 
 // The vector of a typed phrase, comparable with readMedia's of that kind.
 async function readWords(kind, text) {
-  const { tokenizer, model } = await words(kind);
+  const { tokenizer, model } = await words(modelKind(kind));
   return unit((await model(tokenizer([text], { padding: true, truncation: true }))).text_embeds.data);
 }
 
-const modelId = (kind) => MODELS[kind].id;
+const modelId = (kind) => MODELS[modelKind(kind)].id;
 
 export { AUDIO_RATE, modelId, readMedia, readWords };

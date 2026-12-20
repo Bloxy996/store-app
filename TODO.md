@@ -14,11 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Chat reads images, songs and audio.** Chat should be able to process
-  images: vector art (`.vec`), the pictures of image sparks, and ordinary
-  image files in the store. Also song editor files (`.song`), MIDI files
-  and audio files. Today Chat reads only text (notes, sparks, saved chats,
-  and the text of databases, boards, flowcharts and timelines).
 - **Chat edits anything the user can edit.** Chat should be able to make
   edits to absolutely any file or spark that a user can also edit, not
   only notes, sparks, database rows and columns, cards and arrows on
@@ -37,9 +32,6 @@ A task lives in exactly one section; verified tasks are deleted.
   are removed. Which features: not looked into yet.
 - **Song editor: your own instruments.** Upload your own instruments and
   use them in a song.
-- **Video sparks: Similar, Sort, Place and Dedupe.** Image and audio
-  sparks have them; video would need frames sampled for the picture
-  model, or a third model.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -57,6 +49,17 @@ _(none)_
   1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
   2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.
   3. Switch to reading view and check that the note still renders the same columns, with only the Markdown edits you kept.
+
+- **Chat reads images, songs and audio.** Checked in Chrome with local
+  fixtures and a scripted model that verified the images, WAV excerpts and
+  scores it received. Not checked: a live model, real Drive or phone width.
+  1. With an image-capable Chat model, ask what is in an ordinary image
+     and a `.vec` drawing referenced with @, and in a picture from an image spark.
+  2. Ask about the tempo and notes in a `.song` and a MIDI file. These are
+     read as scores without playing them.
+  3. With an audio-capable Chat model, ask about an audio file and an audio
+     spark. Ask for a clip starting later and check the lookup under How
+     this was answered.
 
 - **Sparks app: add tags to new captures.** Checked the panel and offline
   queue on an Android 14 emulator, and the server's inbox format with a
@@ -116,6 +119,12 @@ _(none)_
   3. Add a picture a second time, or a resized copy: Dedupe offers to remove 1.
   4. Audio view: Sort, then Similar with a word for a sound ("drums").
   5. Add new pictures to a sorted list: Place N puts them among the others.
+
+- **Video sparks: Similar, Sort, Place and Dedupe.** Run in Chrome on the local app with a stand-in backend (six generated WebM clips and the real picture model): Sort grouped the cat videos, Similar ranked the wave video first, Place put a beach video next to the waves, and Dedupe offered to remove one half-size re-encoded copy. Not run: Chat's `media` lookup, camera or screen recordings, longer clips, the real store on Drive, phone width.
+  1. Sparks, a category with several video sparks, Video view: Sort. Videos that look alike end up next to each other. The first time waits for the picture model.
+  2. Type a description of what one clip shows (not its caption) in the filter box and press Similar: the best fits come first.
+  3. Clear the filter and add a video spark to the sorted list. Place 1 puts the new spark near videos that look like it without moving the others relative to one another.
+  4. Add a resized or re-encoded copy of a video. Dedupe offers to remove 1; confirm and check that one spark remains for the pair.
 
 - **Chat: outside links checked before Apply.** Run in Chrome on the local app with a stand-in backend, a scripted stand-in model and a stand-in for the check's reply: three links proposed, one reported missing and taken out of the changes, one "could not be checked", one "Loads", then Apply. The server's check itself was run by hand against real sites (Wikipedia, MDN, GitHub, a missing page, a made-up site, localhost and private addresses refused). Not run: the two together signed in with Google, a real model, phone width.
   1. Signed in with Google, in Chat ask: "add outside links for unfamiliar terms in @[[a note]]".

@@ -245,15 +245,17 @@ rows with a player per clip, fetched on Play
 (`features/sparks/SparkAudio.jsx`). A **video spark** is the same with
 videos (`videoFileIds`, `v=id,id` in `~meta`; `isVideoSpark`), picked,
 or recorded from the screen or the camera; it reuses the audio picker,
-recorder and card (`kind="video"`) and has no similarity tools. A spark
+recorder and card (`kind="video"`). A spark
 holds one kind (`sparkMediaKind`): pictures, clips or videos. A file is
 at most `SPARK_MAX_FILE_BYTES` (200 MB, the server's limit too). The
-Lookup and Spelling only see text sparks. In the Images and Audio views
+Lookup and Spelling only see text sparks. In the Images, Audio and Video views
 Similar, Sort, Place and Dedupe go by the files themselves:
 `lib/mediaSimilarity.js` (main thread: fetches blobs, decodes clips to
-mono 48 kHz, at most three 10-second stretches) hands them to
+mono 48 kHz, at most three 10-second stretches, and samples up to five
+frames per video) hands them to
 `lib/mediaWorker.js`, which runs CLIP (`Xenova/clip-vit-base-patch32`)
-or CLAP (`Xenova/clap-htsat-unfused`) through `lib/mediaModel.js` and
+for images and video frames, or CLAP (`Xenova/clap-htsat-unfused`) for
+audio through `lib/mediaModel.js`. It averages the frame vectors for a video and
 keeps one vector per file in IndexedDB (`store-media-vectors`, keyed by
 model id and file id). A spark's vector is the mean of its files'.
 Both models are hosted by the build like the text one. `COPY_FLOOR`
