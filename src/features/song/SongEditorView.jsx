@@ -85,6 +85,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const sampleInput = useRef(null);
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState('');
+  const [pendingSample, setPendingSample] = useState(null);
+  const [dragging, setDragging] = useState(false);
   const { samples, remember } = useSongSamples(doc.instruments);
 
   const pattern = doc.patterns.find((p) => p.id === patternId) || doc.patterns[0] || null;
@@ -207,7 +209,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     const at = laneAt(e, el);
     if (!target) {
       // Touch: wait for the release (a swipe that scrolls is cancelled).
-      if (e.pointerType === 'touch') drag.current = { kind: 'tap', run: () => placeClip(at) };
+      if (e.pointerType === 'touch') {
+        drag.current = { kind: 'tap', run: () => placeClip(at) };
+        setDragging(true);
+      }
       else placeClip(at);
       return;
     }
@@ -216,6 +221,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     setPatternId(c.patternId);
     el.setPointerCapture(e.pointerId);
     drag.current = { kind: e.target.dataset.resize ? 'resize' : 'move', id: c.id, from: doc, offset: at.bar - c.bar, el };
+    setDragging(true);
   };
   const onArrangeMove = (e) => {
     const d = drag.current;
@@ -227,16 +233,20 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     d.next = { ...d.from, clips: d.from.clips.map((x) => (x.id === d.id ? { ...x, ...change } : x)) };
     preview(d.next);
   };
-  const onArrangeUp = () => {
+  const finishDrag = () => {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
+    return d;
+  };
+  const onArrangeUp = () => {
+    const d = finishDrag();
     if (d?.kind === 'tap') d.run();
     else if (d?.next) commit(d.next, d.from);
   };
   // A cancelled touch (the browser took it for scrolling) changes nothing.
   const onPointerCancel = () => {
-    const d = drag.current;
-    drag.current = null;
+    const d = finishDrag();
     if (d?.from) preview(d.from);
   };
 
@@ -263,6 +273,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           setPattern(pattern.id, (p) => ({ notes: hit ? p.notes.filter((n) => n !== hit) : [...p.notes, note] }));
         }
       };
+      setDragging(true);
       return;
     }
     if (hit) {
@@ -274,6 +285,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     preview(next);
     el.setPointerCapture(e.pointerId);
     drag.current = { kind: 'note', from: doc, next, note, el, pid: pattern.id };
+    setDragging(true);
   };
   const onGridMove = (e) => {
     const d = drag.current;
@@ -286,8 +298,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     preview(d.next);
   };
   const onGridUp = () => {
-    const d = drag.current;
-    drag.current = null;
+    const d = finishDrag();
     if (d?.kind === 'tap') d.run();
     else if (d?.kind === 'note') commit(d.next, d.from);
   };
@@ -357,10 +368,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     };
   }, []);
 
+  const fitsSample = (instruments, size) => size + instruments.reduce((sum, i) => sum + sampleBytes(i.data), 0) <= MAX_SAMPLE_BYTES;
   const addInstrument = async (file) => {
     setSampleError('');
-    const fits = (instruments) => file.size + instruments.reduce((sum, i) => sum + sampleBytes(i.data), 0) <= MAX_SAMPLE_BYTES;
-    if (!file.size || !fits(docRef.current.instruments)) {
+    if (!file.size || !fitsSample(docRef.current.instruments, file.size)) {
       setSampleError('Choose a non-empty audio file. A song can hold up to 2 MiB of samples.');
       return;
     }
@@ -369,25 +380,34 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       const bytes = await file.arrayBuffer();
       const buffer = await decodeSample(bytes.slice(0));
       if (!mounted.current) return;
-      const now = docRef.current;
-      if (!fits(now.instruments)) throw new Error('A song can hold up to 2 MiB of samples.');
       const data = encodeSample(bytes);
-      const instrument = newId('sample');
       const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'Sample';
-      const id = newId('pat');
-      remember(data, buffer);
-      commit({
-        ...now,
-        instruments: [...now.instruments, { id: instrument, name, rootPitch: DEFAULT_ROOT_PITCH, data }],
-        patterns: [...now.patterns, { id, name: `${name} 1`, instrument, bars: 1, notes: [] }]
-      }, now);
-      setPatternId(id);
+      setPendingSample({ data, name, buffer });
     } catch (err) {
       if (mounted.current) setSampleError(err.message === 'Choose a sample no longer than 10 seconds.' ? err.message : 'This audio sample could not be read. Try a short WAV, MP3 or Ogg file.');
-    } finally {
       if (mounted.current) setSampleBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!pendingSample || dragging || drag.current || loading) return;
+    const { data, name, buffer } = pendingSample;
+    setPendingSample(null);
+    setSampleBusy(false);
+    if (!fitsSample(doc.instruments, sampleBytes(data))) {
+      setSampleError('A song can hold up to 2 MiB of samples.');
+      return;
+    }
+    const instrument = newId('sample');
+    const id = newId('pat');
+    remember(data, buffer);
+    commit({
+      ...doc,
+      instruments: [...doc.instruments, { id: instrument, name, rootPitch: DEFAULT_ROOT_PITCH, data }],
+      patterns: [...doc.patterns, { id, name: `${name} 1`, instrument, bars: 1, notes: [] }]
+    }, doc);
+    setPatternId(id);
+  }, [pendingSample, dragging, loading, doc, commit, remember]);
 
   const takeBlob = async (take) => {
     if (takeBlobs.current.has(take.name)) return takeBlobs.current.get(take.name);
