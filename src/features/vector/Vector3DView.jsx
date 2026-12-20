@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { clamp } from '../../lib/mathUtils.js';
-import { CAMERA_PRESETS, DEFAULT_CAMERA, buildVectorScene, orbitCamera, projectVectorScene } from './vector3D.js';
+import { CAMERA_PRESETS, DEFAULT_CAMERA, buildVectorScene, orbitCamera, projectVectorScene, resolveLayer3DDraft } from './vector3D.js';
 import { MAX_LAYER_DEPTH, setLayer3D } from './vectorState.js';
 
 function LayerDimensions({ layer, draft, onChange, onApply, disabled }) {
@@ -31,7 +31,8 @@ function Vector3DView({ doc, title, layerId, onSelectLayer, onCommit, onBack, on
   const depth = layer.depth || 0;
   const elevation = layer.elevation || 0;
   const draft = draftState?.doc === doc && draftState?.layerId === layerId ? draftState.values : { depth, elevation };
-  const previewDoc = useMemo(() => setLayer3D(doc, layerId, draft.depth, draft.elevation), [doc, layerId, draft.depth, draft.elevation]);
+  const { depth: previewDepth, elevation: previewElevation, valid: validDraft } = resolveLayer3DDraft(layer, draft);
+  const previewDoc = useMemo(() => setLayer3D(doc, layerId, previewDepth, previewElevation), [doc, layerId, previewDepth, previewElevation]);
   const scene = useMemo(() => buildVectorScene(previewDoc), [previewDoc]);
   const geometry = useMemo(() => projectVectorScene(scene, camera, shaded), [scene, camera, shaded]);
   const units = 1000 / Math.min(size.width, size.height);
@@ -59,6 +60,7 @@ function Vector3DView({ doc, title, layerId, onSelectLayer, onCommit, onBack, on
 
   const zoomBy = (factor) => setCamera((c) => ({ ...c, zoom: clamp(c.zoom * factor, 0.2, 8) }));
   const apply = () => {
+    if (!validDraft) return;
     if (previewDoc !== doc) onCommit(previewDoc);
     setDraftState(null);
   };
@@ -110,7 +112,7 @@ function Vector3DView({ doc, title, layerId, onSelectLayer, onCommit, onBack, on
           </select>
         </label>
         <LayerDimensions layer={layer} draft={draft} onChange={(values) => setDraftState({ doc, layerId, values })}
-          onApply={apply} disabled={previewDoc === doc} />
+          onApply={apply} disabled={!validDraft || previewDoc === doc} />
         <div className="vector-3d-controls">
           <button type="button" className="ui-btn" disabled={!canUndo} onClick={onUndo}>Undo</button>
           <button type="button" className="ui-btn" disabled={!canRedo} onClick={onRedo}>Redo</button>

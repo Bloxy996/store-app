@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CAMERA_PRESETS, DEFAULT_CAMERA, buildVectorScene, orbitCamera, projectVectorScene } from './vector3D.js';
+import { CAMERA_PRESETS, DEFAULT_CAMERA, buildVectorScene, orbitCamera, projectVectorScene, resolveLayer3DDraft } from './vector3D.js';
 import { addFrame, compileVectorSvg, parseVectorContent, serializeVectorState, setLayer3D, switchFrame } from './vectorState.js';
 
 const boundary = (ids) => ids.map((id) => ({ id, type: 'vertex' }));
@@ -149,4 +149,15 @@ test('animation bounds include raw fill crossings without framing hidden art or 
   assert.equal(first.center.x, 35);
   assert.deepEqual(second.center, first.center);
   assert.equal(second.radius, first.radius);
+});
+
+test('invalid layer dimensions preview their saved values and cannot be applied', () => {
+  const layer = { depth: 85, elevation: 20 };
+  for (const depth of ['', ' ', '-1', '2001', 'no', '0x10', '1.5']) {
+    assert.deepEqual(resolveLayer3DDraft(layer, { depth, elevation: '-12' }), { depth: 85, elevation: -12, valid: false });
+  }
+  for (const elevation of ['', 'no', '-2001', '2001', '32.5']) {
+    assert.deepEqual(resolveLayer3DDraft(layer, { depth: '90', elevation }), { depth: 90, elevation: 20, valid: false });
+  }
+  assert.deepEqual(resolveLayer3DDraft(layer, { depth: '1e2', elevation: '-2000' }), { depth: 100, elevation: -2000, valid: true });
 });

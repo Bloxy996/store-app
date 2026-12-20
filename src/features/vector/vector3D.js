@@ -1,5 +1,5 @@
 import { resolveBoundaryPolygon } from './vectorTopology.js';
-import { activeFrameIndex, frameCount, frameDrawing, loopsToPathData } from './vectorState.js';
+import { MAX_LAYER_DEPTH, frameCount, frameDrawing, loopsToPathData } from './vectorState.js';
 
 const CAMERA_PRESETS = {
   angle: { yaw: -35, pitch: 25 },
@@ -9,6 +9,21 @@ const CAMERA_PRESETS = {
 
 const DEFAULT_CAMERA = { ...CAMERA_PRESETS.angle, projection: 'perspective', zoom: 1, x: 0, y: 0 };
 const RADIANS = Math.PI / 180;
+
+function resolveLayer3DDraft(layer, draft) {
+  const integer = (input, min) => {
+    if (!/^-?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/i.test(input)) return null;
+    const value = Number(input);
+    return Number.isInteger(value) && value >= min && value <= MAX_LAYER_DEPTH ? value : null;
+  };
+  const depth = integer(draft.depth, 0);
+  const elevation = integer(draft.elevation, -MAX_LAYER_DEPTH);
+  return {
+    depth: depth ?? (layer.depth || 0),
+    elevation: elevation ?? (layer.elevation || 0),
+    valid: depth !== null && elevation !== null
+  };
+}
 
 function orbitCamera(camera, dx, dy) {
   const yaw = ((camera.yaw + dx + 180) % 360 + 360) % 360 - 180;
@@ -238,4 +253,4 @@ function projectVectorScene(scene, camera, shaded = true) {
   }).sort((a, b) => a.depth - b.depth);
 }
 
-export { CAMERA_PRESETS, DEFAULT_CAMERA, buildVectorScene, orbitCamera, projectVectorScene };
+export { CAMERA_PRESETS, DEFAULT_CAMERA, buildVectorScene, orbitCamera, projectVectorScene, resolveLayer3DDraft };
