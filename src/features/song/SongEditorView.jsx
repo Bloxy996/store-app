@@ -137,6 +137,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const recorder = useRef(null);
   const takeBlobs = useRef(new Map()); // take name -> Blob, for this session
   const drag = useRef(null);
+  const editScope = useRef('arrangement');
   const viewRef = useRef(null);
   const gridRef = useRef(null);
   const zoomAnchor = useRef(null);
@@ -324,6 +325,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
   // --- Pattern grid --------------------------------------------------------
   const selectNotes = (indices, notes = pattern.notes) => {
+    editScope.current = 'pattern';
     setSelection(indices.size ? { id: pattern.id, notes, indices } : null);
     setNoteStatus('');
   };
@@ -669,6 +671,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const trackEditScope = (e) => {
+    const scope = e.target.closest('[data-song-edit-scope]')?.dataset.songEditScope;
+    if (scope) editScope.current = scope;
+  };
   // A press elsewhere while a number box holds an unapplied value only
   // applies that value: the handlers under the press still see the doc
   // (and the selected block) from before it.
@@ -677,6 +683,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     if (!field?.matches?.('.song-num[data-dirty]') || field === e.target) return;
     field.blur();
     if (e.target.closest('.song-arrange, .song-grid, .song-velocity')) e.stopPropagation();
+  };
+  const onPointerDownCapture = (e) => {
+    trackEditScope(e);
+    applyPendingNumber(e);
   };
 
   const onKeyDown = (e) => {
@@ -713,9 +723,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       const time = e.shiftKey ? STEPS_PER_BAR : 1;
       const pitch = e.shiftKey ? 12 : 1;
       writeNotes(moveNotes(pattern.notes, selected, key === 'arrowleft' ? -time : key === 'arrowright' ? time : 0, key === 'arrowdown' ? -pitch : key === 'arrowup' ? pitch : 0, steps));
-    } else if (pattern && selected.size && deleting) {
+    } else if (deleting && editScope.current === 'pattern') {
       e.preventDefault();
-      writeNotes(removeNotes(pattern.notes, selected), EMPTY_SELECTION);
+      if (pattern && selected.size) writeNotes(removeNotes(pattern.notes, selected), EMPTY_SELECTION);
     } else if (deleting && clip) {
       e.preventDefault();
       commit({ ...doc, clips: doc.clips.filter((c) => c.id !== clip.id) });
@@ -731,7 +741,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const setSynth = (change) => commit({ ...doc, synth: { ...synth, ...change } });
 
   return (
-    <div className="diagram-view song-view" tabIndex={0} ref={viewRef} onKeyDown={onKeyDown} onPointerDownCapture={applyPendingNumber}>
+    <div className="diagram-view song-view" tabIndex={0} ref={viewRef} onKeyDown={onKeyDown} onFocusCapture={trackEditScope} onPointerDownCapture={onPointerDownCapture}>
       <div className="diagram-toolbar">
         <div className="diagram-toolbar-group">
           <button className={`diagram-text-btn ${playing === 'song' ? 'active' : ''}`} disabled={!totalBars} title="Play the song from its ruler cursor (Space)" onClick={() => (playing === 'song' ? stop() : start('song', playSongCursor ?? 0))}>
@@ -793,7 +803,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         </div>
       </div>
 
-      <div className="song-arrange-wrap">
+      <div className="song-arrange-wrap" data-song-edit-scope="arrangement">
         <SongRuler
           label="Song start bar" width={shownBars * BAR_W} unit={BAR_W} divisions={totalBars}
           value={playSongCursor === null ? null : playSongCursor / STEPS_PER_BAR}
@@ -830,7 +840,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       </div>
 
       {clip && (
-        <div className="song-strip">
+        <div className="song-strip" data-song-edit-scope="arrangement">
           <span className="song-strip-title">Block: {patternsById.get(clip.patternId).name}</span>
           <label className="song-field">
             <span>Repeat</span>
@@ -850,7 +860,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         </div>
       )}
 
-      <div className="song-strip song-patterns">
+      <div className="song-strip song-patterns" data-song-edit-scope="pattern">
         {doc.patterns.map((p) => (
           <button key={p.id} className={`song-chip ${instrumentClass(p.instrument)} ${pattern?.id === p.id ? 'active' : ''}`} onClick={() => setPatternId(p.id)}>
             {p.name}
@@ -917,7 +927,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
       {pattern ? (
         <>
-          <div className="song-strip">
+          <div className="song-strip" data-song-edit-scope="pattern">
             <input className="song-name" value={pattern.name} aria-label="Pattern name" onChange={(e) => setPattern(pattern.id, () => ({ name: e.target.value }))} />
             <span className="song-strip-title">{customInstrument?.name || INSTRUMENT_LABELS[pattern.instrument]}</span>
             <label className="song-field">
@@ -961,7 +971,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
               </>
             )}
           </div>
-          <div className="song-strip song-note-tools" aria-label="Pattern note tools">
+          <div className="song-strip song-note-tools" aria-label="Pattern note tools" data-song-edit-scope="pattern">
             <div className="song-tool-group" role="group" aria-label="Note tools">
               <button className="ui-btn" aria-pressed={tool === 'draw'} onClick={() => changeTool('draw')}>Draw</button>
               <button className="ui-btn" aria-pressed={tool === 'select'} onClick={() => changeTool('select')}>Select</button>
@@ -1006,7 +1016,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             </div>
           </div>
           <div className="song-note-status" role="status">{noteStatus || (selected.size > 0 ? `${selected.size} selected` : '')}</div>
-          <div className="song-grid-scroll" ref={gridRef}>
+          <div className="song-grid-scroll" ref={gridRef} data-song-edit-scope="pattern">
             <div className="song-grid-ruler" style={{ width: KEY_W + steps * stepWidth, height: RULER_H }}>
               <span className="song-grid-label" style={{ width: KEY_W }}>Bar</span>
               <SongRuler
