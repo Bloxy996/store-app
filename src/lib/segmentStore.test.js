@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deleteSegment, parseSegments, saveSegment } from './segmentStore.js';
+import { deleteSegment, isSegmentsFile, parseSegments, saveSegment } from './segmentStore.js';
 import { cosineSimilarity, segmentSound, sortSegments, sortSegmentsBySimilarTo, sortSegmentsBySound } from './segmentSound.js';
 
 const piano = { id: 'p', name: 'Amber keys', instrument: 'piano', bars: 1, notes: [{ step: 0, len: 4, pitch: 60, vel: 0.8 }] };
+
+test('recognizes both Drive and Apps Script segment library names', () => {
+  assert.equal(isSegmentsFile('segments.json'), true);
+  assert.equal(isSegmentsFile('segments.json.md'), true);
+  assert.equal(isSegmentsFile('other-segments.json.md'), false);
+});
 
 test('saves, edits and deletes validated reusable segments with custom tags', () => {
   const created = saveSegment([], { ...piano, tags: [' Night ', 'night', 'Verse 2', '', 2] }, '2026-01-01');
