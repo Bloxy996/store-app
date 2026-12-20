@@ -138,6 +138,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const takeBlobs = useRef(new Map()); // take name -> Blob, for this session
   const drag = useRef(null);
   const editScope = useRef('arrangement');
+  const consumeVelocityClick = useRef(false);
   const viewRef = useRef(null);
   const gridRef = useRef(null);
   const zoomAnchor = useRef(null);
@@ -684,10 +685,12 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   // applies that value: the handlers under the press still see the doc
   // (and the selected block) from before it.
   const onPointerDownCapture = (e) => {
+    consumeVelocityClick.current = false;
     const field = document.activeElement;
     if (field?.matches?.('.song-num[data-dirty]') && field !== e.target) {
       field.blur();
       if (e.target.closest('.song-arrange, .song-grid, .song-velocity')) {
+        consumeVelocityClick.current = !!e.target.closest('.song-velocity-bar');
         e.stopPropagation();
         return;
       }
@@ -1078,6 +1081,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
                       style={{ left: KEY_W + n.step * stepWidth + 1 + order * slotWidth, height: (VELOCITY_H - 7) * n.vel, width: slotWidth - Math.min(1, slotWidth / 5) }}
                       title={`Step ${n.step + 1} · ${pct(n.vel)}`} aria-label={`${drums ? rows.find((r) => r.pitch === n.pitch)?.label : pitchName(n.pitch)} at step ${n.step + 1}: ${pct(n.vel)}`}
                       onClick={(e) => {
+                        if (e.detail && consumeVelocityClick.current) {
+                          consumeVelocityClick.current = false;
+                          return;
+                        }
                         const next = e.shiftKey ? new Set(selected) : new Set();
                         if (next.has(i)) next.delete(i);
                         else next.add(i);
