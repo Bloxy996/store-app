@@ -122,6 +122,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const [head, setHead] = useState(null); // playhead, in steps
   const [songCursor, setSongCursor] = useState(null);
   const [editCursor, setEditCursor] = useState(null);
+  const [editScope, setEditScope] = useState('arrangement');
   const [tool, setTool] = useState('draw');
   const [selection, setSelection] = useState(null);
   const [clipboard, setClipboard] = useState(null);
@@ -137,7 +138,6 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const recorder = useRef(null);
   const takeBlobs = useRef(new Map()); // take name -> Blob, for this session
   const drag = useRef(null);
-  const editScope = useRef('arrangement');
   const consumeVelocityClick = useRef(false);
   const viewRef = useRef(null);
   const gridRef = useRef(null);
@@ -326,7 +326,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
   // --- Pattern grid --------------------------------------------------------
   const selectNotes = (indices, notes = pattern.notes) => {
-    editScope.current = 'pattern';
+    setEditScope('pattern');
     setSelection(indices.size ? { id: pattern.id, notes, indices } : null);
     setNoteStatus('');
   };
@@ -674,8 +674,8 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
   const trackEditScope = (e) => {
     const scope = e.target.closest('[data-song-edit-scope]')?.dataset.songEditScope;
-    if (!scope || scope === editScope.current) return;
-    editScope.current = scope;
+    if (!scope || scope === editScope) return;
+    setEditScope(scope);
     if (scope === 'arrangement') {
       setSelection(null);
       setNoteStatus('');
@@ -732,7 +732,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       const time = e.shiftKey ? STEPS_PER_BAR : 1;
       const pitch = e.shiftKey ? 12 : 1;
       writeNotes(moveNotes(pattern.notes, selected, key === 'arrowleft' ? -time : key === 'arrowright' ? time : 0, key === 'arrowdown' ? -pitch : key === 'arrowup' ? pitch : 0, steps));
-    } else if (deleting && editScope.current === 'pattern') {
+    } else if (deleting && editScope === 'pattern') {
       e.preventDefault();
       if (pattern && selected.size) writeNotes(removeNotes(pattern.notes, selected), EMPTY_SELECTION);
     } else if (deleting && clip) {
@@ -836,7 +836,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
               <div
                 key={c.id}
                 data-clip={c.id}
-                className={`song-clip ${instrumentClass(p.instrument)} ${c.id === clipId ? 'selected' : ''}`}
+                className={`song-clip ${instrumentClass(p.instrument)} ${editScope === 'arrangement' && c.id === clipId ? 'selected' : ''}`}
                 style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: clipBars(c, p) * BAR_W, height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${p.bars * BAR_W}px 100%` }}
                 title={`${p.name} × ${c.repeat}`}
               >
