@@ -15,7 +15,7 @@ import { makeDefaultVectorState, serializeVectorState } from './features/vector/
 import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneFile.js';
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
 import { newId } from './features/diagram/useDiagram.js';
-import { mergeTimelines, parseTimeline } from './features/timeline/timelineState.js';
+import { BUILT_IN_TIMELINE, emptyTimeline, mergeTimelines, parseTimeline } from './features/timeline/timelineState.js';
 import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
@@ -755,12 +755,16 @@ export default function App() {
         });
       }
 
-      // A file the reply meant to make new and could not: the rows or cards meant for it are not put in the file already there.
+      // A file the reply meant to make new and could not: the rows, cards or events meant for it are not put in the file already there.
       const notMade = new Set();
       const made = new Set();
       for (const given of creates) {
         // A bare name (no folder) means the root, which every other path spells out.
         const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
+        if (create.path.toLowerCase() === BUILT_IN_TIMELINE.toLowerCase()) {
+          results.push({ path: create.path, ok: true, message: 'Already there' });
+          continue;
+        }
         if (pathToId.has(create.path) || nodes.some((n) => n.path === create.path)) {
           results.push({ path: create.path, ok: false, message: 'Create skipped — a file already exists at this path' });
           // The same new file asked for twice (Send for each note joins replies) was made by the first.
@@ -886,8 +890,9 @@ export default function App() {
       // Rows, columns and the like: each file is read once, changed command by command, and written once.
       const editsByFile = new Map();
       for (const a of actions.filter((x) => isFileEdit(x.type))) {
-        const item = itemAt(a.path);
-        const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`;
+        // The built-in timeline is not a file: it is kept in the workspace, and named by a fixed path.
+        const item = full(a.path).toLowerCase() === BUILT_IN_TIMELINE.toLowerCase() ? { id: BUILT_IN_TIMELINE, type: 'file', kind: 'timeline', path: BUILT_IN_TIMELINE } : itemAt(a.path);
+        const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.title ? ` · ${a.title}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`;
         if (notMade.has(full(a.path))) results.push({ path: label, ok: false, message: 'Skipped — this was for a new file, and a file of that name is already there' });
         else if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
         else editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label }]);
@@ -896,13 +901,18 @@ export default function App() {
         const { item } = edits[0];
         const buf = buffersRef.current[fileId];
         const refuse = (message) => edits.forEach((e) => results.push({ path: e.label, ok: false, message }));
+        const builtIn = fileId === BUILT_IN_TIMELINE;
+        if (builtIn && (!workspaceStore.loaded || workspaceStore.readFailed)) {
+          refuse('Skipped — the timeline has not been read yet');
+          continue;
+        }
         if (buf?.dirty) {
           refuse('Skipped — unsaved changes open in editor, save first');
           continue;
         }
         let current;
         try {
-          current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
+          current = builtIn ? JSON.stringify(workspaceStore.workspace.timelines[scope.id] || emptyTimeline(), null, 1) : buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
         } catch (err) {
           refuse(`Could not read file: ${err.message}`);
           continue;
@@ -919,7 +929,10 @@ export default function App() {
           }
         }
         try {
-          if (next !== current) {
+          if (next !== current && builtIn) {
+            await workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [scope.id]: JSON.parse(next) } }));
+            undo.timeline = { scopeId: scope.id, previous: current, applied: next };
+          } else if (next !== current) {
             await writeNoteText(fileId, next);
             undo.updates.push({ fileId, path: item.path, previous: current, applied: next });
           }
@@ -1033,7 +1046,7 @@ export default function App() {
       if (undo.renames.length + undo.moves.length + undo.folders.length) await sync.syncNow();
       return { parseError: null, files: results, undo };
     },
-    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, workspaceStore.update, workspaceStore.workspace.dictionary]
+    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, workspaceStore.update, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, workspaceStore.loaded, workspaceStore.readFailed, scope.id]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
@@ -1048,6 +1061,12 @@ export default function App() {
         const now = buf ? buf.content : await driveGetFileContent(token, u.fileId);
         if (now !== u.applied) changed.push(u.path);
         else await writeNoteText(u.fileId, u.previous);
+      }
+      if (undo.timeline) {
+        // Compared as documents: the editor writes the same thing back with its own spacing.
+        const now = JSON.stringify(workspaceStore.workspace.timelines[undo.timeline.scopeId] || null);
+        if (now !== JSON.stringify(JSON.parse(undo.timeline.applied))) changed.push(BUILT_IN_TIMELINE);
+        else await workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [undo.timeline.scopeId]: JSON.parse(undo.timeline.previous) } }));
       }
       for (const id of undo.created) {
         await driveTrashItem(token, id);
@@ -1099,7 +1118,7 @@ export default function App() {
       if (undo.deleted.length + (undo.renames || []).length + (undo.moves || []).length + (undo.folders || []).length) await sync.syncNow();
       return { changed };
     },
-    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, workspaceStore.update]
+    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, workspaceStore.update, workspaceStore.workspace.timelines]
   );
 
   // Manual save shortcut — saves whichever file the focused pane has open.
@@ -2181,6 +2200,7 @@ export default function App() {
       linkIndex: scopedLinkIndex,
       backlinkIndex: sync.backlinkIndex,
       dictionary: workspaceStore.workspace.dictionary || [],
+      timeline: workspaceStore.workspace.timelines[scope.id] || null,
       byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => (kind === 'audio' ? s.audioFileIds : s.imageFileIds)), query, (id) => driveGetFileBlob(token, id)),
       spaces: [
         { name: 'General', current: scopeId === GENERAL_SCOPE },
@@ -2188,7 +2208,7 @@ export default function App() {
         ...scope.projects.map((p) => ({ name: p.name, current: scopeId === p.id }))
       ]
     }),
-    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, scopeId, scope.projects, token]
+    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.id, scopeId, scope.projects, token]
   );
   const chatPage = useMemo(
     () => ({

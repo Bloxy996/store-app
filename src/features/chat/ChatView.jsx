@@ -12,6 +12,7 @@ import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
 import { editRow, isFileEdit } from '../../lib/fileEdits.js';
+import { BUILT_IN_TIMELINE, emptyTimeline } from '../timeline/timelineState.js';
 import { checkOutsideLinks, dropLinks, newOutsideLinks } from '../../lib/outsideLinks.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 import './chat.css';
@@ -648,11 +649,12 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     let passages = null;
     return {
       ...lookups,
-      nodes: nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })),
+      // The built-in Timeline page of this space is listed and read like a file, under a fixed path, when notes are ticked in the scope panel.
+      nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), ...(inScope.note(BUILT_IN_TIMELINE) ? [{ id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: BUILT_IN_TIMELINE.split('/').pop(), kind: 'timeline', doc: 'timeline', type: 'file' }] : [])],
       folders: folders.map((f) => f.path),
       getBody,
       sparks: shown,
-      readDoc: async (n) => fileText(n.kind, await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
+      readDoc: async (n) => fileText(n.kind, n.id === BUILT_IN_TIMELINE ? JSON.stringify(lookups.timeline || emptyTimeline()) : await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
       byMeaning: async (query) => {
         passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
         return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });
@@ -991,7 +993,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         changeState: 'applied',
         results: res.files,
         undo: u,
-        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length + u.folders.length + u.renames.length + u.moves.length + u.words.length + (u.sparksBefore ? 1 : 0) > 0
+        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length + u.folders.length + u.renames.length + u.moves.length + u.words.length + (u.sparksBefore ? 1 : 0) + (u.timeline ? 1 : 0) > 0
       });
     } catch (err) {
       patch(msg.id, { changeState: 'pending', changeError: err.message || 'Could not apply the changes.' });

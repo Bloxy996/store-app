@@ -452,13 +452,17 @@ and undone by `App.jsx`'s `applyCompiledChanges` /
 `undoAppliedChanges`. Structured files are changed by small commands
 (`<row>`, `<delete-row>`, `<column>` for a database; `<card>`,
 `<delete-card>`, `<arrow>`, `<delete-arrow>` for a board or flowchart,
-which places new cards itself), never rewritten
+which places new cards itself; `<event>`, `<delete-event>`, `<track>`
+for a timeline), never rewritten
 whole: `lib/fileEdits.js`'s `editFile(kind, content, action)` is pure,
 returns the new content or throws the reason, and Apply writes each file
 once and undoes it like a note update. The `read` lookup shows the ids
 those commands name (`fileText`'s `ids` option). An open `DatabaseView`
 or `CanvasView` re-reads content it did not send itself
-(`hooks/useOutsideContent.js`).
+(`hooks/useOutsideContent.js`). The built-in Timeline of the space is
+not a file: Chat lists, reads and changes it under the fixed path
+`BUILT_IN_TIMELINE` (`timelineState.js`), Apply writes it through
+`workspaceStore.update` and Undo puts back `undo.timeline`.
 
 **Standing rule: Chat keeps up with the app.** A feature that adds
 information to the store gets a lookup in `LOOKUPS` (or is covered by
