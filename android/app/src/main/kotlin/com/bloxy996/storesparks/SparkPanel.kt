@@ -251,7 +251,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         setText(prefs.getString("draftTagInput", ""))
     }
     var tags = SparkQueue.draftTags(context)
-    val recentTags = SparkQueue.recentTags(context).toMutableList()
+    var recentTags = SparkQueue.recentTags(context)
     val tagChips = LinearLayout(context)
     val tagScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
@@ -287,6 +287,18 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
             }
         }
         tagScroll.visibility = if (tagChips.childCount == 0) View.GONE else View.VISIBLE
+    }
+    fun syncTags() {
+        val nextTags = SparkQueue.draftTags(context)
+        val nextRecent = SparkQueue.recentTags(context)
+        val chipsChanged = nextTags != tags || nextRecent != recentTags
+        tags = nextTags
+        recentTags = nextRecent
+        val draft = prefs.getString("draftTagInput", "").orEmpty()
+        if (draft != tagInput.text.toString()) {
+            tagInput.setText(draft)
+            tagInput.setSelection(draft.length)
+        } else if (chipsChanged) showTags()
     }
     fun addTags() {
         tags = SparkQueue.cleanTags(tags + tagInput.text.toString().split(','))
@@ -402,6 +414,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     }
     panel.watching = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "draftFiles" || key == "recordEnded") panel.post { showAttached(); showTools() }
+        if (key == "draftTags" || key == "draftTagInput" || key == "recentTags") panel.post { syncTags() }
         // Text shared to the app while this panel is open (SparkShareActivity).
         if (key == "draftText") panel.post {
             val draft = prefs.getString("draftText", "").orEmpty()
@@ -415,6 +428,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         override fun onViewAttachedToWindow(v: View) {
             prefs.registerOnSharedPreferenceChangeListener(panel.watching)
             showAttached()
+            syncTags()
             tick.run()
         }
 
@@ -448,13 +462,9 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         val count = SparkQueue.add(context, text.text.toString(), where, selectedTags)
         if (count == 0) return false
         SparkQueue.rememberCategory(context, where)
-        tags = emptyList()
-        recentTags.clear()
-        recentTags.addAll(SparkQueue.recentTags(context))
-        tagInput.text.clear()
+        syncTags()
         text.setText("")
         showChips()
-        showTags()
         showStatus(if (count == 1) context.getString(R.string.panel_saved) else context.getString(R.string.panel_saved_many, count))
         return true
     }
