@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, Fragment, cloneElement, isValidElement } from 'react';
 
-import { IconCheck, IconChevronDown, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile } from '../../components/icons.jsx';
+import { IconCheck, IconChevronDown, IconCopy, IconFolder, IconListTree, IconLoader, IconMessage, IconPlus, IconSliders, IconUndo, IconZap, IconFile, IconChartBar } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED, runSimilarityJob } from '../../lib/similarity.js';
@@ -10,6 +10,7 @@ import { MAX_MEDIA_BYTES, mediaSize, readChatMedia } from './chatMedia.js';
 import { chatMediaKind } from './chatMediaKinds.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
+import { ClaudeUsage } from './ClaudeUsage.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
@@ -411,7 +412,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       return next;
     });
   };
-  const [sideTab, setSideTab] = useState(''); // '', 'chats' or 'scope'
+  const [sideTab, setSideTab] = useState(''); // '', 'chats', 'scope' or 'usage'
   const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
   const [mention, setMention] = useState(null); // { query, start, index } while "@…" is being typed
@@ -430,8 +431,8 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     savedFor = storeId;
     savedChat = chat;
     const el = listRef.current;
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
-  }, [messages, status, chat]);
+    if (el && sideTab !== 'usage' && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages, status, chat, sideTab]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
   // Saves the conversation to Drive once it has an answer, and again after
@@ -1045,9 +1046,10 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     setMention(m ? { ...m, index: 0 } : null);
   };
 
+  const showUsage = sideTab === 'usage';
   return (
-    <div className={`chat-page ${sideTab ? 'with-side' : ''}`}>
-      <div className="chat-main">
+    <div className={`chat-page ${sideTab && !showUsage ? 'with-side' : ''}`}>
+      <div className={`chat-main${showUsage ? ' show-claude-usage' : ''}`}>
       <div className="chat-header">
         <IconMessage size={14} />
         <span className="chat-title" title={chat.title || 'Chat'}>{chat.title || 'Chat'}</span>
@@ -1060,10 +1062,14 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         <button className="ui-btn ghost chat-model-btn" onClick={() => onOpenSettings('chat')} disabled={!!status} title={`${provider.label}: model, key and request settings (opens Settings)`}>
           <IconSliders size={13} /> <span className="chat-model-name">{cfg.model ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1) : 'Model'}</span>
         </button>
+        <button className={`ui-btn ghost ${showUsage ? 'active' : ''}`} onClick={() => setSideTab((t) => (t === 'usage' ? '' : 'usage'))} aria-label="Claude usage" aria-expanded={showUsage} title="Claude usage tracker">
+          <IconChartBar size={14} /> <span className="chat-hdr-label">Claude usage</span>
+        </button>
         <button className="ui-btn ghost" onClick={() => startChat({})} disabled={!messages.length} title="Start a new chat (this one stays in Chats)">
           <IconPlus size={13} /> <span className="chat-hdr-label">New</span>
         </button>
       </div>
+      <ClaudeUsage shown={showUsage} onClose={() => setSideTab('')} />
       <LimitBars service={provider.label} entry={limits[settings.provider]} />
       {saveError && <div className="chat-result error chat-save-error">{saveError}</div>}
       <div
@@ -1245,7 +1251,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         </div>
       </div>
       </div>
-      {sideTab && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} chats={chats.list} currentChatId={chat.id} onOpenChat={async (c) => { await openChat(c); if (window.innerWidth <= 720) setSideTab(''); }} onRenameChat={renameChat} onDeleteChat={deleteChat} />}
+      {sideTab && !showUsage && <ChatSidebar tab={sideTab} onTab={setSideTab} onClose={() => setSideTab('')} roots={roots} ticks={ticks} onTicks={changeTicks} chats={chats.list} currentChatId={chat.id} onOpenChat={async (c) => { await openChat(c); if (window.innerWidth <= 720) setSideTab(''); }} onRenameChat={renameChat} onDeleteChat={deleteChat} />}
     </div>
   );
 }

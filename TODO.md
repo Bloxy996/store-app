@@ -41,6 +41,11 @@ _(none)_
 
 ## Verify
 
+- **Chat: Claude usage tracker.** Checked in Chrome with the Chat view mounted without OAuth, at desktop and 390px widths. No live Claude account or browser alert delivery was checked.
+  1. Open Chat → Claude usage. Add an email and plan, edit its notes, and select Start session. It stays Available and shows the five-hour window.
+  2. Select Hit limit, paste `5-hour limit reached - resets 3:00 PM`, and read the reset from the notice. Confirm or correct the local time before saving. Record a weekly limit on another account and check that the soonest available is first.
+  3. Reload to confirm the rows and notes remain. Export a backup, delete an account, and import the backup to restore it.
+
 - **Columns side by side while editing.** Checked in Chrome using the note editor with a sample note: three columns shared one row, their syntax stayed dim, and typing in the middle column updated only that column's Markdown. Undo and editing an empty first column also worked. Not checked: real Drive, phone width, Safari, or Firefox.
   1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
   2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.
