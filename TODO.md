@@ -35,8 +35,6 @@ A task lives in exactly one section; verified tasks are deleted.
   cards or add file and link cards,
   reorder spark categories, move things between spaces (General, Drafts,
   a game), or look up and change more than the space it is in.
-- **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
-  imports, alongside its existing `.mid` export.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
@@ -58,6 +56,10 @@ _(none)_
 
 ## Verify
 
+- **Song editor: MIDI import.** Run in Chromium on the local app with stand-in auth and Drive: a `.mid` with four instruments imported at 128 BPM with four editable blocks; notes appeared in the piano and drum grids, the existing audio take stayed, and Undo restored the previous arrangement. Not run: a real vault or phone width.
+  1. Open a song (or use sidebar + → New song), click Import MIDI, and choose a `.mid` file.
+  2. Check the BPM and blocks on the timeline. Select an imported pattern to see its notes; select the drums pattern, if present, to see its hits.
+  3. Click Undo or press Ctrl+Z. The previous BPM and arrangement return, and any existing audio takes stay attached.
 - **Chat changes timelines.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: events and a branching track added to General's built-in timeline (an event on a track that does not exist refused, the rest applied), an event changed, one deleted, a track renamed, a loop refused, Undo; and a new `.timeline` file with two events. Not run: a real model, your real store, a game's timeline, phone width.
   1. Chat: "add three events about <something> to the timeline, in order". The proposal lists Add event lines on Timeline.builtin; Apply, then open Timeline: the events are there, one after another. Undo removes them.
   2. Ask it to add a track branching off one of the events and put an event on it; then to move an event's date.
