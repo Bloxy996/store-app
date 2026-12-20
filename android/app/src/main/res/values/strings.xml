@@ -20,6 +20,9 @@
     <string name="panel_title">New spark</string>
     <string name="panel_text_hint">Write anything. Each line is its own spark.</string>
     <string name="panel_category_hint">Category (blank goes to the Inbox)</string>
+    <string name="panel_tags_hint">Tags (comma-separated)</string>
+    <string name="panel_add_tag">Add tag</string>
+    <string name="panel_remove_tag">Remove tag %1$s</string>
     <string name="panel_save">Save</string>
     <string name="panel_save_new">Save + new</string>
     <string name="panel_more">More</string>

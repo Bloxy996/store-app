@@ -179,8 +179,11 @@ class SparkAccessibilityService : AccessibilityService() {
         bubble = view
     }
 
-    private fun openPanel() {
-        if (panel != null) return
+    fun openPanel() {
+        panel?.let {
+            it.focusText()
+            return
+        }
         val screen = resources.displayMetrics
         val view = buildSparkPanel(this) { closePanel() }
         val width = minOf(screen.widthPixels - px(24), px(420))
