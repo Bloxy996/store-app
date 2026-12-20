@@ -81,6 +81,7 @@ function editableColumns(editorExtensions, onSelectionChange) {
         cell.className = 'cm-column-editor';
         return new EditorView({
           parent: cell,
+          root: outer.root,
           doc: text,
           extensions: [
             keymap.of([
