@@ -7,6 +7,7 @@ import { CanvasToolbar } from './CanvasToolbar.jsx';
 import { CANVAS_COLORS, CANVAS_SHAPES, CANVAS_SHAPE_LABELS, CANVAS_CONNECT_NEAR_PX, CANVAS_GRID_SIZE, CANVAS_MIN_H, CANVAS_MIN_W, CANVAS_MOVE_THRESHOLD, CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, canvasHitTest, canvasNearestSide, canvasNodeRect, canvasNodesNear, canvasOppositeSide, canvasSideAnchor, canvasSnap, parseCanvasContent, serializeCanvasState } from './canvasState.js';
 import { clamp } from '../../lib/mathUtils.js';
 import { uid } from '../../lib/paneTree.js';
+import { useOutsideContent } from '../../hooks/useOutsideContent.js';
 import { opensInEditorPane } from '../../lib/vaultConfig.js';
 
 
@@ -51,33 +52,36 @@ function CanvasView({ file, content, onChange, handlers, linkIndex, loading, all
   const pointersRef = useRef(new Map());
   const loadedOnceRef = useRef(!loading);
 
-  // The buffer starts empty while Drive is still fetching content (see
-  // ensureFileLoaded in App) — this component mounts once per open tab, so
-  // it re-syncs its local state the first time real content actually
-  // arrives, then leaves local edits alone from then on (same "local state
-  // is the source of truth once loaded" rule DatabaseView uses).
-  useEffect(() => {
-    if (!loading && !loadedOnceRef.current) {
-      loadedOnceRef.current = true;
-      history.current = { past: [], future: [] };
-      setState(parseCanvasContent(content));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading]);
-
   // Undo/redo: whole-document snapshots, one per commit (a drag commits once, on pointer-up).
   const stateRef = useRef(state);
   stateRef.current = state;
   const history = useRef({ past: [], future: [] });
   const [, setHistoryTick] = useState(0);
+  // This component mounts once per open tab and its local state is the
+  // source of truth, except for content it did not send itself: the file
+  // arriving from Drive after an empty start (see ensureFileLoaded in App),
+  // and a change written from outside (Chat's card and arrow commands),
+  // which becomes one more step the board's own undo can take back.
+  const sent = useOutsideContent(content, loading, (text) => {
+    history.current = loadedOnceRef.current ? { past: [...history.current.past.slice(-(CANVAS_HISTORY_LIMIT - 1)), stateRef.current], future: [] } : { past: [], future: [] };
+    loadedOnceRef.current = true;
+    setEditingId(null);
+    setState(parseCanvasContent(text));
+    setHistoryTick((t) => t + 1);
+  });
+  useEffect(() => {
+    if (!loading) loadedOnceRef.current = true;
+  }, [loading]);
   const apply = useCallback(
     (next) => {
       stateRef.current = next;
       setState(next);
-      onChange(serializeCanvasState(next));
+      const text = serializeCanvasState(next);
+      sent(text);
+      onChange(text);
       setHistoryTick((t) => t + 1);
     },
-    [onChange]
+    [onChange, sent]
   );
   const commit = useCallback(
     (updater) => {

@@ -39,10 +39,16 @@ function databaseText(content, ids) {
 }
 
 // Each card's text, then the arrows between cards. `nameOf(fileId)` names a file card.
-function canvasText(content, nameOf) {
+// With `ids`, each card and arrow carries the ids the edit commands (fileEdits.js) need.
+function canvasText(content, nameOf, ids) {
   const { nodes, edges } = parseCanvasContent(content);
   const text = (n) => (n.type === 'text' ? String(n.text || '').trim() : n.type === 'file' ? `File: ${nameOf(n.file) || 'a file'}` : n.type === 'link' ? `Link: ${n.url || ''}` : n.label ? `Group: ${n.label}` : '');
   const short = new Map(nodes.map((n) => [n.id, one(text(n)).slice(0, 80)]));
+  if (ids) {
+    const cards = nodes.map((n) => `Card ${n.id}${n.shape ? ` (${n.shape})` : ''}\n${text(n) || '(empty)'}`);
+    const arrows = edges.filter((e) => short.has(e.fromNode) && short.has(e.toNode)).map((e) => `Arrow from ${e.fromNode} to ${e.toNode}${e.label ? ` (${one(e.label)})` : ''}`);
+    return [...cards, arrows.join('\n')].filter(Boolean).join('\n\n');
+  }
   const cards = nodes.map(text).filter(Boolean);
   const arrows = edges.filter((e) => short.get(e.fromNode) && short.get(e.toNode)).map((e) => `"${short.get(e.fromNode)}" leads to "${short.get(e.toNode)}"${e.label ? ` (${one(e.label)})` : ''}`);
   return [...cards, arrows.join('\n')].filter(Boolean).join('\n\n');
@@ -86,7 +92,7 @@ function wrapLongLines(text) {
 }
 
 function fileText(kind, content, nameOf = () => '', { ids = false } = {}) {
-  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf) : kind === 'timeline' ? timelineText(content) : '';
+  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf, ids) : kind === 'timeline' ? timelineText(content) : '';
   return wrapLongLines(text);
 }
 

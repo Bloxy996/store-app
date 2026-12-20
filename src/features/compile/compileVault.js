@@ -153,7 +153,25 @@ To add a column, use <column> with a name and a type: text, text_multiline, numb
 <column path="vault/Projects/Tasks.base" name="Priority" to="Urgency" />
 
 To make a new database, use an empty <create> whose path ends in .base. It starts with one text column, Name; add the others with <column>, then the rows, in the same reply.
-<create path="vault/Projects/Tasks.base"></create>`;
+<create path="vault/Projects/Tasks.base"></create>
+
+Boards (.canvas) and flowcharts (.flow) are changed by card and arrow, never with <update>. Read the file first with <lookup name="read" path="…" />: it lists each card with its id and each arrow.
+To add a card, use <card> with its text. The app places it; you never give positions. "after" names an existing card (by its id, or by its whole text for a card added earlier in the same reply): the new card is put beside it with an arrow from it, and "label" labels that arrow. "shape" is card, rect, round (start or end), diamond (decision), ellipse or note.
+<card path="vault/Design/Loop.canvas" shape="round">Start</card>
+<card path="vault/Design/Loop.canvas" after="Start" shape="diamond" label="then">Is the player alive?</card>
+
+To change a card's text or shape, give its id.
+<card path="vault/Design/Loop.canvas" id="node-abc-1">New text</card>
+
+To delete a card and its arrows, use <delete-card>.
+<delete-card path="vault/Design/Loop.canvas" id="node-abc-1" />
+
+To add an arrow between two cards, or change its label, use <arrow>; to remove one, <delete-arrow>. "from" and "to" are card ids, or the whole text of a card.
+<arrow path="vault/Design/Loop.canvas" from="node-abc-1" to="node-abc-2" label="yes" />
+<delete-arrow path="vault/Design/Loop.canvas" from="node-abc-1" to="node-abc-2" />
+
+To make a new board or flowchart, use an empty <create> whose path ends in .canvas, then add its cards in the same reply; give the cards shapes for a flowchart.
+<create path="vault/Design/Loop.canvas"></create>`;
 
 // `files`: [{ path, content }]. CDATA keeps every note's raw content
 // (including its own literal `<`/`&`/wikilinks) safe without per-character
@@ -195,8 +213,11 @@ function trimXmlBlockText(text) {
 // is content, not the end. Walks forward only (a block with no closing tag,
 // as in a reply cut off mid-command, is skipped), so a long reply can't
 // stall the way one backtracking regex over the whole block did.
+// A tag's attributes: a ">" inside a quoted value (label="score > 10") does not end the tag.
+// A quote only opens a value right after "=", so a stray apostrophe cannot run on into the next command.
+const ATTRS = `(?:=\\s*"[^"]*"|=\\s*'[^']*'|[^>])`;
 function findBlocks(text, names) {
-  const open = new RegExp(`<(${names.join('|')})\\b([^>]*)>`, 'g');
+  const open = new RegExp(`<(${names.join('|')})\\b(${ATTRS}*)>`, 'g');
   const out = [];
   let m;
   while ((m = open.exec(text))) {
@@ -226,11 +247,17 @@ const ACTION_TAGS = [
   ['delete-spark', ['id']],
   ['dictionary', ['word']],
   ['delete-row', ['path', 'id']],
-  ['column', ['path', 'name', 'type', 'options', 'to']]
+  ['column', ['path', 'name', 'type', 'options', 'to']],
+  ['delete-card', ['path', 'id']],
+  ['arrow', ['path', 'from', 'to', 'label']],
+  ['delete-arrow', ['path', 'from', 'to']]
 ];
 // Commands with a text body: [tag, attributes]. Parsed into `actions` as { type, ...attributes, body }.
-const BODY_TAGS = [['row', ['path', 'id']]];
-const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b([^>]*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
+const BODY_TAGS = [
+  ['row', ['path', 'id']],
+  ['card', ['path', 'id', 'shape', 'after', 'label']]
+];
+const ACTION_RE = new RegExp(`<(${ACTION_TAGS.map((t) => t[0]).join('|')})\\b(${ATTRS}*?)\\/?>(?:\\s*<\\/\\1\\s*>)?`, 'g');
 // <edit-spark> with no content (only attributes change).
 const EDIT_SPARK_EMPTY_RE = /<edit-spark\b([^>]*?)\/>/g;
 

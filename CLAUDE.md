@@ -450,12 +450,15 @@ single-tag ones are `ACTION_TAGS`, those with a text body `BODY_TAGS`,
 both parsed into `actions`), carried out
 and undone by `App.jsx`'s `applyCompiledChanges` /
 `undoAppliedChanges`. Structured files are changed by small commands
-(`<row>`, `<delete-row>`, `<column>` for a database), never rewritten
+(`<row>`, `<delete-row>`, `<column>` for a database; `<card>`,
+`<delete-card>`, `<arrow>`, `<delete-arrow>` for a board or flowchart,
+which places new cards itself), never rewritten
 whole: `lib/fileEdits.js`'s `editFile(kind, content, action)` is pure,
 returns the new content or throws the reason, and Apply writes each file
 once and undoes it like a note update. The `read` lookup shows the ids
 those commands name (`fileText`'s `ids` option). An open `DatabaseView`
-re-reads content it did not send itself.
+or `CanvasView` re-reads content it did not send itself
+(`hooks/useOutsideContent.js`).
 
 **Standing rule: Chat keeps up with the app.** A feature that adds
 information to the store gets a lookup in `LOOKUPS` (or is covered by
@@ -555,7 +558,7 @@ src/
 
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
-    useClickOutside.js, useFrontmatterSchema.js, useAppUpdate.js,
+    useClickOutside.js, useOutsideContent.js, useFrontmatterSchema.js, useAppUpdate.js,
     useOfflineSync.js, useSparks.js, useSparkSimilarity.js, useWorkspace.js
 
   components/                       — generic View pieces: icons.jsx, DropdownMenu.css,

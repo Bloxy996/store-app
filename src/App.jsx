@@ -755,7 +755,7 @@ export default function App() {
         });
       }
 
-      // A file the reply meant to make new and could not: the rows meant for it are not put in the file already there.
+      // A file the reply meant to make new and could not: the rows or cards meant for it are not put in the file already there.
       const notMade = new Set();
       const made = new Set();
       for (const given of creates) {
@@ -768,7 +768,7 @@ export default function App() {
           continue;
         }
         const { parentPath, rawName } = splitNotePath(create.path);
-        // A database is made empty; its columns and rows come from the commands after it.
+        // A database or board is made empty; what goes in it comes from the commands after it.
         const madeKind = classifyKind(rawName);
         const empty = emptyFile(madeKind, rawName.replace(/\.[^.]+$/, ''));
         const parentId = folderIdForPath(folders, scope.rootId, parentPath);
@@ -887,7 +887,7 @@ export default function App() {
       const editsByFile = new Map();
       for (const a of actions.filter((x) => isFileEdit(x.type))) {
         const item = itemAt(a.path);
-        const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : ''}`;
+        const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`;
         if (notMade.has(full(a.path))) results.push({ path: label, ok: false, message: 'Skipped — this was for a new file, and a file of that name is already there' });
         else if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
         else editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label }]);

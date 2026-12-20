@@ -603,7 +603,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         } catch {
           unread++;
         }
-        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}${d.doc === 'database' ? ', changed by row and column' : ', read-only'})`, content: text });
+        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}${d.doc === 'database' ? ', changed by row and column' : d.doc === 'timeline' ? ', read-only' : ', changed by card and arrow'})`, content: text });
       });
       step('docs', `Read ${docs.length.toLocaleString()} database, board, flowchart and timeline file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
     }
