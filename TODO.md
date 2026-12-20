@@ -34,6 +34,11 @@ _(none)_
   1. Open Music segments, create and audition a phrase, add custom tags, and try Sound and Similar to selected sorting.
   2. Open a song, select that segment and place it on two tracks. Add a volume Swell to one clip and a Speed ramp to the other; play and reopen the song to compare them.
 
+- **Chat: Claude usage tracker.** Checked in Chrome with the Chat view mounted without OAuth, at desktop and 390px widths. No live Claude account or browser alert delivery was checked.
+  1. Open Chat → Claude usage. Add an email and plan, edit its notes, and select Start session. It stays Available and shows the five-hour window.
+  2. Select Hit limit, paste `5-hour limit reached - resets 3:00 PM`, and read the reset from the notice. Confirm or correct the local time before saving. Record a weekly limit on another account and check that the soonest available is first.
+  3. Reload to confirm the rows and notes remain. Export a backup, delete an account, and import the backup to restore it.
+
 - **Chat edits anything the user can edit.** Checked in desktop Chrome
   with stand-in Drive and model: proposed and applied vector, song and
   spark edits, and opened the drawing and song side by side. Not checked:
