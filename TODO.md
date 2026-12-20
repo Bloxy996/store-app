@@ -14,21 +14,9 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Columns side by side while editing.** In a note's editing view, the
-  columns of a `:::columns-N` block should sit side by side, as they do in
-  reading view, with the text in them still editable as markdown and
-  their own syntax still shown greyed. Today they are boxed one under
-  the other.
-- **Song editor: MIDI import.** The music editor should take MIDI (`.mid`)
-  imports, alongside its existing `.mid` export.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
-- **Song editor: your own instruments.** Upload your own instruments and
-  use them in a song.
-- **Video sparks: Similar, Sort, Place and Dedupe.** Image and audio
-  sparks have them; video would need frames sampled for the picture
-  model, or a third model.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -63,6 +51,25 @@ _(none)_
      Apply, check both changes, then Undo.
   3. From General, ask Chat to look up Drafts and move a note there.
      Check that Chat can read it in Drafts, then Undo the move.
+- **Columns side by side while editing.** Checked in Chrome using the note editor with a sample note: three columns shared one row, their syntax stayed dim, and typing in the middle column updated only that column's Markdown. Undo and editing an empty first column also worked. Not checked: real Drive, phone width, Safari, or Firefox.
+  1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
+  2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.
+  3. Switch to reading view and check that the note still renders the same columns, with only the Markdown edits you kept.
+
+- **Song editor: MIDI import.** Run in Chromium on the local app with stand-in auth and Drive: a `.mid` with four instruments imported at 128 BPM with four editable blocks; notes appeared in the piano and drum grids, the existing audio take stayed, and Undo restored the previous arrangement. Not run: a real vault or phone width.
+  1. Open a song (or use sidebar + → New song), click Import MIDI, and choose a `.mid` file.
+  2. Check the BPM and blocks on the timeline. Select an imported pattern to see its notes; select the drums pattern, if present, to see its hits.
+  3. Click Undo or press Ctrl+Z. The previous BPM and arrangement return, and any existing audio takes stay attached.
+
+- **Song editor: your own instruments.** Not checked against real Drive.
+  1. In a song, choose Upload instrument and pick a short audio sample.
+     Set Sample pitch to the original note, then draw notes in the new
+     pattern and play it.
+  2. Place the pattern on the timeline and play the song. Use the + button
+     beside the instrument to make another pattern with the same sample.
+  3. Reopen the song and play it again. Export MIDI: the custom notes are
+     present as piano, without the sample audio.
+
 - **Chat reads images, songs and audio.** Checked in Chrome with local
   fixtures and a scripted model that verified the images, WAV excerpts and
   scores it received. Not checked: a live model, real Drive or phone width.
@@ -73,6 +80,7 @@ _(none)_
   3. With an audio-capable Chat model, ask about an audio file and an audio
      spark. Ask for a clip starting later and check the lookup under How
      this was answered.
+
 - **Sparks app: add tags to new captures.** Checked the panel and offline
   queue on an Android 14 emulator, and the server's inbox format with a
   stubbed Drive. Not checked: phone-to-server sync or real Google Drive.
@@ -81,6 +89,7 @@ _(none)_
   2. Focus the tags field and reuse the remaining tag from the suggestions.
   3. Once the phone syncs, open the site's Sparks Inbox and check that the
      saved spark shows only the tag you kept.
+
 - **Chat changes timelines.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: events and a branching track added to General's built-in timeline (an event on a track that does not exist refused, the rest applied), an event changed, one deleted, a track renamed, a loop refused, Undo; and a new `.timeline` file with two events. Not run: a real model, your real store, a game's timeline, phone width.
   1. Chat: "add three events about <something> to the timeline, in order". The proposal lists Add event lines on Timeline.builtin; Apply, then open Timeline: the events are there, one after another. Undo removes them.
   2. Ask it to add a track branching off one of the events and put an event on it; then to move an event's date.
@@ -130,6 +139,12 @@ _(none)_
   3. Add a picture a second time, or a resized copy: Dedupe offers to remove 1.
   4. Audio view: Sort, then Similar with a word for a sound ("drums").
   5. Add new pictures to a sorted list: Place N puts them among the others.
+
+- **Video sparks: Similar, Sort, Place and Dedupe.** Run in Chrome on the local app with a stand-in backend (six generated WebM clips and the real picture model): Sort grouped the cat videos, Similar ranked the wave video first, Place put a beach video next to the waves, and Dedupe offered to remove one half-size re-encoded copy. Not run: Chat's `media` lookup, camera or screen recordings, longer clips, the real store on Drive, phone width.
+  1. Sparks, a category with several video sparks, Video view: Sort. Videos that look alike end up next to each other. The first time waits for the picture model.
+  2. Type a description of what one clip shows (not its caption) in the filter box and press Similar: the best fits come first.
+  3. Clear the filter and add a video spark to the sorted list. Place 1 puts the new spark near videos that look like it without moving the others relative to one another.
+  4. Add a resized or re-encoded copy of a video. Dedupe offers to remove 1; confirm and check that one spark remains for the pair.
 
 - **Chat: outside links checked before Apply.** Run in Chrome on the local app with a stand-in backend, a scripted stand-in model and a stand-in for the check's reply: three links proposed, one reported missing and taken out of the changes, one "could not be checked", one "Loads", then Apply. The server's check itself was run by hand against real sites (Wikipedia, MDN, GitHub, a missing page, a made-up site, localhost and private addresses refused). Not run: the two together signed in with Google, a real model, phone width.
   1. Signed in with Google, in Chat ask: "add outside links for unfamiliar terms in @[[a note]]".
@@ -187,11 +202,10 @@ _(none)_
   3. A small file (under 4 MB) still uploads.
 
 - **Drop files and folders on the file tree to upload them.** Run in Chrome on the local app: a folder with folders three deep (one empty) and a loose file dragged from a file manager onto a folder, and onto a file at the top level; all folders and files appeared in place and the bar counted 13 of 13. The upload request itself was replaced by a stand-in (the test backend has no Google sign-in), so try one real drop while signed in with Google.
-- **Tables, tabs and columns are laid out while editing.** Run in Chrome on the local app with one note holding a table, a tabs block and a 3-column block: pipes of every table row measured at the same positions, tabs and columns boxed, note text unchanged.
+- **Tables and tabs are laid out while editing.** Run in Chrome on the local app: pipes of every table row measured at the same positions, tabs boxed, note text unchanged.
   1. In a note's editing view, type a table with cells of different lengths: the pipes line up in every row, the pipes and the `---` row stay grey, and the text in the file has no added spaces (check in reading view or on Drive).
   2. Type a `:::tabs` block with two `:::tab Name` lines: each tab's lines are boxed under its name line.
-  3. Type a `:::columns-3` block with three `:::column` lines: each column is boxed, about a third of the width, labelled "column 1 of 3" and so on, one under the other.
-  4. Not checked: a phone-width screen (a wide table does not wrap, it scrolls sideways), Safari and Firefox, a non-fixed-width editor font.
+  3. Not checked: a phone-width screen (a wide table does not wrap, it scrolls sideways), Safari and Firefox, a non-fixed-width editor font.
 
 - **Vector text follows its four corners.** Run in Chrome on the local app: a text box with two corners dragged draws inside its outline (before the fix it drew as a smear elsewhere), and Right / Bottom alignment moves the words.
   1. In a `.vec` file, press T, drag a box, type a sentence. Press V and drag one corner: the words stay inside the four corners and lean with the shape.
