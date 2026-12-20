@@ -205,8 +205,15 @@ function createSongAudio() {
       if (ctx.state === 'suspended') ctx.resume();
       stop();
       const start = fromStep >= totalSteps ? 0 : fromStep;
-      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, firstStep: start, i: notes.findIndex((n) => n.step >= start), t0: ctx.currentTime + 0.06 - start * stepSeconds(bpm) };
+      const sec = stepSeconds(bpm);
+      const startAt = ctx.currentTime + 0.06;
+      run = { bus: makeBus(), notes, bpm, totalSteps, loop, synth, samples, onEnd, firstStep: start, i: notes.findIndex((n) => n.step >= start), t0: startAt - start * sec };
       if (run.i === -1) run.i = notes.length;
+      for (let i = 0; i < run.i; i += 1) {
+        const n = notes[i];
+        const remaining = n.step + n.len - start;
+        if (remaining > 0 && n.instrument !== 'drums') playNote(n, startAt, remaining * sec, synth, samples, run.bus);
+      }
       timer = setInterval(tick, TICK_MS);
       tick();
     },
