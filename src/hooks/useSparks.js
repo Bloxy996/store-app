@@ -49,9 +49,6 @@ function useSparks(token, folder, sync) {
   // Cached across renders so a second capture in the same session doesn't
   // re-resolve folder/file ids; reset whenever the vault folder changes.
   const idsRef = useRef({ folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null });
-  // The list as last saved, for work that finishes after a render.
-  const sparksRef = useRef(sparks);
-  sparksRef.current = sparks;
   // The inbox files last folded in.
   const inboxSeenRef = useRef('');
   const [inboxRetry, setInboxRetry] = useState(0);
@@ -148,20 +145,33 @@ function useSparks(token, folder, sync) {
   }, [token]);
 
   const persist = useCallback(
-    async (nextSparks, captureBase = null) => {
+    async (nextSparks, { capture = false } = {}) => {
+      const gen = storeGenRef.current;
       const { sparkFileId } = await ensureSparkFile();
       // This rewrites spark.txt whole, so first take in whatever changed on
       // Drive since this tab's copy (another tab, another device).
       const raw = await driveGetFileContent(token, sparkFileId);
-      const next = captureBase
-        ? reconcileSparks(captureBase, nextSparks, readSparks(raw), { capture: true })
-        : raw === lastRawRef.current ? nextSparks : reconcileSparks(readSparks(lastRawRef.current), nextSparks, readSparks(raw));
-      const body = serializeSparkFile(next);
-      if (!captureBase || body !== raw) await driveUpdateFileContent(token, sparkFileId, body);
+      if (capture && storeGenRef.current !== gen) return { added: [], report: [] };
+      let checked;
+      let next;
+      if (capture) {
+        const base = readSparks(raw);
+        const knownIds = new Set(base.map((s) => s.id));
+        checked = dedupeCapture(base, nextSparks.filter((s) => !knownIds.has(s.id)));
+        next = [...checked.sparks, ...checked.added];
+      } else {
+        next = raw === lastRawRef.current ? nextSparks : reconcileSparks(readSparks(lastRawRef.current), nextSparks, readSparks(raw));
+      }
+      const changed = !checked || checked.updated || checked.added.length > 0;
+      const body = changed ? serializeSparkFile(next) : raw;
+      if (changed) {
+        await driveUpdateFileContent(token, sparkFileId, body);
+        if (capture && storeGenRef.current !== gen) return { added: [], report: [] };
+        clearLegacySortedCategories();
+      }
       lastRawRef.current = body;
-      clearLegacySortedCategories();
-      sparksRef.current = next;
       setSparks(next);
+      return checked;
     },
     [token, ensureSparkFile]
   );
@@ -196,19 +206,10 @@ function useSparks(token, folder, sync) {
       try {
         const byId = new Map();
         for (const id of fileIds) parseSparkFile(await driveGetFileContent(token, id)).forEach((s) => byId.set(s.id, s));
-        // Fold into what Drive holds now, not this tab's copy: another
-        // device may have folded earlier files since this tab loaded. A
-        // failed read stops here, before any write.
-        const sparkFileId = idsRef.current.sparkFileId;
-        const raw = sparkFileId ? await driveGetFileContent(token, sparkFileId) : null;
         // The store was switched while reading: not this store's sparks.
         if (storeGenRef.current !== gen) return;
-        const base = raw === null ? sparksRef.current : readSparks(raw);
-        if (raw !== null) lastRawRef.current = raw;
-        const have = new Set(base.map((s) => s.id));
-        const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
-        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added], base);
-        else setSparks(base);
+        if (byId.size) await persist(Array.from(byId.values()), { capture: true });
+        if (storeGenRef.current !== gen) return;
         for (const id of fileIds) await driveTrashItem(token, id);
       } finally {
         setBusy(false);
@@ -268,11 +269,7 @@ function useSparks(token, folder, sync) {
         const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles) : [];
         const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags });
         if (!newSparks.length) return { added: [], report: [] };
-        // Lines that are already sparks are reported, not added again.
-        // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
-        const base = sparksRef.current;
-        const checked = dedupeCapture(base, newSparks);
-        if (checked.added.length || checked.updated) await persist([...checked.sparks, ...checked.added], base);
+        const checked = await persist(newSparks, { capture: true });
         return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');
@@ -281,7 +278,7 @@ function useSparks(token, folder, sync) {
         setBusy(false);
       }
     },
-    [sparks, persist, uploadSparkImages]
+    [persist, uploadSparkImages]
   );
 
   const deleteSpark = useCallback(

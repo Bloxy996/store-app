@@ -241,26 +241,17 @@ function dedupeCapture(existing, fresh) {
 // Three-way merge by spark id, for saving a list when spark.txt changed on
 // Drive since this tab read it. `base` is what this tab last read or wrote,
 // `mine` the list being saved, `theirs` what Drive holds now. This tab's
-// edits and deletes win; everything it left alone follows Drive. A duplicate
-// capture only adds its new tags and improves text that has not changed.
-function reconcileSparks(base, mine, theirs, { capture = false } = {}) {
+// edits and deletes win; everything it left alone follows Drive.
+function reconcileSparks(base, mine, theirs) {
   const line = (s) => serializeSparkFile([s]);
-  const baseById = new Map(base.map((s) => [s.id, s]));
+  const baseById = new Map(base.map((s) => [s.id, line(s)]));
   const theirsById = new Map(theirs.map((s) => [s.id, s]));
   const mineIds = new Set(mine.map((s) => s.id));
   const out = [];
   mine.forEach((s) => {
-    const before = baseById.get(s.id);
-    const untouched = before && line(before) === line(s);
+    const untouched = baseById.get(s.id) === line(s);
     const theirSpark = theirsById.get(s.id);
-    if (capture && before && !untouched) {
-      if (!theirSpark) return;
-      const previousTags = new Set((before.tags || []).map((tag) => tag.toLowerCase()));
-      const newTags = (s.tags || []).filter((tag) => !previousTags.has(tag.toLowerCase()));
-      const merged = addSparkTags(theirSpark, newTags);
-      if (theirSpark.text === before.text) merged.text = s.text;
-      out.push(merged);
-    } else if (!theirSpark) {
+    if (!theirSpark) {
       if (!untouched) out.push(s);
     } else out.push(untouched ? theirSpark : s);
   });
