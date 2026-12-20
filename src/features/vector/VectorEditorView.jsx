@@ -7,7 +7,6 @@ import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { useOutsideContent } from '../../hooks/useOutsideContent.js';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
 import { CanvasFilePickerModal } from '../canvas/CanvasFilePickerModal.jsx';
-import { Vector3DView } from './Vector3DView.jsx';
 import { VectorToolRail, VectorToolbar } from './VectorToolbar.jsx';
 import {
   DEFAULT_CIRCLE_FILL,
@@ -243,7 +242,6 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // guide for 0px-weight edges/circles, selection UI) so the canvas reads
   // exactly like the exported SVG. Edit mode is the default.
   const [viewModeOn, setViewMode] = useState(false);
-  const [mode3D, setMode3D] = useState(false);
   const [playing, setPlaying] = useState(false);
   // Playback is look-only, like View mode: an edit begun on one frame must
   // not land on the frame that happens to be showing when it finishes.
@@ -689,7 +687,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [loading, mode3D, zoomBy]);
+  }, [zoomBy]);
 
   // ---------------------------------------------------------------------
   // Selection helpers — clicking a grouped vertex selects the whole group
@@ -2100,38 +2098,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     );
   }
 
-  if (mode3D) {
-    return (
-      <Vector3DView
-        doc={doc}
-        title={file.name || doc.title}
-        layerId={safeActiveLayerId}
-        onSelectLayer={setActiveLayerId}
-        onCommit={commitState}
-        onBack={() => setMode3D(false)}
-        onUndo={undo}
-        onRedo={redo}
-        canUndo={pastRef.current.length > 0}
-        canRedo={futureRef.current.length > 0}
-        frameAt={frameAt}
-        frames={frames}
-        onFrame={goToFrame}
-      />
-    );
-  }
-
   return (
     <div className="vector-view">
       <VectorToolbar
-        onOpen3D={() => {
-          if (dragRef.current) return;
-          setPlaying(false);
-          setSnapMenuOpen(false);
-          clearSelection();
-          clearToolInProgress();
-          setSelectedAxisIds(new Set());
-          setMode3D(true);
-        }}
         tool={tool}
         hasCircleSelection={selectedCircleIds.size > 0}
         hasTextSelection={selectedTextIds.size > 0}

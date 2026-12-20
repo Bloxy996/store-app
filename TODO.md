@@ -17,6 +17,8 @@ A task lives in exactly one section; verified tasks are deleted.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
+- **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
+  it means is still to be worked out (real 3D or not, and so on).
 
 ## Pending
 
@@ -27,12 +29,6 @@ _(none)_
 _(none)_
 
 ## Verify
-
-- **Vector editor: 3D mode.** Extrusion and camera tools for concept art.
-  1. Open a .vec with a filled shape or filled circle. Choose **3D mode**, select its layer, change Depth and Elevation, then click **Apply to layer**. Undo and redo the edit.
-  2. Orbit by dragging, then try Pan, zoom, the angle presets, Perspective / Orthographic and Shading. Export the current 3D view as SVG and open it.
-  3. Return to 2D and confirm the artwork looks the same. Reopen the file and enter 3D mode to confirm the applied layer dimensions persist.
-  4. Try a drawing with hidden layers or multiple frames. Hidden art should stay hidden, and the same layer dimensions should apply across frames.
 
 - **Chat edits anything the user can edit.** Checked in desktop Chrome
   with stand-in Drive and model: proposed and applied vector, song and

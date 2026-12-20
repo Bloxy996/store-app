@@ -1,12 +1,5 @@
 import { boundaryReferencesOnly, buildVertexAdjacency, computeMiterJoints, computeQuadWarpMatrix3d, findFillBoundary, incidentEdgeIds, resolveBoundaryPolygon } from './vectorTopology.js';
 
-const MAX_LAYER_DEPTH = 2000;
-
-function normalizeLayer3D(depth, elevation) {
-  const bounded = (value, min) => Math.round(Math.min(MAX_LAYER_DEPTH, Math.max(min, Number(value) || 0)));
-  return { depth: bounded(depth, 0), elevation: bounded(elevation, -MAX_LAYER_DEPTH) };
-}
-
 // ============================================================================
 // VECTOR ART DOCUMENT — a strict node/edge graph, stored as JSON inside a
 // ".vec" file. Same "just JSON through the debounced Drive-save pipeline" as
@@ -19,7 +12,6 @@ function normalizeLayer3D(depth, elevation) {
 //     fills:    [ { id, boundary: [...], color } ],
 //     circles:  [ { id, cx, cy, r, style: { color, thickness }, fill } ],
 //     groups:   [ { id, vertexIds: [...] } ],
-//     layers:   [ { id, name, visible, depth?, elevation? } ],
 //     frames:   [ { vertices, edges, fills, circles, texts, groups } ], fps }
 //
 // Animation: the top-level drawing fields are frame 1, and `frames` (only
@@ -254,13 +246,7 @@ function parseVectorContent(content) {
     // layer, and everything below falls back onto it via layerIds.has(...)
     // ? ... : layers[0].id, so nothing in an old file silently disappears.
     const parsedLayers = Array.isArray(p?.layers)
-      ? p.layers.filter((l) => l && l.id).map((l) => {
-        const { depth, elevation } = normalizeLayer3D(l.depth, l.elevation);
-        return {
-          id: l.id, name: typeof l.name === 'string' ? l.name : 'Layer', visible: l.visible !== false,
-          ...(depth ? { depth } : {}), ...(elevation ? { elevation } : {})
-        };
-      })
+      ? p.layers.filter((l) => l && l.id).map((l) => ({ id: l.id, name: typeof l.name === 'string' ? l.name : 'Layer', visible: l.visible !== false }))
       : [];
     const layers = parsedLayers.length ? parsedLayers : [{ id: 'layer-1', name: 'Layer 1', visible: true }];
     const layerIds = new Set(layers.map((l) => l.id));
@@ -937,16 +923,6 @@ function setLayerVisible(state, layerId, visible) {
   return { ...state, layers: state.layers.map((l) => (l.id === layerId ? { ...l, visible } : l)) };
 }
 
-function setLayer3D(state, layerId, nextDepth, nextElevation) {
-  const layer = state.layers.find((l) => l.id === layerId);
-  if (!layer) return state;
-  const { depth, elevation } = normalizeLayer3D(nextDepth, nextElevation);
-  if (depth === (layer.depth || 0) && elevation === (layer.elevation || 0)) return state;
-  const { depth: oldDepth, elevation: oldElevation, ...base } = layer;
-  const next = { ...base, ...(depth ? { depth } : {}), ...(elevation ? { elevation } : {}) };
-  return { ...state, layers: state.layers.map((l) => l === layer ? next : l) };
-}
-
 // Swaps a layer with its neighbor in the given direction — the array order
 // IS the z-order (index 0 = bottom), so this is a plain adjacent swap.
 function reorderLayer(state, layerId, direction) {
@@ -1205,7 +1181,6 @@ function compileVectorSvg(state) {
 }
 
 export {
-  MAX_LAYER_DEPTH, setLayer3D,
   frameCount, activeFrameIndex, frameDrawing, switchFrame, addFrame, deleteFrame, moveFrame, setFps,
   VECTOR_COLORS,
   VECTOR_THICKNESSES,
