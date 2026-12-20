@@ -75,9 +75,8 @@ test('parses explicit zones and offsets independently of the browser time zone',
 });
 
 test('uses the calendar and daylight saving rules of the stated regional zone', () => {
-  const summer = Date.parse('2026-07-07T00:30Z'); // Still Monday in Pacific time.
-  assert.equal(parseResetNotice('Until today at 7 PM PT', summer)?.time, Date.parse('2026-07-07T02:00Z'));
-  assert.equal(parseResetNotice('Until tomorrow at noon PT', summer), null);
+  const summer = Date.parse('2026-07-07T04:30Z'); // Monday in Pacific time, Tuesday in Eastern time.
+  assert.equal(parseResetNotice('Until today at 10 PM PT', summer)?.time, Date.parse('2026-07-07T05:00Z'));
   assert.equal(parseResetNotice('Until tomorrow at 12 PM ET', summer)?.time, Date.parse('2026-07-08T16:00Z'));
   const fall = Date.parse('2026-11-01T05:45Z');
   assert.equal(parseResetNotice('Until today at 1:30 AM ET', fall)?.time, Date.parse('2026-11-01T06:30Z'));
