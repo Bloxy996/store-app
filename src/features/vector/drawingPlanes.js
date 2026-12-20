@@ -81,7 +81,7 @@ function projectPoint(point, camera, size, basis = cameraBasis(camera, size)) {
 function screenRay(point, camera, size, basis = cameraBasis(camera, size)) {
   const lateral = add(mul(basis.right, (point.x - size.width / 2) / basis.scale), mul(basis.down, (point.y - size.height / 2) / basis.scale));
   const eye = add(camera.target, mul(basis.normal, basis.distance));
-  if (camera.projection === 'orthographic') return { origin: add(eye, lateral), direction: mul(basis.normal, -1) };
+  if (camera.projection === 'orthographic') return { origin: add(camera.target, lateral), direction: mul(basis.normal, -1), bidirectional: true };
   return { origin: eye, direction: sub(lateral, mul(basis.normal, basis.distance)) };
 }
 
@@ -89,7 +89,7 @@ function pointOnPlane(ray, plane, basis = planeBasis(plane)) {
   const den = dot(ray.direction, basis.n);
   if (Math.abs(den) < 1e-7 * Math.hypot(ray.direction.x, ray.direction.y, ray.direction.z)) return null;
   const t = dot(sub(plane.position, ray.origin), basis.n) / den;
-  if (t < 0) return null;
+  if (t < 0 && !ray.bidirectional) return null;
   const offset = sub(add(ray.origin, mul(ray.direction, t)), plane.position);
   return { x: dot(offset, basis.u) / plane.scale, y: dot(offset, basis.v) / plane.scale };
 }
@@ -121,9 +121,9 @@ function pickDrawingPlane(planes, screen, camera, size) {
     const point = pointOnPlane(ray, plane);
     if (!point || !pointInPlane(plane, point)) continue;
     const offset = sub(planeToWorld(plane, point), ray.origin);
-    const squared = dot(offset, offset);
-    if (squared < best) {
-      best = squared;
+    const depth = dot(offset, ray.direction);
+    if (depth < best) {
+      best = depth;
       nearest = plane;
     }
   }

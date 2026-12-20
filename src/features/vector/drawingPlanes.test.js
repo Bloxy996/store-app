@@ -45,6 +45,21 @@ test('fit frames translated and rotated planes, and panning moves the camera tar
   assert.ok(Math.hypot(shifted.x - size.width / 2 - 40, shifted.y - size.height / 2 - 25) < 1e-8);
 });
 
+test('orthographic hits reach planes in front of the nominal eye and pick the frontmost overlap', () => {
+  const camera = { ...DEFAULT_PLANE_VIEW, yaw: 0, pitch: 0, projection: 'orthographic' };
+  const back = makeDrawingPlane('back');
+  const front = makeDrawingPlane('front', 'Front', { x: 0, y: 0, z: 1000 });
+  const local = { x: 50, y: -20 };
+  const screen = projectPoint(planeToWorld(front, local), camera, size);
+  const hit = pointOnPlane(screenRay(screen, camera, size), front);
+  assert.ok(Math.hypot(hit.x - local.x, hit.y - local.y) < 1e-8);
+  assert.equal(pickDrawingPlane([back, front], screen, camera, size), front);
+
+  const perspective = { ...camera, projection: 'perspective' };
+  assert.equal(pointOnPlane(screenRay(screen, perspective, size), front), null);
+  assert.equal(pickDrawingPlane([front, back], screen, perspective, size), back);
+});
+
 test('plane normalization retains valid strokes and rejects malformed or duplicate entries', () => {
   const plane = {
     id: 'p', name: ' Sketch ', scale: -5, rotation: { x: 800 }, visible: false,
