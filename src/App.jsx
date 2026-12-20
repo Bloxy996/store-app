@@ -58,7 +58,7 @@ import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSett
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { SPARK_FOLDER_NAME, cleanCategoryPath, ideaNoteTemplate, mediaIds, sparkNoteName } from './lib/sparkStore.js';
+import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, mergeCategoryOrder, sparkNoteName } from './lib/sparkStore.js';
 import { rankMedia } from './lib/mediaSimilarity.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
@@ -1119,7 +1119,7 @@ export default function App() {
       for (const a of actions.filter((x) => x.type === 'reorder-spark-categories')) {
         await act('Sparks', async () => {
           if (!sparks.loaded) throw new Error('Sparks have not been read yet');
-          const order = [...new Set(a.order.map(cleanCategoryPath).filter(Boolean))];
+          const order = mergeCategoryOrder(undo.categoryOrder?.applied || sparks.categoryOrder, a.order);
           await sparks.saveCategoryOrder(order);
           undo.categoryOrder = { previous: undo.categoryOrder?.previous || sparks.categoryOrder, applied: order };
           return 'Spark categories reordered';
