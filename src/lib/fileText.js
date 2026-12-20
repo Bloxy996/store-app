@@ -2,13 +2,13 @@
 // Plain text of the structured file kinds, for things that read a file
 // rather than draw it (Chat). One function per kind, each tolerant of a
 // malformed file (the kind's own parser returns an empty document).
-// Songs and drawings have no useful text and are not here.
 // ---------------------------------------------------------------------------
-import { parseDatabaseContent } from '../features/database/dbState.js';
+import { DB_ATTACHMENT_TYPES, parseDatabaseContent } from '../features/database/dbState.js';
 import { parseCanvasContent } from '../features/canvas/canvasState.js';
 import { parseTimeline } from '../features/timeline/timelineState.js';
+import { parseVectorContent, resolveTextQuad, textLayoutBox } from '../features/vector/vectorState.js';
 
-const READABLE_KINDS = { database: 'database', canvas: 'board', flowchart: 'flowchart', timeline: 'timeline' };
+const READABLE_KINDS = { database: 'database', canvas: 'board', flowchart: 'flowchart', timeline: 'timeline', vector: 'vector' };
 const one = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 // One block per row: "column: value" lines. Select values become their labels.
@@ -17,11 +17,21 @@ function databaseText(content, ids) {
   const db = parseDatabaseContent(content);
   const about = (col) => `${col.name} (${col.type}${col.options?.length ? `: ${col.options.map((o) => o.label).join(', ')}` : ''})`;
   const head = ids ? [`Columns: ${db.columns.map(about).join('; ')}${db.source ? '\nIts rows are notes: change a note\'s properties, not the rows.' : ''}`] : [];
+  if (ids) {
+    const fields = { groupBy: 'groupByColumnId', cover: 'coverColumnId', date: 'dateColumnId', start: 'startColumnId', end: 'endColumnId', value: 'valueColumnId', aggregate: 'aggregateFn', chart: 'chartStyle' };
+    const views = db.views.map((v) => {
+      const settings = Object.entries(fields).filter(([, field]) => v[field] != null)
+        .map(([label, field]) => `${label}=${db.columns.find((c) => c.id === v[field])?.name || v[field]}`);
+      return `${v.id}: ${v.name} (${v.type}${v.id === db.activeViewId ? ', active' : ''})${settings.length ? ` ${settings.join(', ')}` : ''}`;
+    });
+    head.push(`Views: ${views.join('; ')}`);
+  }
   const show = (col, v) => {
     if (v === null || v === undefined || v === '' || v === false) return '';
     const label = (id) => (col.options || []).find((o) => o.id === id)?.label ?? '';
     if (col.type === 'select') return label(v);
     if (col.type === 'multi_select') return (Array.isArray(v) ? v : []).map(label).filter(Boolean).join(', ');
+    if (ids && DB_ATTACHMENT_TYPES.has(col.type)) return (Array.isArray(v) ? v : []).map((f) => f?.name || f?.id).filter(Boolean).join(', ');
     if (v === true) return 'yes';
     return typeof v === 'object' ? one(JSON.stringify(v)) : one(v);
   };
@@ -45,13 +55,31 @@ function canvasText(content, nameOf, ids) {
   const text = (n) => (n.type === 'text' ? String(n.text || '').trim() : n.type === 'file' ? `File: ${nameOf(n.file) || 'a file'}` : n.type === 'link' ? `Link: ${n.url || ''}` : n.label ? `Group: ${n.label}` : '');
   const short = new Map(nodes.map((n) => [n.id, one(text(n)).slice(0, 80)]));
   if (ids) {
-    const cards = nodes.map((n) => `Card ${n.id}${n.shape ? ` (${n.shape})` : ''}\n${text(n) || '(empty)'}`);
+    const cards = nodes.map((n) => `Card ${n.id}${n.type !== 'text' ? ` (${n.type})` : n.shape ? ` (${n.shape})` : ''}: ${n.x},${n.y} ${n.width}x${n.height}${n.color ? ` color=${n.color}` : ''}\n${text(n) || '(empty)'}`);
     const arrows = edges.filter((e) => short.has(e.fromNode) && short.has(e.toNode)).map((e) => `Arrow from ${e.fromNode} to ${e.toNode}${e.label ? ` (${one(e.label)})` : ''}`);
     return [...cards, arrows.join('\n')].filter(Boolean).join('\n\n');
   }
   const cards = nodes.map(text).filter(Boolean);
   const arrows = edges.filter((e) => short.get(e.fromNode) && short.get(e.toNode)).map((e) => `"${short.get(e.fromNode)}" leads to "${short.get(e.toNode)}"${e.label ? ` (${one(e.label)})` : ''}`);
   return [...cards, arrows.join('\n')].filter(Boolean).join('\n\n');
+}
+
+function vectorText(content, ids) {
+  const doc = parseVectorContent(content);
+  const { width, height, background } = doc.canvas;
+  if (!ids) return [doc.title, doc.description, ...doc.texts.map((t) => t.content)].filter(Boolean).join('\n');
+  return [
+    `Canvas: ${width} x ${height}; background ${background}; title ${JSON.stringify(doc.title)}`,
+    ...doc.vertices.map((v) => `Vertex ${v.id}: ${v.x},${v.y}`),
+    ...doc.edges.map((e) => `Edge ${e.id}: ${e.v1}-${e.v2} ${e.style.color} ${e.style.thickness}`),
+    ...doc.circles.map((c) => `Circle ${c.id}: ${c.cx},${c.cy} r=${c.r} ${c.style.color} ${c.style.thickness} ${c.fill}`),
+    ...doc.texts.map((t) => {
+      const quad = resolveTextQuad(doc.vertices, t);
+      const box = quad && textLayoutBox(quad);
+      return `Text ${t.id}: ${box ? `${quad[0].x},${quad[0].y} ${box.width}x${box.height} ` : ''}${JSON.stringify(t.content)} ${t.color} ${t.fontSize}`;
+    }),
+    ...doc.fills.map((f) => `Fill ${f.id}: ${f.color} ${JSON.stringify(f.boundary)}`)
+  ].join('\n');
 }
 
 // One block per track, events in file order, each with its date, note and what it follows.
@@ -101,7 +129,7 @@ function wrapLongLines(text) {
 }
 
 function fileText(kind, content, nameOf = () => '', { ids = false } = {}) {
-  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf, ids) : kind === 'timeline' ? timelineText(content, ids) : '';
+  const text = kind === 'database' ? databaseText(content, ids) : kind === 'canvas' || kind === 'flowchart' ? canvasText(content, nameOf, ids) : kind === 'timeline' ? timelineText(content, ids) : kind === 'vector' ? vectorText(content, ids) : '';
   return wrapLongLines(text);
 }
 

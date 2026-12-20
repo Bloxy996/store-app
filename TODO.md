@@ -14,17 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   so any text on the page can be copied out. Also wants some kind of
   screenshot extractor — undecided/unscoped, needs the user's decision
   before design starts.
-- **Chat edits anything the user can edit.** Chat should be able to make
-  edits to absolutely any file or spark that a user can also edit, not
-  only notes, sparks, database rows and columns, cards and arrows on
-  boards and flowcharts, and timeline events and tracks: vector art, songs, and existing sparks (text, category, links, tags,
-  pictures), each with the same preview and approval as today.
-- **Chat: the rest of what a person can do.** Chat cannot yet write
-  vector files or songs, delete a timeline's track, change a
-  database's views or attachment cells, move, resize or colour a board's
-  cards or add file and link cards,
-  reorder spark categories, move things between spaces (General, Drafts,
-  a game), or look up and change more than the space it is in.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -55,6 +44,27 @@ _(none)_
      and check that Play song and Play pattern start at their own cursors.
      Switch back to Draw to add and erase notes as before.
 
+- **Chat edits anything the user can edit.** Checked in desktop Chrome
+  with stand-in Drive and model: proposed and applied vector, song and
+  spark edits, and opened the drawing and song side by side. Not checked:
+  a real model, real Google Drive or phone width.
+  1. Ask Chat to create a vector drawing with a coloured shape and text;
+     preview and apply the proposal, then open the drawing.
+  2. Ask Chat to create a song with a tempo, pattern and clip; apply it
+     and check the arrangement and notes in the song editor.
+  3. Ask Chat to change a spark's text, category, tags, linked notes and
+     pictures; check the preview, Apply, then Undo and check the originals.
+- **Chat: the rest of what a person can do.** Checked in desktop Chrome
+  with stand-in Drive and model: applied database, board, timeline and
+  category changes, moved a note, and looked it up in Drafts. Not checked:
+  a real model, real Google Drive or phone width.
+  1. Ask Chat to add a database view and fill an attachment cell, then
+     move, resize and colour a board card and add a link card. Apply and
+     open both files to check the changes.
+  2. Ask Chat to delete a timeline track and reorder spark categories.
+     Apply, check both changes, then Undo.
+  3. From General, ask Chat to look up Drafts and move a note there.
+     Check that Chat can read it in Drafts, then Undo the move.
 - **Columns side by side while editing.** Checked in Chrome using the note editor with a sample note: three columns shared one row, their syntax stayed dim, and typing in the middle column updated only that column's Markdown. Undo and editing an empty first column also worked. Not checked: real Drive, phone width, Safari, or Firefox.
   1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
   2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.

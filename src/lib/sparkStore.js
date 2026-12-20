@@ -492,6 +492,13 @@ function shiftCategoryOrder(tree, path, step) {
   return tree.map((row) => (row.path === path ? other : row.path === other ? path : row.path));
 }
 
+function mergeCategoryOrder(existing, requested) {
+  const ordered = [...new Set(requested.map(cleanCategoryPath).filter(Boolean))];
+  const listed = new Set(ordered);
+  let at = 0;
+  return [...existing.map((path) => listed.has(path) ? ordered[at++] : path), ...ordered.slice(at)];
+}
+
 // All distinct category paths, for the capture form's autocomplete —
 // leaf-or-not doesn't matter there, any existing path (full or partial) is
 // a valid suggestion to complete to.
@@ -561,7 +568,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mediaKind, mediaIds, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mediaKind, mediaIds, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, mergeCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,
