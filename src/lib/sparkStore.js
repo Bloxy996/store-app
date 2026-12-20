@@ -117,6 +117,13 @@ const isTextSpark = (s) => !isVideoSpark(s) && !isAudioSpark(s) && !isImageSpark
 // 'video', 'audio', 'image', or '' for a text spark.
 const sparkMediaKind = (s) => (isVideoSpark(s) ? 'video' : isAudioSpark(s) ? 'audio' : isImageSpark(s) ? 'image' : '');
 
+function mediaKind(sparks) {
+  const kind = sparkMediaKind(sparks[0]);
+  return kind && sparks.every((s) => sparkMediaKind(s) === kind) ? kind : null;
+}
+
+const mediaIds = (kind, s) => (kind === 'video' ? s.videoFileIds : kind === 'audio' ? s.audioFileIds : s.imageFileIds);
+
 function parseSparkFile(raw) {
   if (!raw) return [];
   return raw
@@ -303,7 +310,7 @@ function mergeSparkGroups(sparks, groups) {
   return { sparks: sparks.filter((s) => !drop.has(s.id)).map((s) => kept.get(s.id) || s), removed: drop.size };
 }
 
-// Dedupe for image and audio sparks, whose copies are found by what they
+// Dedupe for media sparks, whose copies are found by what they
 // show or sound like (hooks/useSparkSimilarity.js): `pairs` are
 // [id of a copy, id of the spark it copies]. Same result shape as dedupeSparks.
 function mergeSparkCopies(sparks, pairs) {
@@ -554,7 +561,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mediaKind, mediaIds, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

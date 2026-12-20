@@ -3,16 +3,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { driveGetFileBlob } from '../lib/driveApi.js';
 import { COPY_FLOOR, cancelMediaJobs, readFiles, runMediaJob } from '../lib/mediaSimilarity.js';
 import { CANCELLED, cancelSimilarityJobs, runSimilarityJob } from '../lib/similarity.js';
-import { isAudioSpark, isImageSpark, mergeSparkCopies } from '../lib/sparkStore.js';
+import { mediaIds, mediaKind, mergeSparkCopies } from '../lib/sparkStore.js';
 
-// 'image' or 'audio' when every one of these sparks is of that kind (the
-// Images and Audio lists), else null: the text engine.
-function mediaKind(picked) {
-  if (picked.length && picked.every(isAudioSpark)) return 'audio';
-  if (picked.length && picked.every(isImageSpark)) return 'image';
-  return null;
-}
-const mediaIds = (kind, s) => (kind === 'audio' ? s.audioFileIds : s.imageFileIds);
 const cancelAll = () => {
   cancelSimilarityJobs();
   cancelMediaJobs();
@@ -20,8 +12,8 @@ const cancelAll = () => {
 
 // Similarity actions for sparks: sort a set of sparks, place unsorted ones
 // into a sorted set, rank sparks against one or several phrases, and spell
-// check text. A list of image sparks or of audio sparks is sorted, placed,
-// searched and deduped by what the pictures show or the clips sound like
+// check text. Media sparks are sorted, placed, searched and deduped by what
+// the pictures or videos show or the clips sound like
 // (lib/mediaSimilarity.js). The work runs in a
 // Web Worker (lib/similarity.js); this hook lives in App.jsx so a job keeps
 // going, and its result is still saved, after the Sparks tab is closed.
@@ -53,7 +45,7 @@ function useSparkSimilarity(sparks, saveSparks, busy, token) {
     }
   }, []);
 
-  // One job on image or audio sparks: reads the files not read yet, then
+  // One job on media sparks: reads the files not read yet, then
   // runs `op` in the media worker. Resolves to its result, or null.
   const runMedia = useCallback(async (label, kind, picked, op, args = {}) => {
     if (running.current) return null;
@@ -127,14 +119,14 @@ function useSparkSimilarity(sparks, saveSparks, busy, token) {
       const kind = mediaKind(all);
       const picked = kind ? all : all.filter((s) => s.text);
       if (!picked.length) return new Map();
-      // Pictures and clips are scored by what they show or sound like, not by their caption.
+      // Media is scored by what it shows or sounds like, not by its caption.
       const scores = kind ? await runMedia('Searching', kind, picked, 'search', { query }) : await run('Searching', 'search', { query, texts: picked.map((s) => s.text) });
       return scores && new Map(picked.map((s, i) => [s.id, scores[i]]));
     },
     [run, runMedia]
   );
 
-  // Image or audio sparks among these ids (in this order) that look or
+  // Media sparks among these ids (in this order) that look or
   // sound the same as an earlier one. Resolves to the next list of sparks
   // and how many it drops, without saving: { sparks, removed }, or null.
   const findMediaCopies = useCallback(
