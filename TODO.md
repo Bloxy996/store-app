@@ -30,8 +30,6 @@ A task lives in exactly one section; verified tasks are deleted.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
-- **Song editor: your own instruments.** Upload your own instruments and
-  use them in a song.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -49,6 +47,15 @@ _(none)_
   1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
   2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.
   3. Switch to reading view and check that the note still renders the same columns, with only the Markdown edits you kept.
+
+- **Song editor: your own instruments.** Not checked against real Drive.
+  1. In a song, choose Upload instrument and pick a short audio sample.
+     Set Sample pitch to the original note, then draw notes in the new
+     pattern and play it.
+  2. Place the pattern on the timeline and play the song. Use the + button
+     beside the instrument to make another pattern with the same sample.
+  3. Reopen the song and play it again. Export MIDI: the custom notes are
+     present as piano, without the sample audio.
 
 - **Chat reads images, songs and audio.** Checked in Chrome with local
   fixtures and a scripted model that verified the images, WAV excerpts and

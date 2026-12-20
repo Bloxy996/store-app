@@ -5,12 +5,14 @@
   --song-drums: #b08a5a;
   --song-synth: #9a7fb5;
   --song-bass: #6f9a7a;
+  --song-sample: #5d9bb0;
   overflow: hidden;
 }
 .song-piano { --song-c: var(--song-piano); }
 .song-drums { --song-c: var(--song-drums); }
 .song-synth { --song-c: var(--song-synth); }
 .song-bass { --song-c: var(--song-bass); }
+.song-sample { --song-c: var(--song-sample); }
 
 .song-field {
   display: inline-flex;
