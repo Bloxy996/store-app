@@ -526,10 +526,10 @@ and [Max](https://support.claude.com/en/articles/11049741-what-is-the-max-plan)
 also have account-specific weekly resets; Max’s separate Fable limit
 doesn’t make the whole account unavailable. Record a weekly reset only
 when Claude reports it. [Limit notices](https://support.claude.com/en/articles/12466728-troubleshoot-claude-error-messages)
-include a time (and a weekday for weekly limits); the tracker fills an
-editable local date and time, and never estimates a weekly reset from
-sign-up. For accounts with paid usage credits enabled, the tracker
-shows included allowance, not whether paid requests can still run.
+include a time (and a weekday for weekly limits); the tracker converts
+explicit time zones to the browser's local time and never estimates a
+weekly reset from sign-up. For accounts with paid usage credits enabled,
+the tracker shows included allowance, not whether paid requests can still run.
 
 ## 4. Mobile performance
 

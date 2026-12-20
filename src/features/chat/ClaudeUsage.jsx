@@ -73,7 +73,8 @@ function withReset(account, kind, time) {
 function ResetEditor({ account, onSave, onClose }) {
   const [notice, setNotice] = useState('');
   const [kind, setKind] = useState('session');
-  const [reset, setReset] = useState(() => localInputValue(usageState(account).session));
+  const [exactReset, setExactReset] = useState(() => usageState(account).session);
+  const [reset, setReset] = useState(() => localInputValue(exactReset));
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const readNotice = () => {
@@ -82,13 +83,14 @@ function ResetEditor({ account, onSave, onClose }) {
     setFeedback(found ? 'Reset time filled in. Check the time and limit before saving.' : '');
     if (found) {
       if (found.kind) setKind(found.kind);
+      setExactReset(found.time);
       setReset(localInputValue(found.time));
     }
   };
   return (
     <form className="claude-usage-editor ui-card" onSubmit={(event) => {
       event.preventDefault();
-      const date = parseLocalInput(reset);
+      const date = exactReset ?? parseLocalInput(reset);
       if (!(date > Date.now())) {
         setError('Enter a reset date and time in the future.');
         return;
@@ -111,7 +113,9 @@ function ResetEditor({ account, onSave, onClose }) {
           <select className="ui-select" value={kind} onChange={(event) => {
             const type = event.target.value;
             setKind(type);
-            setReset(localInputValue(usageState(account)[type]));
+            const date = usageState(account)[type];
+            setExactReset(date);
+            setReset(localInputValue(date));
             setError('');
             setFeedback('');
           }}>
@@ -122,7 +126,10 @@ function ResetEditor({ account, onSave, onClose }) {
         </label>
         <label className="claude-usage-field">
           <span className="ui-label">Reset date and time (local)</span>
-          <input className="ui-input" type="datetime-local" required value={reset} onChange={(event) => setReset(event.target.value)} />
+          <input className="ui-input" type="datetime-local" required value={reset} onChange={(event) => {
+            setExactReset(null);
+            setReset(event.target.value);
+          }} />
         </label>
         <button className="ui-btn primary" type="submit">Save limit</button>
       </div>

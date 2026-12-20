@@ -4,6 +4,12 @@ const USAGE_KEY = 'store-claude-usage-v1';
 const NOTES_LIMIT = 240;
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const FIXED_ZONES = { z: 0, utc: 0, gmt: 0, pst: -480, pdt: -420, mst: -420, mdt: -360, cst: -360, cdt: -300, est: -300, edt: -240 };
+const REGION_ZONES = {
+  pt: 'America/Los_Angeles', mt: 'America/Denver', ct: 'America/Chicago', et: 'America/New_York'
+};
 const validTime = (v) => Number.isSafeInteger(v) && v > 0 && v <= 8.64e15;
 
 function normalizeAccount(value) {
@@ -95,41 +101,76 @@ function parseLocalInput(value) {
   return validTime(time) && localInputValue(time) === value ? time : null;
 }
 
-// Claude's notices supply a local time for session limits and a weekday and
-// time for weekly limits. Leave ambiguous date formats to the manual field.
+function readZone(suffix) {
+  const text = suffix.trim().replace(/^\(\s*/, '');
+  const offset = /^(?:(?:utc|gmt)\s*)?([+-])(\d\d)(?::?(\d\d))?(?![\d:])/.exec(text);
+  if (offset) {
+    const [, sign, hours, minutes] = offset;
+    if (Number(hours) > 23 || Number(minutes || 0) > 59) return undefined;
+    return (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes || 0));
+  }
+  if (/^(?:(?:utc|gmt)\s*)?[+-]\s*\d/.test(text)) return undefined;
+  const code = /^(z|utc|gmt|[pcme]t|[a-z]{2,4}t)\b/.exec(text)?.[1];
+  if (!code) return null;
+  if (Object.hasOwn(FIXED_ZONES, code)) return FIXED_ZONES[code];
+  const region = REGION_ZONES[code];
+  return region ? new Intl.DateTimeFormat('en-CA', {
+    timeZone: region, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23'
+  }) : undefined;
+}
+
+function wallMinute(time, zone) {
+  if (typeof zone === 'number') return Math.floor(time / MINUTE_MS) * MINUTE_MS + zone * MINUTE_MS;
+  if (zone) {
+    const parts = Object.fromEntries(zone.formatToParts(time).map(({ type, value }) => [type, Number(value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+  }
+  const date = new Date(time);
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes());
+}
+
+// Check the offsets on both sides of the wall time to handle repeated or skipped DST times.
+function wallCandidates(wall, zone) {
+  return [...new Set([wall - DAY_MS, wall + DAY_MS].map((sample) => wall + sample - wallMinute(sample, zone)))]
+    .filter((time) => wallMinute(time, zone) === wall)
+    .sort((a, b) => a - b);
+}
+
+// Use the browser's time zone only when Claude's notice did not specify one.
 function parseResetNotice(notice, now = Date.now()) {
-  const text = notice.toLowerCase().replace(/\ba\.?\s*m\.?\b/g, 'am').replace(/\bp\.?\s*m\.?\b/g, 'pm');
+  const text = notice.toLowerCase().replace(/\b([ap])\.?\s*m\b\.?/g, '$1m');
   if (/\bapproaching\b/.test(text) || /\b(?:continuing with|now using) (?:usage )?credits\b/.test(text)) return null;
   const anchor = /\b(?:resets?(?:\s+(?:at|on))?|until)\s*:?\s*/.exec(text);
   if (!anchor) return null;
   const value = text.slice(anchor.index + anchor[0].length);
   const kind = /\bweekly\b/.test(text) ? (/\bfable\b/.test(text) ? 'fable' : 'weekly') : /\b(?:session|5[- ]hour|five[- ]hour)\b/.test(text) ? 'session' : null;
-  const iso = /^(\d{4}-\d\d-\d\d)[t ](\d\d:\d\d)(?!\d|:\d|\s*[+-]\d|\s*z\b)/.exec(value);
+  const iso = /^(\d{4}-\d\d-\d\d)[t ](\d\d:\d\d)(?![\d:])/.exec(value);
   if (iso) {
-    const time = parseLocalInput(`${iso[1]}T${iso[2]}`);
-    return time > now ? { time, kind } : null;
+    const date = new Date(`${iso[1]}T${iso[2]}Z`);
+    const zone = readZone(value.slice(iso[0].length));
+    if (zone === undefined || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 16) !== `${iso[1]}T${iso[2]}`) return null;
+    const time = wallCandidates(date.getTime(), zone).find((candidate) => candidate > now);
+    return time === undefined ? null : { time, kind };
   }
-  const clock = /^(?:(today|tomorrow|sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d\d))?(?:\s*(am|pm))?\b(?!\s*[:/\d])/.exec(value);
+  const clock = /^(?:(today|tomorrow|sun(?:day)?|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d\d))?(?:\s*(am|pm))?(?:\b|(?=z\b))(?!\s*[:/\d])/.exec(value);
   if (!clock) return null;
   const [, day, h, m, period] = clock;
-  const trailing = value.slice(clock[0].length);
-  if (/^\s*(?:[+-]\d|\(?\s*(?:utc|gmt|[a-z]{2,4}t)\b)/.test(trailing)) return null;
+  const zone = readZone(value.slice(clock[0].length));
+  if (zone === undefined) return null;
   let hour = Number(h);
   const minute = Number(m || 0);
   if ((!period && !m) || minute > 59 || (period ? hour < 1 || hour > 12 : hour > 23)) return null;
   if (period) hour = hour % 12 + (period === 'pm' ? 12 : 0);
-  const date = new Date(now);
+  const date = new Date(wallMinute(now, zone));
   const weekday = WEEKDAYS.indexOf(day?.slice(0, 3));
-  const days = day === 'tomorrow' ? 1 : weekday < 0 ? 0 : (weekday - date.getDay() + 7) % 7;
-  date.setDate(date.getDate() + days);
-  date.setHours(hour, minute, 0, 0);
-  if (date <= now) {
-    if (day === 'today' || day === 'tomorrow') return null;
-    date.setDate(date.getDate() + (weekday < 0 ? 1 : 7));
+  const days = day === 'tomorrow' ? 1 : weekday < 0 ? 0 : (weekday - date.getUTCDay() + 7) % 7;
+  const wall = date.setUTCHours(hour, minute, 0, 0) + days * DAY_MS;
+  const candidates = wallCandidates(wall, zone);
+  let time = candidates.find((candidate) => candidate > now);
+  if (time === undefined && candidates.length && day !== 'today' && day !== 'tomorrow') {
+    time = wallCandidates(wall + (weekday < 0 ? 1 : 7) * DAY_MS, zone)[0];
   }
-  // Ignore nonexistent local wall times during the spring clock change.
-  if (date.getHours() !== hour || date.getMinutes() !== minute) return null;
-  return { time: date.getTime(), kind };
+  return time === undefined ? null : { time, kind };
 }
 
 export {

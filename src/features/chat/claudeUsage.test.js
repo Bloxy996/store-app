@@ -48,9 +48,41 @@ test('does not infer blocks from advisory notices or guess ambiguous dates and t
     'Approaching weekly limit, resets Thursday at 3 PM',
     '5-hour limit resets 3:00 PM - continuing with usage credits',
     'Now using credits. Your plan limit resets Thursday at 10 AM',
-    'Resets Thursday at 3 PM (PST)', 'Until 13/12 10:00',
-    'Resets at 12:99 PM', 'Until today at 1:00 PM', 'Until 2026-12-22T14:05Z'
+    'Resets Thursday at 3 PM (CET)', 'Until 13/12 10:00',
+    'Resets at 12:99 PM', 'Until today at 1:00 PM', 'Until 2026-12-22T14:05+01:99'
   ]) assert.equal(parseResetNotice(notice, now), null, notice);
+});
+
+test('parses explicit zones and offsets independently of the browser time zone', () => {
+  const clockTime = Date.parse('2026-12-21T21:00Z');
+  for (const [notice, expected] of [
+    ['Until 2026-12-22T14:05Z', '2026-12-22T14:05Z'],
+    ['Until 2026-12-22T14:05+0530', '2026-12-22T08:35Z'],
+    ['Until 2026-12-22T14:05-03:30', '2026-12-22T17:35Z'],
+    ['Until 2026-12-22 14:05 GMT+02:00', '2026-12-22T12:05Z'],
+    ['Until today at 22:00 UTC', '2026-12-21T22:00Z'],
+    ['Until 22:00Z', '2026-12-21T22:00Z'],
+    ['Until today at 10 p.m. (GMT)', '2026-12-21T22:00Z'],
+    ['Until Thursday at 3 PM (PST)', '2026-12-24T23:00Z'],
+    ['Until Thursday at 3 PM PDT', '2026-12-24T22:00Z'],
+    ['Until Thursday at 3 PM PT', '2026-12-24T23:00Z'],
+    ['Until Thursday at 3 PM EST', '2026-12-24T20:00Z'],
+    ['Until Thursday at 3 PM EDT', '2026-12-24T19:00Z'],
+    ['Until Thursday at 3 PM ET', '2026-12-24T20:00Z'],
+    ['Until Thursday at 3 PM CT', '2026-12-24T21:00Z'],
+    ['Until Thursday at 3 PM MT', '2026-12-24T22:00Z']
+  ]) assert.deepEqual(parseResetNotice(notice, clockTime), { time: Date.parse(expected), kind: null }, notice);
+});
+
+test('uses the calendar and daylight saving rules of the stated regional zone', () => {
+  const summer = Date.parse('2026-07-07T00:30Z'); // Still Monday in Pacific time.
+  assert.equal(parseResetNotice('Until today at 7 PM PT', summer)?.time, Date.parse('2026-07-07T02:00Z'));
+  assert.equal(parseResetNotice('Until tomorrow at noon PT', summer), null);
+  assert.equal(parseResetNotice('Until tomorrow at 12 PM ET', summer)?.time, Date.parse('2026-07-08T16:00Z'));
+  const fall = Date.parse('2026-11-01T05:45Z');
+  assert.equal(parseResetNotice('Until today at 1:30 AM ET', fall)?.time, Date.parse('2026-11-01T06:30Z'));
+  const spring = Date.parse('2026-03-08T05:30Z');
+  assert.equal(parseResetNotice('Until today at 2:30 AM ET', spring), null);
 });
 
 test('round trips a dated reset and displays a nonzero countdown until expiry', () => {
