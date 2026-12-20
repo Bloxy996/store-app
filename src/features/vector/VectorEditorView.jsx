@@ -792,7 +792,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     const start = first.nextDoc.vertices.find((v) => v.id === first.vertexId);
     const snapped = !closes && snapPerspectiveStroke(points, start, doc.perspective, 10 / viewport.zoom);
     if (snapped) pts = snapped;
-    const last = closes ? first : placeIn(first.nextDoc, pts[pts.length - 1], { perspectiveFrom: snapped ? start : null });
+    const last = closes ? first : placeIn(first.nextDoc, pts[pts.length - 1], snapped ? {
+      perspectiveFrom: start, excludeVertexId: first.vertexId
+    } : {});
     let working = last.nextDoc;
     const ids = [first.vertexId];
     for (let i = 1; i < pts.length - 1; i++) {
