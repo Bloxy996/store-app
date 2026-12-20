@@ -102,8 +102,8 @@ function parseLocalInput(value) {
 }
 
 function readZone(suffix) {
-  const text = suffix.trim().replace(/^\(\s*/, '');
-  const offset = /^(?:(?:utc|gmt)\s*)?([+-])(\d\d)(?::?(\d\d))?(?![\d:])/.exec(text);
+  const text = suffix.trim().replace(/^\(\s*/, '').replaceAll('−', '-');
+  const offset = /^(?:(?:utc|gmt)\s*)?([+-])(\d{1,2})(?::?(\d\d))?(?![\d:])/.exec(text);
   if (offset) {
     const [, sign, hours, minutes] = offset;
     if (Number(hours) > 23 || Number(minutes || 0) > 59) return undefined;
