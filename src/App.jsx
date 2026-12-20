@@ -5,6 +5,7 @@ import { ActivityBar } from './components/ActivityBar.jsx';
 import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
+import { useClaudeUsageAlerts } from './hooks/useClaudeUsageAlerts.js';
 import { IconAudio, IconBook, IconHome, IconTimeline, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
@@ -90,6 +91,7 @@ const DIAGRAM_SKELETONS = {
 };
 
 export default function App() {
+  useClaudeUsageAlerts();
   const { token: googleToken, authReady, signIn, signOut: signOutGoogle, hasEverSignedIn } = useBackendAuth();
   const { proxyToken, signInProxy, signOutProxy } = useProxyAuth();
   const token = googleToken || proxyToken;
