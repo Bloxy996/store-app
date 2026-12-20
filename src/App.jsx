@@ -59,7 +59,7 @@ import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSett
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, sparkNoteName } from './lib/sparkStore.js';
+import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, mergeCategoryOrder, sparkNoteName } from './lib/sparkStore.js';
 import { rankMedia } from './lib/mediaSimilarity.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
@@ -713,28 +713,93 @@ export default function App() {
     },
     [token, writeNoteText, vaultIndex]
   );
+  const ensureFolder = useCallback(
+    async (parentId, name) => {
+      const existing = sync.foldersMeta.find((f) => f.name === name && ((f.parents && f.parents[0]) || folder.id) === parentId);
+      if (existing) return existing.id;
+      const made = await driveCreateFolder(token, parentId, name);
+      sync.registerNewFolder({ id: made.id, name: made.name, parents: [parentId] });
+      return made.id;
+    },
+    [sync, token, folder]
+  );
+  const allSpaceNames = useMemo(() => [
+    { id: GENERAL_SCOPE, name: 'General' },
+    { id: DRAFTS_SCOPE, name: 'Drafts' },
+    ...scope.projects.map(({ id, name }) => ({ id, name }))
+  ], [scope.projects]);
+  const getSpaceData = useCallback((name) => {
+      const key = String(name || scope.id).trim().toLowerCase();
+    const exact = allSpaceNames.find((s) => s.id.toLowerCase() === key);
+    const names = allSpaceNames.filter((s) => s.name.toLowerCase() === key);
+    const space = exact || (names.length === 1 ? names[0] : null);
+    if (!space) return null;
+    const selected = buildScope(space.id, folder, sync.foldersMeta, sync.filesMeta);
+    const missingDrafts = space.id === DRAFTS_SCOPE && !selected.draftsRootId;
+    return {
+      id: space.id,
+      spaceName: space.name,
+      rootId: missingDrafts ? null : selected.rootId,
+      tree: missingDrafts ? [] : buildVaultTree(selected.rootId, selected.folders, selected.files),
+      timeline: workspaceStore.workspace.timelines[space.id] || null,
+      linkIndex: { ...sync.linkIndex, records: missingDrafts ? [] : sync.linkIndex.records.filter((r) => selected.fileIds.has(r.id)) }
+    };
+  }, [allSpaceNames, folder, scope.id, sync.foldersMeta, sync.filesMeta, sync.linkIndex, workspaceStore.workspace.timelines]);
+
   const applyCompiledChanges = useCallback(
     async (xmlTextOrParsed) => {
       const { updates, creates, deletes, sparks: sparkBlocks = [], actions = [], parseError } =
         typeof xmlTextOrParsed === 'string' ? parseApplyXml(xmlTextOrParsed) : xmlTextOrParsed;
       if (parseError) return { parseError, files: [] };
       // What undoAppliedChanges needs to take this apply back.
-      const undo = { updates: [], created: [], deleted: [], sparkIds: [], folders: [], renames: [], moves: [], words: [], sparksBefore: null };
-      const { folders, files: allFiles, nodes } = flattenVaultTree(tree);
-      const pathToId = new Map(allFiles.map((f) => [f.path, f.id]));
+      const undo = { updates: [], timelines: [], created: [], deleted: [], sparkIds: [], folders: [], renames: [], moves: [], words: [], sparksBefore: null };
+      const sites = new Map();
       const results = [];
       const full = (p) => {
         const path = String(p || '').trim().replace(/\/+$/, '');
+        if (!path) return VAULT_ROOT_LABEL;
         return path === VAULT_ROOT_LABEL || path.startsWith(`${VAULT_ROOT_LABEL}/`) ? path : `${VAULT_ROOT_LABEL}/${path}`;
       };
+      const caption = (space, path) => space ? `[${space}] ${path}` : path;
+      const siteFor = (name) => {
+        const space = getSpaceData(name);
+        if (!space) throw new Error(`No unique space named "${name}"`);
+        if (!sites.has(space.id)) sites.set(space.id, { ...space, ...flattenVaultTree(space.tree), made: new Set(), notMade: new Set() });
+        return sites.get(space.id);
+      };
+      const rootFor = async (site) => {
+        if (site.id === DRAFTS_SCOPE && !site.rootId) {
+          site.rootId = await ensureFolder(folder.id, DRAFTS_FOLDER_NAME);
+          undo.folders.push(site.rootId);
+        }
+        return site.rootId;
+      };
       // Any file or folder by its path: { id, type, name, kind, parentId }.
-      const itemAt = (p) => {
+      const itemAt = ({ folders, nodes, rootId }, p) => {
         const path = full(p);
         // The exact path first, file or folder; only then the note the path names without ".md".
         const dir = folders.find((f) => f.path === path);
         const file = nodes.find((n) => n.path === path) || (dir ? null : nodes.find((n) => n.path === `${path}.md`));
-        if (file) return { ...file, type: 'file', parentId: file.parentId || scope.rootId };
-        return dir ? { ...dir, type: 'folder', name: path.split('/').pop(), parentId: dir.parentId || scope.rootId } : null;
+        if (file) return { ...file, type: 'file', parentId: file.parentId || rootId };
+        return dir ? { ...dir, type: 'folder', name: path.split('/').pop(), parentId: dir.parentId || rootId } : null;
+      };
+      const globalNodes = flattenVaultTree(buildVaultTree(folder.id, sync.foldersMeta, sync.filesMeta)).nodes;
+      const resolveFile = (site, ref, images = false) => {
+        const text = String(ref).trim().replace(/^\[\[|\]\]$/g, '');
+        const lower = text.toLowerCase();
+        const samePath = (n) => n.path.toLowerCase() === full(text).toLowerCase() || (n.kind === 'note' && n.path.toLowerCase() === `${full(text).toLowerCase()}.md`);
+        const candidates = [...new Map([...globalNodes, ...[...sites.values()].flatMap((s) => s.nodes)].map((n) => [n.id, n])).values()].filter((n) => !undo.deleted.includes(n.id));
+        const allowed = (n) => !images || n.kind === 'image';
+        const byId = candidates.find((n) => n.id === text && allowed(n))
+          || (images ? sync.internalFiles.find((n) => n.id === text && classifyKind(n.name) === 'image') : null);
+        if (byId) return byId;
+        const unique = (list) => list.length === 1 ? list[0] : null;
+        const localPath = site.nodes.filter((n) => allowed(n) && samePath(n));
+        if (localPath.length) return unique(localPath);
+        if (text.includes('/')) return unique(globalNodes.filter((n) => !undo.deleted.includes(n.id) && allowed(n) && samePath(n)));
+        const byName = (n) => allowed(n) && (n.name.toLowerCase() === lower || (n.kind === 'note' && n.name.toLowerCase() === `${lower}.md`));
+        const local = site.nodes.filter(byName);
+        return local.length ? unique(local) : unique(candidates.filter(byName));
       };
       const act = async (label, fn) => {
         try {
@@ -746,45 +811,42 @@ export default function App() {
 
       // Folders first, so a note of the same reply can be created in one.
       for (const a of actions.filter((x) => x.type === 'folder')) {
-        await act(full(a.path), async () => {
+        await act(caption(a.space, full(a.path)), async () => {
+          const site = siteFor(a.space);
+          const rootId = await rootFor(site);
           const path = full(a.path);
-          if (folderIdForPath(folders, scope.rootId, path)) throw new Error('Skipped — this folder already exists');
+          if (path === VAULT_ROOT_LABEL || itemAt(site, path)) throw new Error('Skipped — something already exists at this path');
           const { parentPath, rawName } = splitNotePath(path);
-          const parentId = folderIdForPath(folders, scope.rootId, parentPath);
+          const parentId = folderIdForPath(site.folders, rootId, parentPath);
           if (!parentId || !rawName.trim()) throw new Error(`Not made — parent folder "${parentPath}" doesn't exist yet`);
           const made = await driveCreateFolder(token, parentId, rawName.trim());
           sync.registerNewFolder({ id: made.id, name: made.name, parents: [parentId] });
-          folders.push({ id: made.id, path, parentId });
+          site.folders.push({ id: made.id, path, parentId });
           undo.folders.push(made.id);
           return 'Folder made';
         });
       }
 
       // A file the reply meant to make new and could not: the rows, cards or events meant for it are not put in the file already there.
-      const notMade = new Set();
-      const made = new Set();
       for (const given of creates) {
-        // A bare name (no folder) means the root, which every other path spells out.
-        const create = given.path.includes('/') ? given : { ...given, path: `${VAULT_ROOT_LABEL}/${given.path}` };
+        const create = { ...given, path: full(given.path) };
+        const label = caption(create.space, create.path);
+        await act(label, async () => {
+        const site = siteFor(create.space);
         if (create.path.toLowerCase() === BUILT_IN_TIMELINE.toLowerCase()) {
-          results.push({ path: create.path, ok: true, message: 'Already there' });
-          continue;
+          return 'Already there';
         }
-        if (pathToId.has(create.path) || nodes.some((n) => n.path === create.path)) {
-          results.push({ path: create.path, ok: false, message: 'Create skipped — a file already exists at this path' });
+        if (itemAt(site, create.path)) {
           // The same new file asked for twice (Send for each note joins replies) was made by the first.
-          if (!made.has(create.path)) notMade.add(create.path);
-          continue;
+          if (!site.made.has(create.path)) site.notMade.add(create.path);
+          throw new Error('Create skipped — a file or folder already exists at this path');
         }
         const { parentPath, rawName } = splitNotePath(create.path);
         // A database or board is made empty; what goes in it comes from the commands after it.
         const madeKind = classifyKind(rawName);
         const empty = emptyFile(madeKind, rawName.replace(/\.[^.]+$/, ''));
-        const parentId = folderIdForPath(folders, scope.rootId, parentPath);
-        if (!parentId) {
-          results.push({ path: create.path, ok: false, message: `Create failed — parent folder "${parentPath}" doesn't exist yet` });
-          continue;
-        }
+        const parentId = folderIdForPath(site.folders, await rootFor(site), parentPath);
+        if (!parentId || !rawName) throw new Error(`Create failed — parent folder "${parentPath}" doesn't exist yet`);
         try {
           const content = empty ?? create.content;
           const createdFile = empty ? await driveCreateFile(token, parentId, rawName, content, extensionForKind(madeKind), 'application/json') : await driveCreateFile(token, parentId, rawName, content);
@@ -799,37 +861,31 @@ export default function App() {
           // The ref too: the commands after this one read the new file from it.
           buffersRef.current = { ...buffersRef.current, [createdFile.id]: fresh };
           setBuffers((prev) => ({ ...prev, [createdFile.id]: fresh }));
-          if (empty) nodes.push({ id: createdFile.id, path: create.path, name: createdFile.name, kind: madeKind, parentId });
-          else {
-            vaultIndex.updateBody(createdFile.id, content);
-            pathToId.set(create.path, createdFile.id);
-          }
-          made.add(create.path);
+          site.nodes.push({ id: createdFile.id, path: `${parentPath}/${createdFile.name}`, name: createdFile.name, kind: empty ? madeKind : 'note', parentId });
+          if (!empty) vaultIndex.updateBody(createdFile.id, content);
+          site.made.add(create.path);
           undo.created.push(createdFile.id);
-          results.push({ path: create.path, ok: true, message: 'Created' });
+          return 'Created';
         } catch (err) {
-          results.push({ path: create.path, ok: false, message: `Create failed: ${err.message}` });
+          throw new Error(`Create failed: ${err.message}`);
         }
+        });
       }
 
       for (const update of updates) {
-        const fileId = pathToId.get(update.path);
-        if (!fileId) {
-          results.push({ path: update.path, ok: false, message: 'Not found in the vault' });
-          continue;
-        }
+        const label = caption(update.space, full(update.path));
+        await act(label, async () => {
+        const item = itemAt(siteFor(update.space), update.path);
+        if (!item || item.kind !== 'note') throw new Error('Note not found in the vault');
+        const fileId = item.id;
         // The ref, not `buffers`: an earlier block of this run may have just edited the note.
         const buf = buffersRef.current[fileId];
-        if (buf?.dirty) {
-          results.push({ path: update.path, ok: false, message: 'Skipped — unsaved changes open in editor, save first' });
-          continue;
-        }
+        if (buf?.dirty) throw new Error('Skipped — unsaved changes open in editor, save first');
         let current;
         try {
-          current = buf ? buf.content : await driveGetFileContent(token, fileId);
+          current = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
         } catch (err) {
-          results.push({ path: update.path, ok: false, message: `Could not read file: ${err.message}` });
-          continue;
+          throw new Error(`Could not read file: ${err.message}`);
         }
         const { content: next, results: changeResults } = applyFileChanges(current, update.changes);
         const failed = changeResults.filter((r) => r.status !== 'applied');
@@ -840,45 +896,42 @@ export default function App() {
               : r.status === 'ambiguous'
                 ? `change ${r.index + 1}: search text matches ${r.count} times, needs to be unique`
                 : `change ${r.index + 1}: empty search block`;
-          results.push({ path: update.path, ok: false, message: `Not applied — ${failed.map(describe).join('; ')}` });
-          continue;
+          throw new Error(`Not applied — ${failed.map(describe).join('; ')}`);
         }
         try {
           await writeNoteText(fileId, next);
-          undo.updates.push({ fileId, path: update.path, previous: current, applied: next });
-          results.push({ path: update.path, ok: true, message: `${changeResults.length} change${changeResults.length === 1 ? '' : 's'} applied` });
+          undo.updates.push({ fileId, path: label, previous: current, applied: next });
+          return `${changeResults.length} change${changeResults.length === 1 ? '' : 's'} applied`;
         } catch (err) {
-          results.push({ path: update.path, ok: false, message: `Write failed: ${err.message}` });
+          throw new Error(`Write failed: ${err.message}`);
         }
+        });
       }
 
       for (const del of deletes) {
-        const fileId = pathToId.get(del.path);
-        if (!fileId) {
-          results.push({ path: del.path, ok: false, message: 'Delete skipped — not found in the vault' });
-          continue;
-        }
-        const buf = buffers[fileId];
-        if (buf?.dirty) {
-          results.push({ path: del.path, ok: false, message: 'Skipped — unsaved changes open in editor, save first' });
-          continue;
-        }
+        await act(caption(del.space, full(del.path)), async () => {
+        const site = siteFor(del.space);
+        const item = itemAt(site, del.path);
+        if (item?.type !== 'file') throw new Error('Delete skipped — file not found in the vault');
+        const fileId = item.id;
+        if (buffersRef.current[fileId]?.dirty) throw new Error('Skipped — unsaved changes open in editor, save first');
         try {
           await driveTrashItem(token, fileId);
           sync.removeFile(fileId);
           purgeFileEverywhere(fileId);
           if (bookmarks.has(fileId)) toggleBookmark(fileId);
-          pathToId.delete(del.path);
+          site.nodes = site.nodes.filter((n) => n.id !== fileId);
           undo.deleted.push(fileId);
-          results.push({ path: del.path, ok: true, message: 'Deleted (moved to Drive trash)' });
+          return 'Deleted (moved to Drive trash)';
         } catch (err) {
-          results.push({ path: del.path, ok: false, message: `Delete failed: ${err.message}` });
+          throw new Error(`Delete failed: ${err.message}`);
         }
+        });
       }
 
       for (const a of actions.filter((x) => x.type === 'property')) {
-        await act(full(a.path), async () => {
-          const item = itemAt(a.path);
+        await act(caption(a.space, full(a.path)), async () => {
+          const item = itemAt(siteFor(a.space), a.path);
           if (!item || item.kind !== 'note') throw new Error('Not found in the vault');
           if (!a.key.trim()) throw new Error('Skipped — no property name');
           const buf = buffersRef.current[item.id];
@@ -887,7 +940,7 @@ export default function App() {
           const next = a.value ? setFrontmatterProperty(current, a.key.trim(), a.value) : removeFrontmatterProperty(current, a.key.trim());
           if (next === current) return 'Already so';
           await writeNoteText(item.id, next);
-          undo.updates.push({ fileId: item.id, path: item.path, previous: current, applied: next });
+          undo.updates.push({ fileId: item.id, path: caption(a.space, item.path), previous: current, applied: next });
           return a.value ? `${a.key} set` : `${a.key} removed`;
         });
       }
@@ -895,18 +948,22 @@ export default function App() {
       // Rows, columns and the like: each file is read once, changed command by command, and written once.
       const editsByFile = new Map();
       for (const a of actions.filter((x) => isFileEdit(x.type))) {
-        // The built-in timeline is not a file: it is kept in the workspace, and named by a fixed path.
-        const item = full(a.path).toLowerCase() === BUILT_IN_TIMELINE.toLowerCase() ? { id: BUILT_IN_TIMELINE, type: 'file', kind: 'timeline', path: BUILT_IN_TIMELINE } : itemAt(a.path);
-        const label = `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.title ? ` · ${a.title}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`;
-        if (notMade.has(full(a.path))) results.push({ path: label, ok: false, message: 'Skipped — this was for a new file, and a file of that name is already there' });
-        else if (!item || item.type !== 'file') results.push({ path: label, ok: false, message: 'Not found in the vault' });
-        else editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label }]);
+        const label = caption(a.space, `${full(a.path)}${a.id ? ` · ${a.id}` : a.name ? ` · ${a.name}` : a.title ? ` · ${a.title}` : a.from ? ` · ${a.from} → ${a.to}` : ''}`);
+        try {
+          const site = siteFor(a.space);
+          const builtIn = full(a.path).toLowerCase() === BUILT_IN_TIMELINE.toLowerCase();
+          const item = builtIn ? { id: `timeline:${site.id}`, type: 'file', kind: 'timeline', path: BUILT_IN_TIMELINE } : itemAt(site, a.path);
+          if (site.notMade.has(full(a.path))) throw new Error('Skipped — this was for a new file, and a file of that name is already there');
+          if (item?.type !== 'file') throw new Error('Not found in the vault');
+          editsByFile.set(item.id, [...(editsByFile.get(item.id) || []), { a, item, label, builtIn, site }]);
+        } catch (err) {
+          results.push({ path: label, ok: false, message: err.message });
+        }
       }
       for (const [fileId, edits] of editsByFile) {
-        const { item } = edits[0];
+        const { item, site, builtIn } = edits[0];
         const buf = buffersRef.current[fileId];
         const refuse = (message) => edits.forEach((e) => results.push({ path: e.label, ok: false, message }));
-        const builtIn = fileId === BUILT_IN_TIMELINE;
         if (builtIn && (!workspaceStore.loaded || workspaceStore.readFailed)) {
           refuse('Skipped — the timeline has not been read yet');
           continue;
@@ -917,7 +974,7 @@ export default function App() {
         }
         let current;
         try {
-          current = builtIn ? JSON.stringify(workspaceStore.workspace.timelines[scope.id] || emptyTimeline(), null, 1) : buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
+          current = builtIn ? JSON.stringify(site.timeline || emptyTimeline(), null, 1) : buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, fileId);
         } catch (err) {
           refuse(`Could not read file: ${err.message}`);
           continue;
@@ -926,7 +983,7 @@ export default function App() {
         const done = [];
         for (const e of edits) {
           try {
-            const out = editFile(item.kind, next, e.a);
+            const out = editFile(item.kind, next, e.a, { resolveFile: (ref) => resolveFile(site, ref) });
             next = out.content;
             done.push({ path: e.label, ok: true, message: out.message });
           } catch (err) {
@@ -935,11 +992,12 @@ export default function App() {
         }
         try {
           if (next !== current && builtIn) {
-            await workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [scope.id]: JSON.parse(next) } }));
-            undo.timeline = { scopeId: scope.id, previous: current, applied: next };
+            if (site.id === DRAFTS_SCOPE) await rootFor(site);
+            await workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [site.id]: JSON.parse(next) } }));
+            undo.timelines.push({ scopeId: site.id, path: caption(edits[0].a.space, item.path), previous: site.timeline, applied: next });
           } else if (next !== current) {
             await writeNoteText(fileId, next);
-            undo.updates.push({ fileId, path: item.path, previous: current, applied: next });
+            undo.updates.push({ fileId, path: caption(edits[0].a.space, item.path), previous: current, applied: next });
           }
           results.push(...done);
         } catch (err) {
@@ -948,24 +1006,43 @@ export default function App() {
       }
 
       // Moves before renames, so both can name the item by the path it has now.
+      const relocate = (source, target, item, path, parentId) => {
+        for (const key of ['nodes', 'folders']) {
+          const moved = source[key].filter((n) => n.id === item.id || (item.type === 'folder' && n.path.startsWith(`${item.path}/`)));
+          const ids = new Set(moved.map((n) => n.id));
+          source[key] = source[key].filter((n) => !ids.has(n.id));
+          target[key].push(...moved.map((n) => ({
+            ...n,
+            path: path + n.path.slice(item.path.length),
+            ...(n.id === item.id ? { parentId, name: path.split('/').pop() } : {})
+          })));
+        }
+      };
       for (const a of actions.filter((x) => x.type === 'move')) {
-        await act(`${full(a.path)} → ${full(a.to)}/`, async () => {
-          const item = itemAt(a.path);
+        await act(`${caption(a.space, full(a.path))} → ${caption(a.toSpace || a.space, full(a.to))}/`, async () => {
+          const source = siteFor(a.space);
+          const item = itemAt(source, a.path);
           if (!item) throw new Error('Not found in the vault');
-          const targetId = folderIdForPath(folders, scope.rootId, full(a.to));
-          if (!targetId) throw new Error(`Not moved — folder "${full(a.to)}" doesn't exist`);
+          const target = a.toSpace ? siteFor(a.toSpace) : source;
+          const to = full(a.to);
+          const targetId = folderIdForPath(target.folders, await rootFor(target), to);
+          if (!targetId) throw new Error(`Not moved — folder "${to}" doesn't exist`);
           if (targetId === item.parentId) return 'Already there';
-          if (item.type === 'folder' && (full(a.to) === item.path || full(a.to).startsWith(`${item.path}/`))) throw new Error('Not moved — a folder cannot go inside itself');
+          if (source === target && item.type === 'folder' && (to === item.path || to.startsWith(`${item.path}/`))) throw new Error('Not moved — a folder cannot go inside itself');
+          const path = `${to}/${item.name}`;
+          if (itemAt(target, path)) throw new Error(`Not moved — an item already exists at "${path}"`);
           await driveMoveItem(token, item.id, targetId, item.parentId);
           sync.moveMany([{ id: item.id, type: item.type }], targetId);
           undo.moves.push({ id: item.id, type: item.type, from: item.parentId, to: targetId });
+          relocate(source, target, item, path, targetId);
           return 'Moved';
         });
       }
 
       for (const a of actions.filter((x) => x.type === 'rename')) {
-        await act(`${full(a.path)} → ${a.to}`, async () => {
-          const item = itemAt(a.path);
+        await act(`${caption(a.space, full(a.path))} → ${a.to}`, async () => {
+          const site = siteFor(a.space);
+          const item = itemAt(site, a.path);
           if (!item) throw new Error('Not found in the vault');
           const typed = a.to.trim().split('/').pop();
           if (!typed) throw new Error('Skipped — no new name');
@@ -977,6 +1054,7 @@ export default function App() {
           if (item.type === 'file') sync.renameFile(item.id, newName);
           else sync.renameFolder(item.id, newName);
           undo.renames.push({ id: item.id, type: item.type, from: item.name, to: newName });
+          relocate(site, site, item, `${splitNotePath(item.path).parentPath}/${newName}`, item.parentId);
           return `Renamed to ${newName}`;
         });
       }
@@ -989,18 +1067,43 @@ export default function App() {
         const outcomes = sparkActions.map((a) => {
           const at = next.findIndex((sp) => sp.id === a.id);
           if (at < 0) return { path: `Spark ${a.id}`, ok: false, message: 'No spark has this id' };
-          changed = true;
           if (a.type === 'delete-spark') {
+            changed = true;
             next = next.filter((sp) => sp.id !== a.id);
             return { path: `Spark ${a.id}`, ok: true, message: 'Deleted' };
           }
           const sp = next[at];
+          let linkedFileIds = sp.linkedFileIds;
+          let imageFileIds = sp.imageFileIds;
+          try {
+            if (a.links || a.images || a.removeImages?.length) {
+              const site = siteFor(a.space);
+              const ids = (refs, images = false) => [...new Set(refs.map((ref) => {
+                const file = resolveFile(site, ref, images);
+                if (file) return file.id;
+                if (images && (sp.imageFileIds || []).includes(ref)) return ref;
+                throw new Error(`No unique ${images ? 'image' : 'file'} matches "${ref}"`);
+              }))];
+              if (a.links) linkedFileIds = ids(a.links);
+              if (a.images) imageFileIds = ids(a.images, true);
+              if (a.removeImages?.length) {
+                const removed = new Set(ids(a.removeImages, true));
+                imageFileIds = (imageFileIds || []).filter((id) => !removed.has(id));
+              }
+              if (imageFileIds?.length && (sp.audioFileIds?.length || sp.videoFileIds?.length)) throw new Error('An audio or video spark cannot also hold pictures');
+            }
+          } catch (err) {
+            return { path: `Spark ${a.id}`, ok: false, message: err.message };
+          }
           const edited = {
             ...sp,
             ...(a.text != null ? { text: a.text.replace(/[\t\r\n]+/g, ' ') } : {}),
             ...(a.category != null ? { category: a.category.trim().replace(/^\/+|\/+$/g, '') } : {}),
-            ...(a.tags ? { tags: a.tags } : {})
+            ...(a.tags ? { tags: a.tags } : {}),
+            linkedFileIds,
+            imageFileIds
           };
+          changed = true;
           next = next.map((x, i) => (i === at ? edited : x));
           return { path: `Spark ${a.id}`, ok: true, message: 'Changed' };
         });
@@ -1016,6 +1119,16 @@ export default function App() {
         } catch (err) {
           results.push({ path: 'Sparks', ok: false, message: `Not saved: ${err.message}` });
         }
+      }
+
+      for (const a of actions.filter((x) => x.type === 'reorder-spark-categories')) {
+        await act('Sparks', async () => {
+          if (!sparks.loaded) throw new Error('Sparks have not been read yet');
+          const order = mergeCategoryOrder(undo.categoryOrder?.applied || sparks.categoryOrder, a.order);
+          await sparks.saveCategoryOrder(order);
+          undo.categoryOrder = { previous: undo.categoryOrder?.previous || sparks.categoryOrder, applied: order };
+          return 'Spark categories reordered';
+        });
       }
 
       const words = cleanWords(actions.filter((x) => x.type === 'dictionary').map((x) => x.word)).filter((w) => !(workspaceStore.workspace.dictionary || []).includes(w));
@@ -1047,11 +1160,10 @@ export default function App() {
         }
       }
 
-      // The file list is read again: each rename or move above was worked out from the list as it was before the run.
-      if (undo.renames.length + undo.moves.length + undo.folders.length) await sync.syncNow();
+      if (undo.created.length + undo.renames.length + undo.moves.length + undo.folders.length) await sync.syncNow();
       return { parseError: null, files: results, undo };
     },
-    [tree, scope.rootId, buffers, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, workspaceStore.update, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, workspaceStore.loaded, workspaceStore.readFailed, scope.id]
+    [getSpaceData, ensureFolder, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, sparks.loaded, sparks.categoryOrder, sparks.saveCategoryOrder, workspaceStore.update, workspaceStore.workspace.dictionary, workspaceStore.loaded, workspaceStore.readFailed]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
@@ -1060,39 +1172,51 @@ export default function App() {
     async (undo) => {
       // A note changed since the apply keeps its newer text.
       const changed = [];
+      const created = new Set(undo.created);
+      const deleted = new Set(undo.deleted);
+      for (const id of deleted) if (!created.has(id)) await driveUntrashItem(token, id);
       // Newest first: a note edited twice in one run is unwound step by step.
       for (const u of [...undo.updates].reverse()) {
+        if (created.has(u.fileId)) continue;
         const buf = buffersRef.current[u.fileId];
-        const now = buf ? buf.content : await driveGetFileContent(token, u.fileId);
-        if (now !== u.applied) changed.push(u.path);
+        const now = buf && !buf.loading && !buf.loadError ? buf.content : await driveGetFileContent(token, u.fileId);
+        if (buf?.dirty || now !== u.applied) changed.push(u.path);
         else await writeNoteText(u.fileId, u.previous);
       }
-      if (undo.timeline) {
-        // Compared as documents: the editor writes the same thing back with its own spacing.
-        const now = JSON.stringify(workspaceStore.workspace.timelines[undo.timeline.scopeId] || null);
-        if (now !== JSON.stringify(JSON.parse(undo.timeline.applied))) changed.push(BUILT_IN_TIMELINE);
-        else await workspaceStore.update((w) => ({ ...w, timelines: { ...w.timelines, [undo.timeline.scopeId]: JSON.parse(undo.timeline.previous) } }));
+      for (const edit of undo.timelines || (undo.timeline ? [undo.timeline] : [])) {
+        const now = workspaceStore.workspace.timelines[edit.scopeId];
+        if (!now || JSON.stringify(parseTimeline(JSON.stringify(now))) !== JSON.stringify(parseTimeline(edit.applied))) changed.push(edit.path || BUILT_IN_TIMELINE);
+        else await workspaceStore.update((w) => {
+          const timelines = { ...w.timelines };
+          if (edit.previous == null) delete timelines[edit.scopeId];
+          else timelines[edit.scopeId] = typeof edit.previous === 'string' ? JSON.parse(edit.previous) : edit.previous;
+          return { ...w, timelines };
+        });
       }
       for (const id of undo.created) {
-        await driveTrashItem(token, id);
+        if (!deleted.has(id)) await driveTrashItem(token, id);
         sync.removeFile(id);
         purgeFileEverywhere(id);
       }
       // Chats saved before these existed have no such lists.
       for (const r of [...(undo.renames || [])].reverse()) {
+        if (created.has(r.id)) continue;
         await driveRenameItem(token, r.id, r.from);
         if (r.type === 'file') sync.renameFile(r.id, r.from);
         else sync.renameFolder(r.id, r.from);
       }
+      const movedBack = new Map();
       for (const m of [...(undo.moves || [])].reverse()) {
+        if (created.has(m.id)) continue;
         await driveMoveItem(token, m.id, m.from, m.to);
         sync.moveMany([{ id: m.id, type: m.type }], m.from);
+        movedBack.set(m.id, m.from);
       }
       // What this Undo has already taken away; the lists in `sync` are still those from before it.
       const gone = new Set(undo.created);
       for (const id of [...(undo.folders || [])].reverse()) {
         // Only while still empty: a folder that got files since stays.
-        const holds = (f) => !gone.has(f.id) && (f.parents || []).includes(id);
+        const holds = (f) => !gone.has(f.id) && (movedBack.has(f.id) ? movedBack.get(f.id) === id : (f.parents || []).includes(id));
         if (sync.filesMeta.some(holds) || sync.foldersMeta.some(holds)) continue;
         await driveTrashItem(token, id);
         sync.removeFolder(id);
@@ -1101,29 +1225,38 @@ export default function App() {
       if (undo.sparkIds.length || undo.sparksBefore) {
         const added = new Set(undo.sparkIds);
         const before = new Map((undo.sparksBefore || []).map((sp) => [sp.id, sp]));
-        // A spark changed again since the apply keeps its newer state (older chats saved no `sparksAfter`).
-        // Compared on what Chat can change: a re-read list may order or fill a spark's other fields differently.
-        const face = (sp) => JSON.stringify([sp.text || '', sp.category || '', [...(sp.tags || [])]]);
-        const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, face(sp)])) : null;
-        const asApplied = (sp) => !after || after.get(sp.id) === face(sp);
+        const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, sp])) : null;
+        const fieldValue = (sp, key) => JSON.stringify(sp[key] ?? (key === 'text' || key === 'category' ? '' : []));
         const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => {
-            if (!before.has(sp.id) || !asApplied(sp)) return sp;
-            // Only what Chat changed goes back; links or clips changed since stay.
-            const old = before.get(sp.id);
-            return { ...sp, text: old.text, category: old.category, tags: old.tags };
-          });
+          const old = before.get(sp.id);
+          if (!old) return sp;
+          const applied = after?.get(sp.id);
+          if (after && !applied) return sp;
+          const next = { ...sp };
+          for (const key of ['text', 'category', 'tags', 'linkedFileIds', 'imageFileIds']) {
+            if (!after && (key === 'linkedFileIds' || key === 'imageFileIds')) continue;
+            if (applied && fieldValue(old, key) === fieldValue(applied, key)) continue;
+            if (applied && fieldValue(sp, key) !== fieldValue(applied, key)) {
+              if (!changed.includes(`Spark ${sp.id}`)) changed.push(`Spark ${sp.id}`);
+            } else next[key] = old[key];
+          }
+          return next;
+        });
         const have = new Set(kept.map((sp) => sp.id));
-        await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id))]);
+        await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id) && (!after || !after.has(sp.id)))]);
+      }
+      if (undo.categoryOrder) {
+        if (JSON.stringify(sparks.categoryOrder) === JSON.stringify(undo.categoryOrder.applied)) await sparks.saveCategoryOrder(undo.categoryOrder.previous);
+        else changed.push('Spark category order');
       }
       if (undo.words?.length) {
         const drop = new Set(undo.words);
         await workspaceStore.update((w) => ({ ...w, dictionary: (w.dictionary || []).filter((x) => !drop.has(x)) }));
       }
-      for (const id of undo.deleted) await driveUntrashItem(token, id);
       if (undo.deleted.length + (undo.renames || []).length + (undo.moves || []).length + (undo.folders || []).length) await sync.syncNow();
       return { changed };
     },
-    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, workspaceStore.update, workspaceStore.workspace.timelines]
+    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, sparks.categoryOrder, sparks.saveCategoryOrder, workspaceStore.update, workspaceStore.workspace.timelines]
   );
 
   // Manual save shortcut — saves whichever file the focused pane has open.
@@ -1926,17 +2059,6 @@ export default function App() {
   const activeEditorNavRef = useRef(null);
 
   // --- General space + game projects, Codex --------------------------------
-  // Finds a folder by name under `parentId`, creating it if needed.
-  const ensureFolder = useCallback(
-    async (parentId, name) => {
-      const existing = sync.foldersMeta.find((f) => f.name === name && ((f.parents && f.parents[0]) || folder.id) === parentId);
-      if (existing) return existing.id;
-      const made = await driveCreateFolder(token, parentId, name);
-      sync.registerNewFolder({ id: made.id, name: made.name, parents: [parentId] });
-      return made.id;
-    },
-    [sync, token, folder]
-  );
   const setScope = useCallback(
     async (id) => {
       // Drafts' folder is made the first time the space is opened.
@@ -2206,14 +2328,14 @@ export default function App() {
       backlinkIndex: sync.backlinkIndex,
       dictionary: workspaceStore.workspace.dictionary || [],
       timeline: workspaceStore.workspace.timelines[scope.id] || null,
+      spaceId: scope.id,
+      spaceName: scope.name,
+      allSpaceNames,
+      getSpaceData,
       byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => mediaIds(kind, s)), query, (id) => driveGetFileBlob(token, id)),
-      spaces: [
-        { name: 'General', current: scopeId === GENERAL_SCOPE },
-        { name: 'Drafts', current: scopeId === DRAFTS_SCOPE },
-        ...scope.projects.map((p) => ({ name: p.name, current: scopeId === p.id }))
-      ]
+      spaces: allSpaceNames.map((s) => ({ ...s, current: s.id === scope.id }))
     }),
-    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.id, scopeId, scope.projects, token]
+    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.name, scope.id, allSpaceNames, getSpaceData, token]
   );
   const chatPage = useMemo(
     () => ({

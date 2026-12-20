@@ -363,6 +363,7 @@ function useSparks(token, folder, sync) {
     saveSparks,
     linkPhone,
     categoryTree,
+    categoryOrder,
     renameCategory,
     saveCategoryOrder,
     sparksByFileId,
