@@ -1,7 +1,7 @@
 import { extractTags, parseFrontmatter } from '../../lib/markdownParse.js';
 import { resolveLinkTarget } from '../../lib/linkGraph.js';
 import { buildMentionMatcher, findMentions, unmadeLinkGroups } from '../../lib/linkReports.js';
-import { isTextSpark, sparkMediaKind } from '../../lib/sparkStore.js';
+import { isTextSpark, mediaIds, sparkMediaKind } from '../../lib/sparkStore.js';
 
 // ---------------------------------------------------------------------------
 // What Chat can look up in the store by itself, between the question and
@@ -196,12 +196,13 @@ const LOOKUPS = [
   },
   {
     name: 'media',
-    args: 'kind ("image" or "audio"), query',
-    about: 'The image or audio sparks whose pictures or sound (not their caption) best fit a description.',
+    args: 'kind ("image", "audio" or "video"), query',
+    about: 'The image, audio or video sparks whose pictures, sound or video frames (not their captions) best fit a description.',
     run: async (store, { kind, query }) => {
-      const k = String(kind || '').toLowerCase().startsWith('a') ? 'audio' : 'image';
+      const requested = String(kind || '').toLowerCase();
+      const k = requested.startsWith('v') ? 'video' : requested.startsWith('a') ? 'audio' : 'image';
       if (!String(query || '').trim()) return 'Give the query.';
-      const rows = store.sparks.filter((s) => (k === 'audio' ? s.audioFileIds : s.imageFileIds)?.length);
+      const rows = store.sparks.filter((s) => mediaIds(k, s)?.length);
       if (!rows.length) return `No ${k} sparks.`;
       const scores = await store.byMedia(k, rows, String(query));
       const best = rows.map((s, i) => [s, scores[i]]).sort((a, b) => b[1] - a[1]).slice(0, 12);

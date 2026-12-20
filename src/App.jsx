@@ -58,7 +58,7 @@ import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSett
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { SPARK_FOLDER_NAME, ideaNoteTemplate, sparkNoteName } from './lib/sparkStore.js';
+import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, sparkNoteName } from './lib/sparkStore.js';
 import { rankMedia } from './lib/mediaSimilarity.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
@@ -2201,7 +2201,7 @@ export default function App() {
       backlinkIndex: sync.backlinkIndex,
       dictionary: workspaceStore.workspace.dictionary || [],
       timeline: workspaceStore.workspace.timelines[scope.id] || null,
-      byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => (kind === 'audio' ? s.audioFileIds : s.imageFileIds)), query, (id) => driveGetFileBlob(token, id)),
+      byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => mediaIds(kind, s)), query, (id) => driveGetFileBlob(token, id)),
       spaces: [
         { name: 'General', current: scopeId === GENERAL_SCOPE },
         { name: 'Drafts', current: scopeId === DRAFTS_SCOPE },
