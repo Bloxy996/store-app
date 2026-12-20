@@ -8,7 +8,7 @@ import { SEND_MODES, activeRules, parseHandoff, normalizeCitations, askModel, bu
 import { MAX_ROUNDS, parseLookupTags, runLookups, stripLookups } from './chatTools.js';
 import { MAX_MEDIA_BYTES, mediaSize, readChatMedia } from './chatMedia.js';
 import { chatMediaKind } from './chatMediaKinds.js';
-import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
+import { MENTION_RE, buildScopeTree, loadChatScope, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, scopeStorageKey, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
@@ -35,15 +35,6 @@ const keyFiles = new Map(); // conversation key -> { id, title } of the file it 
 let nextId = 1;
 
 // The ticks of the scope panel, per store and project, kept in this browser.
-const scopeStorageKey = (storeId, scopeId) => `store-chat-scope:${storeId}:${scopeId}`;
-function loadTicks(storeId, scopeId) {
-  try {
-    const v = JSON.parse(localStorage.getItem(scopeStorageKey(storeId, scopeId)) || '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  } catch {
-    return {};
-  }
-}
 function saveTicks(storeId, scopeId, ticks) {
   try {
     if (Object.keys(ticks).length) localStorage.setItem(scopeStorageKey(storeId, scopeId), JSON.stringify(ticks));
@@ -418,7 +409,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     });
   };
   const [sideTab, setSideTab] = useState(''); // '', 'chats' or 'scope'
-  const [ticks, setTicks] = useState(() => loadTicks(storeId, scopeId));
+  const [ticks, setTicks] = useState(() => loadChatScope(storeId, scopeId));
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
   const [mention, setMention] = useState(null); // { query, start, index } while "@…" is being typed
   const inputRef = useRef(null);
@@ -488,7 +479,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   // Another project (or store) has its own ticks.
   if (ticksFor !== `${storeId}:${scopeId}`) {
     setTicksFor(`${storeId}:${scopeId}`);
-    setTicks(loadTicks(storeId, scopeId));
+    setTicks(loadChatScope(storeId, scopeId));
   }
   const roots = useMemo(() => buildScopeTree(tree, sparks, sparkCategories), [tree, sparks, sparkCategories]);
   const scopeState = useMemo(() => resolveScope(roots, ticks), [roots, ticks]);
@@ -653,21 +644,37 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     const named = resolveMentions(question, roots, chats.list);
     const shown = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const makeStore = (flat, space, current) => {
-      const nodes = current ? flat.nodes.filter((n) => inScope.note(n.id) || (chatMediaKind(n) && named.note(n.id))) : flat.nodes;
-      const names = new Map(flat.nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
+      const timeline = { id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: 'Timeline.builtin', kind: 'timeline', doc: 'timeline', type: 'file' };
+      // The active Chat saves ticks under the Drive root id, including General and Drafts.
+      const filters = current ? inScope : scopeFilters(
+        buildScopeTree([...space.tree, timeline], sparks, sparkCategories),
+        loadChatScope(storeId, space.rootId || space.id)
+      );
+      const nodes = flat.nodes.filter((n) => filters.note(n.id) || (current && chatMediaKind(n) && named.note(n.id)));
+      const names = new Map((current ? flat.nodes : nodes).map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
+      const linkIndex = space.linkIndex;
+      const allowed = (record) => names.has(record.id);
+      const scopedLinks = current ? linkIndex : {
+        ...linkIndex,
+        records: linkIndex.records.filter(allowed),
+        byBasenameKey: new Map([...linkIndex.byBasenameKey].map(([key, records]) => [key, records.filter(allowed)])),
+        byRelativePath: new Map([...linkIndex.byRelativePath].filter(([, record]) => allowed(record)))
+      };
+      const visibleSparks = current ? shown : shown.filter(filters.spark);
       let passages = null;
       return {
         ...lookups,
         ...space,
+        linkIndex: scopedLinks,
         // The built-in Timeline page of this space is listed and read like a file, under a fixed path, when notes are ticked in the scope panel.
-        nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), ...(!current || inScope.note(BUILT_IN_TIMELINE) ? [{ id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: BUILT_IN_TIMELINE.split('/').pop(), kind: 'timeline', doc: 'timeline', type: 'file' }] : [])],
+        nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), ...(filters.note(BUILT_IN_TIMELINE) ? [timeline] : [])],
         folders: flat.folders.map((f) => f.path),
         getBody,
-        sparks: shown,
+        sparks: visibleSparks,
         readMedia: (kind, id, from) => readChatMedia({ kind, id, from, readBlob: getFileBlob, readFile: getFileContent }),
         readDoc: async (n) => fileText(n.kind, n.id === BUILT_IN_TIMELINE ? JSON.stringify(space.timeline || emptyTimeline()) : await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
         byMeaning: async (query) => {
-          passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
+          passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), visibleSparks);
           return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });
         },
         spell: async (text, markdown) => {
