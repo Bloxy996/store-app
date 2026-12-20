@@ -503,10 +503,20 @@ function editVector(content, a) {
       const quad = vector.resolveTextQuad(doc.vertices, old);
       if (quad && Object.keys(position).length) {
         const corners = [old.v1, old.v2, old.v3, old.v4];
-        const x = quad[0].x, y = quad[0].y;
+        const [{ x, y }, right, , down] = quad;
         const box = vector.textLayoutBox(quad);
         const sx = (position.width ?? box.width) / box.width, sy = (position.height ?? box.height) / box.height;
-        doc = vector.moveVertices(doc, new Map(corners.map((id, i) => [id, { x: (position.x ?? x) + (quad[i].x - x) * sx, y: (position.y ?? y) + (quad[i].y - y) * sy }])));
+        const wx = right.x - x, wy = right.y - y;
+        const hx = down.x - x, hy = down.y - y;
+        const det = wx * hy - wy * hx;
+        const resizing = sx !== 1 || sy !== 1;
+        if (resizing && !det) throw new Error('Not changed: cannot resize a collapsed text box');
+        doc = vector.moveVertices(doc, new Map(corners.map((id, i) => {
+          const dx = quad[i].x - x, dy = quad[i].y - y;
+          const u = resizing ? ((dx * hy - dy * hx) / det) * (sx - 1) : 0;
+          const v = resizing ? ((wx * dy - wy * dx) / det) * (sy - 1) : 0;
+          return [id, { x: (position.x ?? x) + dx + u * wx + v * hx, y: (position.y ?? y) + dy + u * wy + v * hy }];
+        })));
       }
       doc = vector.setTextStyle(doc, a.id, textStyle());
       if (a.body != null) doc = vector.setTextContent(doc, a.id, a.body);

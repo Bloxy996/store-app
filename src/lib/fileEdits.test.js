@@ -3,6 +3,7 @@ import { after, test } from 'node:test';
 import { createServer } from 'vite';
 import { CANVAS_COLORS } from '../features/canvas/canvasState.js';
 import { songText } from '../features/chat/chatMedia.js';
+import { addText, makeDefaultVectorState, parseVectorContent, resolveTextQuad, serializeVectorState } from '../features/vector/vectorState.js';
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false }, appType: 'custom' });
 after(() => vite.close());
@@ -99,6 +100,17 @@ test('vector shapes serialize as editor geometry and remain editable by exposed 
   assert.throws(() => edit('vector', doc, 'vec-delete', { id: 'gone' }), /no vector element/);
   assert.throws(() => edit('vector', doc, 'vec-shape', { kind: 'line', points: '0,0;0,0' }), /distinct points/);
   assert.throws(() => edit('vector', doc, 'vec-canvas', { background: '" invalid' }), /hex color/);
+});
+
+test('vector text resizes along the edges of a box rotated 90 degrees', () => {
+  const corners = [{ x: 100, y: 20 }, { x: 100, y: 100 }, { x: 60, y: 100 }, { x: 60, y: 20 }];
+  const doc = addText(makeDefaultVectorState(), corners, 'Rotated');
+  const [text] = doc.texts;
+  const resize = (content, fields) => parseVectorContent(edit('vector', content, 'vec-shape', { id: text.id, ...fields }));
+  const wider = resize(serializeVectorState(doc), { width: 120 });
+  assert.deepEqual(resolveTextQuad(wider.vertices, text), [{ x: 100, y: 20 }, { x: 100, y: 140 }, { x: 60, y: 140 }, { x: 60, y: 20 }]);
+  const movedAndTaller = resize(serializeVectorState(wider), { x: 110, height: 60 });
+  assert.deepEqual(resolveTextQuad(movedAndTaller.vertices, text), [{ x: 110, y: 20 }, { x: 110, y: 140 }, { x: 50, y: 140 }, { x: 50, y: 20 }]);
 });
 
 test('song patterns replace or preserve notes and clips resolve by pattern id or unique name', () => {
