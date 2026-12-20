@@ -4,8 +4,9 @@ import { IconDownload, IconPlus, IconRedo, IconTrash, IconUndo, IconUpload, Icon
 import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
 import { detectPitches, monoForPitch, pitchesToNotes } from '../../lib/pitchDetect.js';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
-import { createSongAudio } from './songAudio.js';
-import { DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, parseSong, pitchName, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
+import { createSongAudio, decodeSample } from './songAudio.js';
+import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
+import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
 import './song.css';
 
@@ -26,14 +27,16 @@ const LANE_H = coarse ? 34 : 24;
 const STEP_W = coarse ? 24 : 18;
 const ROW_H = coarse ? 22 : 14;
 const KEY_W = 52;
+const [MIN_SAMPLE_PITCH, MAX_SAMPLE_PITCH] = SAMPLE_PITCH_RANGE;
 
 const rowsFor = (instrument) => {
   if (instrument === 'drums') return DRUMS.map((d) => ({ pitch: d.id, label: d.label }));
-  const [lo, hi] = PITCH_RANGE[instrument];
+  const [lo, hi] = PITCH_RANGE[instrument] || SAMPLE_PITCH_RANGE;
   const rows = [];
   for (let p = hi; p >= lo; p -= 1) rows.push({ pitch: p, label: pitchName(p), black: isBlackKey(p) });
   return rows;
 };
+const instrumentClass = (instrument) => INSTRUMENTS.includes(instrument) ? `song-${instrument}` : 'song-sample';
 
 function Slider({ label, value, min, max, step, onChange, format }) {
   return (
@@ -80,8 +83,15 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const drag = useRef(null);
   const gridRef = useRef(null);
   const fileInput = useRef(null);
+  const sampleInput = useRef(null);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleError, setSampleError] = useState('');
+  const [pendingSample, setPendingSample] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const { samples, remember } = useSongSamples(doc.instruments);
 
   const pattern = doc.patterns.find((p) => p.id === patternId) || doc.patterns[0] || null;
+  const customInstrument = doc.instruments.find((i) => i.id === pattern?.instrument);
   const clip = doc.clips.find((c) => c.id === clipId) || null;
   const patternsById = useMemo(() => new Map(doc.patterns.map((p) => [p.id, p])), [doc.patterns]);
   const totalBars = songBars(doc);
@@ -115,6 +125,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       totalSteps,
       loop,
       synth: doc.synth,
+      samples,
       fromStep,
       onEnd: () => {
         setPlaying(null);
@@ -127,12 +138,14 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
   // Edits made while playing are heard on the next pass: restart in place.
   const liveKey = useRef(null);
+  const playbackSource = playing === 'song' ? doc : pattern;
+  const playbackKey = useMemo(() => ({ playbackSource, samples }), [playbackSource, samples]);
   useEffect(() => {
     if (!playing) {
       liveKey.current = null;
       return;
     }
-    const key = playing === 'song' ? doc : pattern;
+    const key = playbackKey;
     if (liveKey.current && liveKey.current !== key) {
       const total = (playing === 'song' ? totalBars : pattern?.bars || 0) * STEPS_PER_BAR;
       const at = audio.position() || 0;
@@ -140,7 +153,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       else stop();
     }
     liveKey.current = key;
-  }, [doc, pattern, playing, loop]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playbackKey, playing, loop]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const previewPitch = (pitch) => audio.preview({ instrument: pattern.instrument, pitch }, doc.synth, samples);
 
   const setPattern = (id, change) => commit({ ...doc, patterns: doc.patterns.map((p) => (p.id === id ? { ...p, ...change(p) } : p)) });
   const setClip = (id, change) => commit({ ...doc, clips: doc.clips.map((c) => (c.id === id ? { ...c, ...change } : c)) });
@@ -149,7 +164,9 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     const id = newId('pat');
     const now = docRef.current;
     const count = now.patterns.filter((p) => p.instrument === instrument).length + 1;
-    commit({ ...now, patterns: [...now.patterns, { id, name: `${INSTRUMENT_LABELS[instrument]} ${count}`, instrument, bars: 1, notes: [], ...extra }] }, now);
+    const label = INSTRUMENT_LABELS[instrument] || now.instruments.find((i) => i.id === instrument)?.name;
+    if (!label) return;
+    commit({ ...now, patterns: [...now.patterns, { id, name: `${label} ${count}`, instrument, bars: 1, notes: [], ...extra }] }, now);
     setPatternId(id);
     return id;
   };
@@ -193,7 +210,10 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     const at = laneAt(e, el);
     if (!target) {
       // Touch: wait for the release (a swipe that scrolls is cancelled).
-      if (e.pointerType === 'touch') drag.current = { kind: 'tap', run: () => placeClip(at) };
+      if (e.pointerType === 'touch') {
+        drag.current = { kind: 'tap', run: () => placeClip(at) };
+        setDragging(true);
+      }
       else placeClip(at);
       return;
     }
@@ -202,6 +222,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     setPatternId(c.patternId);
     el.setPointerCapture(e.pointerId);
     drag.current = { kind: e.target.dataset.resize ? 'resize' : 'move', id: c.id, from: doc, offset: at.bar - c.bar, el };
+    setDragging(true);
   };
   const onArrangeMove = (e) => {
     const d = drag.current;
@@ -213,16 +234,20 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     d.next = { ...d.from, clips: d.from.clips.map((x) => (x.id === d.id ? { ...x, ...change } : x)) };
     preview(d.next);
   };
-  const onArrangeUp = () => {
+  const finishDrag = () => {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
+    return d;
+  };
+  const onArrangeUp = () => {
+    const d = finishDrag();
     if (d?.kind === 'tap') d.run();
     else if (d?.next) commit(d.next, d.from);
   };
   // A cancelled touch (the browser took it for scrolling) changes nothing.
   const onPointerCancel = () => {
-    const d = drag.current;
-    drag.current = null;
+    const d = finishDrag();
     if (d?.from) preview(d.from);
   };
 
@@ -245,21 +270,23 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       drag.current = {
         kind: 'tap',
         run: () => {
-          if (!hit) audio.preview({ instrument: pattern.instrument, pitch }, doc.synth);
+          if (!hit) previewPitch(pitch);
           setPattern(pattern.id, (p) => ({ notes: hit ? p.notes.filter((n) => n !== hit) : [...p.notes, note] }));
         }
       };
+      setDragging(true);
       return;
     }
     if (hit) {
       setPattern(pattern.id, (p) => ({ notes: p.notes.filter((n) => n !== hit) }));
       return;
     }
-    audio.preview({ instrument: pattern.instrument, pitch }, doc.synth);
+    previewPitch(pitch);
     const next = { ...doc, patterns: doc.patterns.map((p) => (p.id === pattern.id ? { ...p, notes: [...p.notes, note] } : p)) };
     preview(next);
     el.setPointerCapture(e.pointerId);
     drag.current = { kind: 'note', from: doc, next, note, el, pid: pattern.id };
+    setDragging(true);
   };
   const onGridMove = (e) => {
     const d = drag.current;
@@ -272,19 +299,19 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
     preview(d.next);
   };
   const onGridUp = () => {
-    const d = drag.current;
-    drag.current = null;
+    const d = finishDrag();
     if (d?.kind === 'tap') d.run();
     else if (d?.kind === 'note') commit(d.next, d.from);
   };
 
-  // Open a pitched pattern around its notes (or the middle of the range).
+  // Open a pitched pattern around its notes, or the sample's original pitch.
   useEffect(() => {
     const el = gridRef.current;
     if (!el || !pattern || pattern.instrument === 'drums') return;
-    const first = pattern.notes.length ? Math.min(...pattern.notes.map((n) => rows.findIndex((r) => r.pitch === n.pitch)).filter((i) => i >= 0)) : rows.length / 2 - 6;
+    const noteRows = pattern.notes.map((n) => rows.findIndex((r) => r.pitch === n.pitch)).filter((i) => i >= 0);
+    const first = noteRows.length ? Math.min(...noteRows) : customInstrument ? MAX_SAMPLE_PITCH - customInstrument.rootPitch : rows.length / 2 - 6;
     el.scrollTop = Math.max(0, (first - 3) * ROW_H);
-  }, [pattern?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pattern?.id, customInstrument?.rootPitch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Takes ---------------------------------------------------------------
   const addTake = async (blob, ext) => {
@@ -342,6 +369,47 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
       if (recorder.current?.state === 'recording') recorder.current.stop();
     };
   }, []);
+
+  const fitsSample = (instruments, size) => size + instruments.reduce((sum, i) => sum + sampleBytes(i.data), 0) <= MAX_SAMPLE_BYTES;
+  const addInstrument = async (file) => {
+    setSampleError('');
+    if (!file.size || !fitsSample(docRef.current.instruments, file.size)) {
+      setSampleError('Choose a non-empty audio file. A song can hold up to 2 MiB of samples.');
+      return;
+    }
+    setSampleBusy(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      const buffer = await decodeSample(bytes.slice(0));
+      if (!mounted.current) return;
+      const data = encodeSample(bytes);
+      const name = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 80) || 'Sample';
+      setPendingSample({ data, name, buffer });
+    } catch (err) {
+      if (mounted.current) setSampleError(err.message === 'Choose a sample no longer than 10 seconds.' ? err.message : 'This audio sample could not be read. Try a short WAV, MP3 or Ogg file.');
+      if (mounted.current) setSampleBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingSample || dragging || drag.current || loading) return;
+    const { data, name, buffer } = pendingSample;
+    setPendingSample(null);
+    setSampleBusy(false);
+    if (!fitsSample(doc.instruments, sampleBytes(data))) {
+      setSampleError('A song can hold up to 2 MiB of samples.');
+      return;
+    }
+    const instrument = newId('sample');
+    const id = newId('pat');
+    remember(data, buffer);
+    commit({
+      ...doc,
+      instruments: [...doc.instruments, { id: instrument, name, rootPitch: DEFAULT_ROOT_PITCH, data }],
+      patterns: [...doc.patterns, { id, name: `${name} 1`, instrument, bars: 1, notes: [] }]
+    }, doc);
+    setPatternId(id);
+  }, [pendingSample, dragging, loading, doc, commit, remember]);
 
   const takeBlob = async (take) => {
     if (takeBlobs.current.has(take.name)) return takeBlobs.current.get(take.name);
@@ -483,7 +551,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           {busy && <span className="song-busy">{busy}</span>}
         </div>
         <div className="diagram-toolbar-group diagram-toolbar-end">
-          <button className="icon-btn" title="Export a MIDI file (.mid)" disabled={!totalBars} onClick={exportMidi}>
+          <button className="icon-btn" title={doc.instruments.length ? 'Export MIDI (.mid); samples become piano notes' : 'Export a MIDI file (.mid)'} disabled={!totalBars} onClick={exportMidi}>
             <IconDownload size={15} />
           </button>
         </div>
@@ -511,7 +579,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
               <div
                 key={c.id}
                 data-clip={c.id}
-                className={`song-clip song-${p.instrument} ${c.id === clipId ? 'selected' : ''}`}
+                className={`song-clip ${instrumentClass(p.instrument)} ${c.id === clipId ? 'selected' : ''}`}
                 style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: clipBars(c, p) * BAR_W, height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${p.bars * BAR_W}px 100%` }}
                 title={`${p.name} × ${c.repeat}`}
               >
@@ -547,7 +615,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
 
       <div className="song-strip song-patterns">
         {doc.patterns.map((p) => (
-          <button key={p.id} className={`song-chip song-${p.instrument} ${pattern?.id === p.id ? 'active' : ''}`} onClick={() => setPatternId(p.id)}>
+          <button key={p.id} className={`song-chip ${instrumentClass(p.instrument)} ${pattern?.id === p.id ? 'active' : ''}`} onClick={() => setPatternId(p.id)}>
             {p.name}
           </button>
         ))}
@@ -556,7 +624,38 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             <IconPlus size={11} /> {INSTRUMENT_LABELS[i]}
           </button>
         ))}
+        <button className="diagram-text-btn" title="Upload a short audio sample as a pitched instrument" disabled={sampleBusy || loading} onClick={() => sampleInput.current?.click()}>
+          <IconUpload size={13} /> {sampleBusy ? 'Reading sample…' : 'Upload instrument'}
+        </button>
+        <input ref={sampleInput} type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a,.flac,.aif,.aiff" hidden onChange={(e) => {
+          const selected = e.target.files?.[0];
+          e.target.value = '';
+          if (selected) addInstrument(selected);
+        }} />
       </div>
+
+      {(doc.instruments.length > 0 || sampleError) && (
+        <div className="song-strip">
+          {!!doc.instruments.length && <span className="song-strip-title">Custom instruments</span>}
+          {doc.instruments.map((i) => {
+            const used = doc.patterns.some((p) => p.instrument === i.id);
+            const buffer = samples.get(i.id)?.buffer;
+            return (
+              <span key={i.id} className="song-take">
+                <button className="diagram-text-btn" title={`New pattern with ${i.name}`} onClick={() => addPattern(i.id)}>
+                  <IconPlus size={11} /> {i.name}
+                </button>
+                {buffer === undefined && <span className="song-strip-title">Loading…</span>}
+                {buffer === null && <span className="song-strip-title" role="status">Sample unavailable</span>}
+                <button className="icon-btn" aria-label={`Remove instrument ${i.name}`} title={used ? 'Delete its patterns before removing this instrument' : 'Remove this instrument'} disabled={used} onClick={() => commit({ ...doc, instruments: doc.instruments.filter((item) => item.id !== i.id) })}>
+                  <IconX size={12} />
+                </button>
+              </span>
+            );
+          })}
+          {sampleError && <span className="song-strip-title" role="alert">{sampleError}</span>}
+        </div>
+      )}
 
       {doc.recordings.length > 0 && (
         <div className="song-strip song-takes">
@@ -583,7 +682,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
         <>
           <div className="song-strip">
             <input className="song-name" value={pattern.name} aria-label="Pattern name" onChange={(e) => setPattern(pattern.id, () => ({ name: e.target.value }))} />
-            <span className="song-strip-title">{INSTRUMENT_LABELS[pattern.instrument]}</span>
+            <span className="song-strip-title">{customInstrument?.name || INSTRUMENT_LABELS[pattern.instrument]}</span>
             <label className="song-field">
               <span>Bars</span>
               <NumField min={1} max={MAX_BARS} value={pattern.bars} onCommit={(v) => setBars(v)} />
@@ -594,6 +693,20 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             <button className="icon-btn" title="Delete this pattern" onClick={deletePattern}>
               <IconTrash size={14} />
             </button>
+            {customInstrument && (
+              <label className="song-field">
+                <span>Sample pitch</span>
+                <select className="ui-select" value={customInstrument.rootPitch} onChange={(e) => commit({
+                  ...doc,
+                  instruments: doc.instruments.map((i) => i.id === customInstrument.id ? { ...i, rootPitch: Number(e.target.value) } : i)
+                })}>
+                  {Array.from({ length: MAX_SAMPLE_PITCH - MIN_SAMPLE_PITCH + 1 }, (_, i) => {
+                    const pitch = MIN_SAMPLE_PITCH + i;
+                    return <option key={pitch} value={pitch}>{pitchName(pitch)}</option>;
+                  })}
+                </select>
+              </label>
+            )}
             {pattern.instrument === 'synth' && (
               <>
                 <label className="song-field">
@@ -615,7 +728,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             <div className="song-grid-inner" style={{ width: KEY_W + steps * STEP_W, height: rows.length * ROW_H }}>
               <div className="song-keys" style={{ width: KEY_W }}>
                 {rows.map((r) => (
-                  <div key={r.pitch} className={r.black ? 'black' : ''} style={{ height: ROW_H }} onPointerDown={() => audio.preview({ instrument: pattern.instrument, pitch: r.pitch }, doc.synth)}>
+                  <div key={r.pitch} className={r.black ? 'black' : ''} style={{ height: ROW_H }} onPointerDown={() => previewPitch(r.pitch)}>
                     {pattern.instrument === 'drums' || !r.black ? r.label : ''}
                   </div>
                 ))}
@@ -631,7 +744,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
                 {rows.map((r, i) => (r.black ? <div key={r.pitch} className="song-row-black" style={{ top: i * ROW_H, height: ROW_H }} /> : null))}
                 {pattern.notes.map((n, i) => {
                   const row = rows.findIndex((r) => r.pitch === n.pitch);
-                  return row < 0 ? null : <div key={i} className={`song-note song-${pattern.instrument}`} style={{ left: n.step * STEP_W, top: row * ROW_H, width: n.len * STEP_W - 1, height: ROW_H - 1 }} />;
+                  return row < 0 ? null : <div key={i} className={`song-note ${instrumentClass(pattern.instrument)}`} style={{ left: n.step * STEP_W, top: row * ROW_H, width: n.len * STEP_W - 1, height: ROW_H - 1 }} />;
                 })}
                 {playing === 'pattern' && head !== null && <div className="song-head" style={{ transform: `translateX(${(head % steps) * STEP_W}px)` }} />}
               </div>
@@ -639,7 +752,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           </div>
         </>
       ) : (
-        <div className="song-empty">Add a pattern with the + Piano, Drums, Synth or Bass buttons, draw its notes, then click the timeline above to place it as a block.</div>
+        <div className="song-empty">Add a pattern with a built-in sound or upload an instrument. Draw notes, then click the timeline above to place the pattern as a block.</div>
       )}
     </div>
   );

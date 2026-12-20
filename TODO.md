@@ -35,8 +35,6 @@ A task lives in exactly one section; verified tasks are deleted.
 - **Song editor: more like Online Sequencer.** Bring the music editor
   closer to Online Sequencer by adding features; none of the current ones
   are removed. Which features: not looked into yet.
-- **Song editor: your own instruments.** Upload your own instruments and
-  use them in a song.
 - **Vector editor: 3D mode.** A 3D editing mode for 3D concept art. What
   it means is still to be worked out (real 3D or not, and so on).
 
@@ -49,6 +47,15 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Song editor: your own instruments.** Not checked against real Drive.
+  1. In a song, choose Upload instrument and pick a short audio sample.
+     Set Sample pitch to the original note, then draw notes in the new
+     pattern and play it.
+  2. Place the pattern on the timeline and play the song. Use the + button
+     beside the instrument to make another pattern with the same sample.
+  3. Reopen the song and play it again. Export MIDI: the custom notes are
+     present as piano, without the sample audio.
 
 - **Chat reads images, songs and audio.** Checked in Chrome with local
   fixtures and a scripted model that verified the images, WAV excerpts and
