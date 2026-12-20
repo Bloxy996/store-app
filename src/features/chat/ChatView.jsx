@@ -545,6 +545,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   };
   useEffect(() => {
     if (!pasteRequest) return;
+    setSideTab((tab) => tab === 'usage' ? '' : tab);
     openPaste();
     onPasteRequestHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
