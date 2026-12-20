@@ -4,6 +4,7 @@ import { IconEye, IconLoader, IconPlus, IconTrash, IconType, IconX } from '../..
 import { MiniMarkdownEditor } from '../../components/MiniMarkdownEditor.jsx';
 import { PropertiesPanel } from '../../components/PropertiesPanel.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
+import { useOutsideContent } from '../../hooks/useOutsideContent.js';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
 import { CanvasFilePickerModal } from '../canvas/CanvasFilePickerModal.jsx';
 import { Vector3DView } from './Vector3DView.jsx';
@@ -289,15 +290,23 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   const pendingCircleOverridesRef = useRef(null);
   const pastRef = useRef([]);
   const futureRef = useRef([]);
-  const loadedOnceRef = useRef(!loading);
-
-  useEffect(() => {
-    if (!loading && !loadedOnceRef.current) {
-      loadedOnceRef.current = true;
-      setDoc(parseVectorContent(content));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading]);
+  const sent = useOutsideContent(content, loading, (text) => {
+    cancelDrag();
+    clearSelection();
+    clearToolInProgress();
+    setDoc((current) => {
+      const next = parseVectorContent(text);
+      return switchFrame(next, Math.min(activeFrameIndex(current), frameCount(next) - 1));
+    });
+    pastRef.current = [];
+    futureRef.current = [];
+    setHistoryTick((t) => t + 1);
+  });
+  const writeDoc = useCallback((nextDoc) => {
+    const text = serializeVectorState(nextDoc);
+    sent(text);
+    onChange(text);
+  }, [sent, onChange]);
 
   const commitState = useCallback(
     (nextDoc) => {
@@ -305,10 +314,10 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
       if (pastRef.current.length > 200) pastRef.current.shift(); // cap history so a long session doesn't grow this unbounded
       futureRef.current = [];
       setDoc(nextDoc);
-      onChange(serializeVectorState(nextDoc));
+      writeDoc(nextDoc);
       setHistoryTick((t) => t + 1);
     },
-    [doc, onChange]
+    [doc, writeDoc]
   );
 
   // Undo/redo can land on another frame (or a different set of frames).
@@ -328,9 +337,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     futureRef.current.push(doc);
     leaveFrameIfChanged(prev);
     setDoc(prev);
-    onChange(serializeVectorState(prev));
+    writeDoc(prev);
     setHistoryTick((t) => t + 1);
-  }, [doc, onChange, edgeChainFirst, polylineChain]);
+  }, [doc, writeDoc, edgeChainFirst, polylineChain]);
 
   const redo = useCallback(() => {
     if (!futureRef.current.length) return;
@@ -338,9 +347,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     pastRef.current.push(doc);
     leaveFrameIfChanged(next);
     setDoc(next);
-    onChange(serializeVectorState(next));
+    writeDoc(next);
     setHistoryTick((t) => t + 1);
-  }, [doc, onChange, edgeChainFirst, polylineChain]);
+  }, [doc, writeDoc, edgeChainFirst, polylineChain]);
 
   const clearSelection = () => {
     setSelectedVertexIds(new Set());
@@ -852,7 +861,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
             pastRef.current = before.past;
             futureRef.current = before.future;
             setDoc(before.doc);
-            onChange(serializeVectorState(before.doc));
+            writeDoc(before.doc);
             setHistoryTick((t) => t + 1);
           }
           setEdgeChainFirst(before.edgeChainFirst);

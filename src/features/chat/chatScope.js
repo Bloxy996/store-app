@@ -17,6 +17,17 @@ const SPARKS_KEY = 'sparks';
 const NO_CATEGORY = 'No category';
 const noteName = (name) => name.replace(/\.md$/i, '');
 
+const scopeStorageKey = (storeId, scopeId) => `store-chat-scope:${storeId}:${scopeId}`;
+
+function loadChatScope(storeId, scopeId) {
+  try {
+    const v = JSON.parse(localStorage.getItem(scopeStorageKey(storeId, scopeId)) || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
 // -> [notesRoot, sparksRoot]; node: { key, kind, label, path, count, children }
 // `count` is the notes or sparks under the node. Folders with no notes are left out.
 // `categoryRows` is sparkStore.js's buildSparkCategoryTree output.
@@ -211,4 +222,4 @@ function resolveMentions(question, roots, chats = []) {
   };
 }
 
-export { NOTES_KEY, SPARKS_KEY, MENTION_RE, buildScopeTree, resolveScope, setTick, scopeFilters, mentionTargets, searchMentions, mentionAtCaret, mentionText, resolveMentions };
+export { NOTES_KEY, SPARKS_KEY, MENTION_RE, scopeStorageKey, loadChatScope, buildScopeTree, resolveScope, setTick, scopeFilters, mentionTargets, searchMentions, mentionAtCaret, mentionText, resolveMentions };
