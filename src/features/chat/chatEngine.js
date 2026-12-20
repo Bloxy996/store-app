@@ -222,7 +222,7 @@ const parseHandoff = (text) => {
 // ({ role, text }), `folders` the folder paths a note can be created in.
 // `rules` replaces DEFAULT_RULES when the user has written their own; the
 // command format and folder list are always added after it.
-function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = null, handOff = false }) {
+function buildMessages({ question, passages, history = [], folders = [], historyTurns = DEFAULT_RETRIEVAL.historyTurns, rules = null, handOff = false, referencedMedia = [] }) {
   const sources = passages.length
     ? passages.map((p, i) => `[${i + 1}] ${p.kind === 'note' ? `note ${p.label}` : p.label}\n${p.text}`).join('\n\n')
     : '(nothing in the part of the store the user selected matches)';
@@ -232,14 +232,17 @@ function buildMessages({ question, passages, history = [], folders = [], history
   return [
     { role: 'system', content: system },
     ...past,
-    { role: 'user', content: `Sources:\n\n${sources}\n\nQuestion: ${question}` }
+    { role: 'user', content: `Sources:\n\n${sources}${referencedMedia.length ? `\n\nMedia referenced by the user (not yet read; use read for scores or inspect for images and audio):\n${referencedMedia.slice(0, 40).join('\n')}` : ''}\n\nQuestion: ${question}` }
   ];
 }
 
 // The same prompt as one block of text, for pasting into another assistant.
 function messagesToText(messages) {
   return messages
-    .map((m) => (m.role === 'system' ? m.content : `${m.role === 'user' ? 'User' : 'Assistant'}:\n${m.content}`))
+    .map((m) => {
+      const content = Array.isArray(m.content) ? m.content.map((p) => p.type === 'text' ? p.text : '[Media not copied; attach the original named above in the other assistant.]').join('\n\n') : m.content;
+      return m.role === 'system' ? content : `${m.role === 'user' ? 'User' : 'Assistant'}:\n${content}`;
+    })
     .join('\n\n---\n\n');
 }
 
@@ -388,6 +391,9 @@ async function askModel({ providerId, cfg, messages, signal, onDelta = () => {},
   }
   if (res.status === 413) throw new Error(`The question and its sources were too large for ${label}. Ask something narrower, or send fewer passages (model settings).`);
   if (!res.ok) {
+    if ([400, 415, 422].includes(res.status) && messages.some((m) => Array.isArray(m.content))) {
+      throw new Error(`${label} rejected the request with media (${res.status}). Choose a model and endpoint that accept image or audio input, or use Copy and attach the media manually.`);
+    }
     const data = await res.json().catch(() => null);
     throw new Error(data?.error?.message || data?.[0]?.error?.message || `${label} returned an error (${res.status}).`);
   }

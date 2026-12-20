@@ -6,6 +6,8 @@ import { flattenVaultTree, parseApplyXml } from '../compile/compileVault.js';
 import { CANCELLED, runSimilarityJob } from '../../lib/similarity.js';
 import { SEND_MODES, activeRules, parseHandoff, normalizeCitations, askModel, buildMessages, buildRequestBody, buildPassages, loadChatSettings, onChatSettingsChange, messagesToText, providerInfo, providerSettings, retrievalSettings, retrieve, saveChatSettings } from './chatEngine.js';
 import { MAX_ROUNDS, parseLookupTags, runLookups, stripLookups } from './chatTools.js';
+import { MAX_MEDIA_BYTES, mediaSize, readChatMedia } from './chatMedia.js';
+import { chatMediaKind } from './chatMediaKinds.js';
 import { MENTION_RE, buildScopeTree, mentionAtCaret, mentionTargets, mentionText, resolveMentions, resolveScope, scopeFilters, searchMentions } from './chatScope.js';
 import { ChatSidebar } from './ChatSidebar.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
@@ -380,7 +382,7 @@ function copyText(text) {
 // Databases, boards, flowcharts and timelines already downloaded, by file id.
 const docTexts = new Map(); // id -> { modifiedTime, content }
 
-function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
+function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, getFileBlob, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -414,7 +416,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   const [ticksFor, setTicksFor] = useState(`${storeId}:${scopeId}`);
   const [mention, setMention] = useState(null); // { query, start, index } while "@…" is being typed
   const inputRef = useRef(null);
-  const [pasteFor, setPasteFor] = useState(null); // sources of the prompt copied for another assistant
+  const [pasteFor, setPasteFor] = useState(null); // sources and question of the prompt copied for another assistant
   const [pasteText, setPasteText] = useState('');
   const [resume, setResume] = useState(null); // a reply paused at the lookup limit: { id, picked, prompt }
   const pasteFileRef = useRef(null);
@@ -541,7 +543,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   const openPaste = () => {
     setManualPrompt('');
     setPasteText('');
-    setPasteFor([]);
+    setPasteFor({ sources: [] });
   };
   useEffect(() => {
     if (!pasteRequest) return;
@@ -557,7 +559,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       step('load', 'Loading the text of every note…');
       await ensureIndexed();
     }
-    const { files, folders } = flattenVaultTree(tree);
+    const { files, folders, nodes } = flattenVaultTree(tree);
     step('load', `Note text ready (${files.length.toLocaleString()} notes in this project)`, 'done');
     // What is ticked in the scope panel, plus whatever the question references with @.
     const inScope = scopeFilters(roots, ticks);
@@ -633,18 +635,20 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       if (name === 'picked') step('pick', `Picked the best ${d.count} (${d.chars.toLocaleString()} characters; limits ${maxPassages} passages, ${contextChars.toLocaleString()} characters)${d.pinned ? `, ${d.pinned} of them referenced with @ and placed first` : ''}`, 'done');
     });
     const history = messages.filter((m) => m.text && !m.error && !m.note).map((m) => ({ role: m.role, text: m.text }));
-    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: activeRules(settings), handOff });
+    const referencedMedia = nodes.filter((n) => named.note(n.id) && chatMediaKind(n)).map((n) => `${n.path} (${chatMediaKind(n)})`);
+    const prompt = buildMessages({ question, passages: picked, history, folders: folders.map((f) => f.path), historyTurns, rules: activeRules(settings), handOff, referencedMedia });
     return { picked, unknown: named.unknown, prompt, earlier: prompt.length - 2 };
   };
 
   // What the model's lookups read (chatTools.js): everything of this space that is ticked in the scope panel.
-  const lookupStore = async () => {
+  const lookupStore = async (question = '') => {
     if (!indexReady) await ensureIndexed();
     const flat = flattenVaultTree(tree);
     const { folders } = flat;
     const inScope = scopeFilters(roots, ticks);
-    const nodes = flat.nodes.filter((n) => inScope.note(n.id));
-    const shown = sparks.filter(inScope.spark);
+    const named = resolveMentions(question, roots, chats.list);
+    const nodes = flat.nodes.filter((n) => inScope.note(n.id) || (chatMediaKind(n) && named.note(n.id)));
+    const shown = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const names = new Map(flat.nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
     let passages = null;
     return {
@@ -654,6 +658,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       folders: folders.map((f) => f.path),
       getBody,
       sparks: shown,
+      readMedia: (kind, id, from) => readChatMedia({ kind, id, from, readBlob: getFileBlob, readFile: getFileContent }),
       readDoc: async (n) => fileText(n.kind, n.id === BUILT_IN_TIMELINE ? JSON.stringify(lookups.timeline || emptyTimeline()) : await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
       byMeaning: async (query) => {
         passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
@@ -667,10 +672,10 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     };
   };
   // Copies `text` for the other assistant and opens the box its reply is pasted into.
-  const handToClipboard = async (text, sources) => {
+  const handToClipboard = async (text, context) => {
     const copied = await copyText(text);
     setManualPrompt(copied ? '' : text);
-    setPasteFor(sources);
+    setPasteFor(context);
     setPasteText('');
     return copied;
   };
@@ -678,14 +683,15 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   const usePasted = async () => {
     const wanted = parseHandoff(pasteText) == null ? parseLookupTags(pasteText) : [];
     if (!wanted.length || parseApplyXml(pasteText).parseError === null) {
-      addReply(pasteText, pasteFor);
+      addReply(pasteText, pasteFor.sources);
       setPasteFor(null);
       setPasteText('');
       return;
     }
     setStatus('busy');
     try {
-      const res = await runLookups(await lookupStore(), wanted);
+      const question = pasteFor.storeId === storeId && pasteFor.scopeId === scopeId ? pasteFor.question : '';
+      const res = await runLookups(await lookupStore(question), wanted, { manual: true });
       const copied = await handToClipboard(res.text, pasteFor);
       push({
         role: 'assistant',
@@ -707,7 +713,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   // Asks the model with `convo`, runs the lookups its reply asks for, and asks
   // again, up to MAX_ROUNDS times. `convo` grows with each round.
   // -> { reply, limitHit }
-  const askRounds = async (convo, step, { onAsk = () => {}, onDelta = () => {}, onReply = () => {}, onAgain = () => {}, key = 'look' } = {}) => {
+  const askRounds = async (convo, step, { onAsk = () => {}, onDelta = () => {}, onReply = () => {}, onAgain = () => {}, key = 'look', question } = {}) => {
     let store = null;
     for (let round = 0; ; round += 1) {
       onAsk();
@@ -724,12 +730,13 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       const wanted = reply.finish && reply.finish !== 'length' && parseHandoff(reply.text) == null && parseApplyXml(reply.text).parseError !== null ? parseLookupTags(reply.text) : [];
       if (!wanted.length) return { reply, limitHit: false };
       step(`${key}${round}`, `Looking up: ${wanted.map((l) => l.name).join(', ')}…`);
-      store = store || (await lookupStore());
-      const res = await runLookups(store, wanted);
+      store = store || (await lookupStore(question));
+      const used = convo.reduce((sum, m) => sum + (Array.isArray(m.content) ? m.content.reduce((n, p) => n + mediaSize(p), 0) : 0), 0);
+      const res = await runLookups(store, wanted, { mediaBudget: MAX_MEDIA_BYTES - used });
       // Stop pressed while the lookups ran: no further request is sent.
       if (abortRef.current?.signal.aborted) throw new DOMException('Stopped', 'AbortError');
       step(`${key}${round}`, `Looked up ${res.ran.map((r) => `${r.label} (${r.chars.toLocaleString()} characters${r.failed ? ', failed' : ''})`).join(' · ')}`, res.ran.some((r) => r.failed) ? 'warn' : 'done');
-      convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.text });
+      convo.push({ role: 'assistant', content: reply.text }, { role: 'user', content: res.content });
       if (round + 1 >= MAX_ROUNDS) return { reply, limitHit: true };
       onAgain();
     }
@@ -874,11 +881,12 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       }
       const prep = resume || (await prepare(question, step, mode === 'hybrid'));
       picked = prep.picked;
-      const promptChars = prep.prompt.reduce((n, m) => n + m.content.length, 0);
+      const pasteContext = { sources: picked, storeId, scopeId, question: resume?.question || question };
+      const promptChars = prep.prompt.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.reduce((sum, p) => sum + (p.text?.length || 0), 0) : m.content.length), 0);
       const unknownNote = prep.unknown.length ? `Nothing in this store is called ${prep.unknown.map((u) => `@[[${u}]]`).join(', ')}, so that reference was ignored.` : '';
       if (viaCopy) {
         const text = messagesToText(prep.prompt);
-        const copied = await handToClipboard(text, picked);
+        const copied = await handToClipboard(text, pasteContext);
         step('send', copied ? `Copied the prompt (${text.length.toLocaleString()} characters: instructions, ${picked.length} passages, ${prep.earlier} earlier messages, your question)` : 'The browser refused to copy the prompt', copied ? 'done' : 'warn');
         patch(id, {
           pending: false,
@@ -910,6 +918,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       let firstAt = 0;
       const convo = prep.prompt.slice();
       const { reply, limitHit } = await askRounds(convo, step, {
+        question: resume?.question || question,
         onAsk: () => {
           firstAt = 0;
           seen = { text: '', reasoning: '' };
@@ -932,14 +941,14 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       });
       if (limitHit) {
         step('write', `Stopped after ${MAX_ROUNDS} rounds of lookups`, 'warn');
-        setResume({ id, picked, prompt: convo, unknown: [], earlier: prep.earlier });
+        setResume({ id, picked, prompt: convo, unknown: [], earlier: prep.earlier, question: resume?.question || question });
         patch(id, { pending: false, thinking: false, text: stripLookups(reply.text) || `Paused after ${MAX_ROUNDS} rounds of lookups, so a loop cannot use up the service's limit. Continue lets it go on.`, sources: picked, note: true });
         return;
       }
       const handoff = mode === 'hybrid' ? parseHandoff(reply.text) : null;
       if (handoff != null) {
         const text = `${messagesToText([...convo, { role: 'assistant', content: reply.text }])}\n\n---\n\nYou are the stronger assistant this was handed off to. Take over from here: finish the user's request using everything above. The same lookups and commands are open to you; the user carries your replies back to the app.`;
-        const copied = await handToClipboard(text, picked);
+        const copied = await handToClipboard(text, pasteContext);
         step('write', `${provider.label} handed off: ${handoff.split('\n')[0].slice(0, 160)}`, 'done');
         step('send', copied ? `Copied the hand-off (${text.length.toLocaleString()} characters)` : 'The browser refused to copy the hand-off', copied ? 'done' : 'warn');
         patch(id, {
@@ -1159,7 +1168,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
           ref={inputRef}
           className="ui-input chat-input"
           rows={2}
-          placeholder="Ask your store, or tell it what to change… (@ to reference a note)"
+          placeholder="Ask your store, or tell it what to change… (@ to reference a file)"
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
