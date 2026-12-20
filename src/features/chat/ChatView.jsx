@@ -277,18 +277,21 @@ function Sources({ text, sources, onOpenSource }) {
 }
 
 // One of the smaller commands as a row of the change card.
+const chatPath = (space, path) => space ? `[${space}] ${path}` : path;
+
 function actionRow(a) {
   if (a.type === 'rename') return { verb: 'Rename', path: `${a.path} → ${a.to}`, detail: '' };
-  if (a.type === 'move') return { verb: 'Move', path: `${a.path} → ${a.to}/`, detail: '' };
+  if (a.type === 'move') return { verb: 'Move', path: `${a.path} → ${chatPath(a.toSpace, (a.to || 'vault').replace(/\/+$/, '') + '/')}`, detail: '' };
   if (a.type === 'folder') return { verb: 'New folder', path: a.path, detail: '' };
   if (a.type === 'property') return { verb: a.value ? 'Set property' : 'Remove property', path: a.path, detail: a.value ? `${a.key}: ${a.value}` : a.key };
   if (a.type === 'edit-spark')
     return {
       verb: 'Edit spark',
       path: a.id,
-      detail: [a.text != null && `text: ${a.text}`, a.category != null && `category: ${a.category || '(none)'}`, a.tags && `tags: ${a.tags.join(', ') || '(none)'}`].filter(Boolean).join('\n')
+      detail: [a.text != null && `text: ${a.text}`, a.category != null && `category: ${a.category || '(none)'}`, a.tags && `tags: ${a.tags.join(', ') || '(none)'}`, a.links && `links: ${a.links.join(', ') || '(none)'}`, a.images && `images: ${a.images.join(', ') || '(none)'}`, a.removeImages?.length && `remove images: ${a.removeImages.join(', ')}`].filter(Boolean).join('\n')
     };
   if (a.type === 'delete-spark') return { verb: 'Delete spark', path: a.id, detail: '' };
+  if (a.type === 'reorder-spark-categories') return { verb: 'Reorder spark categories', path: 'Sparks', detail: a.order.join('\n') };
   if (isFileEdit(a.type)) return editRow(a);
   return { verb: 'Add to dictionary', path: a.word, detail: '' };
 }
@@ -297,19 +300,22 @@ function actionRow(a) {
 function ChangeCard({ msg, onApply, onDismiss, onUndo }) {
   const { changes, changeState, results } = msg;
   const rows = [
-    ...changes.creates.map((c) => ({ verb: 'Create', path: c.path, detail: c.content })),
+    ...changes.creates.map((c) => ({ verb: 'Create', path: chatPath(c.space, c.path), detail: c.content })),
     ...changes.updates.map((u) => ({
       verb: 'Edit',
-      path: u.path,
+      path: chatPath(u.space, u.path),
       detail: u.changes.map((c) => `- ${c.search.split('\n').join('\n- ')}\n+ ${c.replace.split('\n').join('\n+ ')}`).join('\n\n')
     })),
-    ...changes.deletes.map((d) => ({ verb: 'Delete', path: d.path, detail: '' })),
+    ...changes.deletes.map((d) => ({ verb: 'Delete', path: chatPath(d.space, d.path), detail: '' })),
     ...changes.sparks.map((s) => ({
       verb: 'Add spark',
       path: `${s.category || 'no category'}${s.tags.length ? ` · ${s.tags.join(', ')}` : ''}`,
       detail: s.text
     })),
-    ...(changes.actions || []).map(actionRow)
+    ...(changes.actions || []).map((a) => {
+      const row = actionRow(a);
+      return { ...row, path: chatPath(a.space, row.path) };
+    })
   ];
   const busy = changeState === 'applying' || changeState === 'undoing';
   const checking = msg.links === 'checking';
@@ -606,9 +612,9 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         } catch {
           unread++;
         }
-        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]}${d.doc === 'database' ? ', changed by row and column' : d.doc === 'timeline' ? ', read-only' : ', changed by card and arrow'})`, content: text });
+        if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]})`, content: text });
       });
-      step('docs', `Read ${docs.length.toLocaleString()} database, board, flowchart and timeline file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
+      step('docs', `Read ${docs.length.toLocaleString()} structured file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
     }
     const pool = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const pinnedSparks = new Set(named.any ? sparks.filter(named.spark).map((s) => s.id) : []);
@@ -643,32 +649,50 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
   // What the model's lookups read (chatTools.js): everything of this space that is ticked in the scope panel.
   const lookupStore = async (question = '') => {
     if (!indexReady) await ensureIndexed();
-    const flat = flattenVaultTree(tree);
-    const { folders } = flat;
     const inScope = scopeFilters(roots, ticks);
     const named = resolveMentions(question, roots, chats.list);
-    const nodes = flat.nodes.filter((n) => inScope.note(n.id) || (chatMediaKind(n) && named.note(n.id)));
     const shown = sparks.filter((s) => inScope.spark(s) || named.spark(s));
-    const names = new Map(flat.nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
-    let passages = null;
+    const makeStore = (flat, space, current) => {
+      const nodes = current ? flat.nodes.filter((n) => inScope.note(n.id) || (chatMediaKind(n) && named.note(n.id))) : flat.nodes;
+      const names = new Map(flat.nodes.map((n) => [n.id, n.name.replace(/\.md$/i, '')]));
+      let passages = null;
+      return {
+        ...lookups,
+        ...space,
+        // The built-in Timeline page of this space is listed and read like a file, under a fixed path, when notes are ticked in the scope panel.
+        nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), ...(!current || inScope.note(BUILT_IN_TIMELINE) ? [{ id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: BUILT_IN_TIMELINE.split('/').pop(), kind: 'timeline', doc: 'timeline', type: 'file' }] : [])],
+        folders: flat.folders.map((f) => f.path),
+        getBody,
+        sparks: shown,
+        readMedia: (kind, id, from) => readChatMedia({ kind, id, from, readBlob: getFileBlob, readFile: getFileContent }),
+        readDoc: async (n) => fileText(n.kind, n.id === BUILT_IN_TIMELINE ? JSON.stringify(space.timeline || emptyTimeline()) : await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
+        byMeaning: async (query) => {
+          passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
+          return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });
+        },
+        spell: async (text, markdown) => {
+          const known = new Set(lookups.dictionary);
+          names.forEach((n) => (n.toLowerCase().match(/[a-z']+/g) || []).forEach((w) => known.add(w)));
+          return (await runSimilarityJob('spellDocs', { docs: [{ id: 'x', text, markdown }], known: [...known] }))[0]?.issues || [];
+        }
+      };
+    };
+    const current = makeStore(flattenVaultTree(tree), lookups, true);
+    const cached = new Map([[lookups.spaceId, current]]);
+    const forSpace = (name) => {
+      const space = lookups.getSpaceData(name);
+      if (!space) return null;
+      if (!cached.has(space.id)) cached.set(space.id, makeStore(flattenVaultTree(space.tree), space, false));
+      return cached.get(space.id);
+    };
     return {
-      ...lookups,
-      // The built-in Timeline page of this space is listed and read like a file, under a fixed path, when notes are ticked in the scope panel.
-      nodes: [...nodes.map((n) => ({ ...n, doc: READABLE_KINDS[n.kind] ? n.kind : null })), ...(inScope.note(BUILT_IN_TIMELINE) ? [{ id: BUILT_IN_TIMELINE, path: BUILT_IN_TIMELINE, name: BUILT_IN_TIMELINE.split('/').pop(), kind: 'timeline', doc: 'timeline', type: 'file' }] : [])],
-      folders: folders.map((f) => f.path),
-      getBody,
-      sparks: shown,
-      readMedia: (kind, id, from) => readChatMedia({ kind, id, from, readBlob: getFileBlob, readFile: getFileContent }),
-      readDoc: async (n) => fileText(n.kind, n.id === BUILT_IN_TIMELINE ? JSON.stringify(lookups.timeline || emptyTimeline()) : await getFileContent(n.id), (id) => names.get(id) || '', { ids: true }),
-      byMeaning: async (query) => {
-        passages = passages || buildPassages(nodes.filter((n) => n.kind === 'note').map((n) => ({ id: n.id, path: n.path, content: getBody(n.id) || '' })), shown);
-        return retrieve(query, passages, () => {}, { maxPassages: 8, contextChars: 5000 });
-      },
-      spell: async (text, markdown) => {
-        const known = new Set(lookups.dictionary);
-        names.forEach((n) => (n.toLowerCase().match(/[a-z']+/g) || []).forEach((w) => known.add(w)));
-        return (await runSimilarityJob('spellDocs', { docs: [{ id: 'x', text, markdown }], known: [...known] }))[0]?.issues || [];
-      }
+      ...current,
+      forSpace,
+      // Sparks are vault-wide, so count the selected sparks only once.
+      allSpaces: () => lookups.allSpaceNames.map(({ id }) => {
+        const store = forSpace(id);
+        return store && (id === lookups.spaceId ? store : { ...store, sparks: [] });
+      }).filter(Boolean)
     };
   };
   // Copies `text` for the other assistant and opens the box its reply is pasted into.
@@ -1002,7 +1026,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         changeState: 'applied',
         results: res.files,
         undo: u,
-        canUndo: !!u && u.updates.length + u.created.length + u.deleted.length + u.sparkIds.length + u.folders.length + u.renames.length + u.moves.length + u.words.length + (u.sparksBefore ? 1 : 0) + (u.timeline ? 1 : 0) > 0
+        canUndo: !!u && Boolean(u.updates.length || u.created.length || u.deleted.length || u.sparkIds.length || u.folders.length || u.renames.length || u.moves.length || u.words.length || u.sparksBefore || u.timelines.length || u.categoryOrder)
       });
     } catch (err) {
       patch(msg.id, { changeState: 'pending', changeError: err.message || 'Could not apply the changes.' });

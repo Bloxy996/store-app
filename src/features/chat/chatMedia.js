@@ -13,8 +13,8 @@ function songText(content) {
   return [
     `Tempo: ${doc.bpm} BPM; ${songBars(doc)} bars; ${doc.lanes} lanes; 16 steps per bar. Positions below start at 1.`,
     `Synth: ${doc.synth.wave}, attack ${doc.synth.attack}s, release ${doc.synth.release}s, cutoff ${doc.synth.cutoff} Hz, detune ${doc.synth.detune} cents.`,
-    ...doc.clips.map((c) => `Bar ${c.bar + 1}, lane ${c.lane + 1}: pattern ${c.patternId}; repeat ${c.repeat}, transpose ${c.transpose}, volume ${c.volume}, reverb ${c.reverb}`),
-    ...doc.patterns.map((p) => `Pattern ${p.id}: ${p.name} (${p.instrument}, ${p.bars} bars)\n${p.notes.map((n) => `Step ${n.step + 1}: ${typeof n.pitch === 'number' ? pitchName(n.pitch) : DRUMS.find((d) => d.id === n.pitch)?.label || n.pitch}, length ${n.len}, velocity ${n.vel}`).join('\n')}`),
+    ...doc.clips.map((c) => `Clip ${c.id} — Bar ${c.bar + 1}, lane ${c.lane + 1}: pattern ${c.patternId}; repeat ${c.repeat}, transpose ${c.transpose}, volume ${c.volume}, reverb ${c.reverb}`),
+    ...doc.patterns.map((p) => `Pattern ${p.id}: ${p.name} (${p.instrument}, ${p.bars} bars)\n${p.notes.map((n) => `Step ${n.step + 1}: ${typeof n.pitch === 'number' ? pitchName(n.pitch) : (DRUMS.find((d) => d.id === n.pitch)?.label || n.pitch) + ` (${n.pitch})`}, length ${n.len}, velocity ${n.vel}`).join('\n')}`),
     ...doc.recordings.map((r) => `Voice recording (not part of the score): ${r.name}`)
   ].join('\n');
 }
