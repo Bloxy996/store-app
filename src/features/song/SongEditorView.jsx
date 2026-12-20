@@ -683,14 +683,15 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   // A press elsewhere while a number box holds an unapplied value only
   // applies that value: the handlers under the press still see the doc
   // (and the selected block) from before it.
-  const applyPendingNumber = (e) => {
-    const field = document.activeElement;
-    if (!field?.matches?.('.song-num[data-dirty]') || field === e.target) return;
-    field.blur();
-    if (e.target.closest('.song-arrange, .song-grid, .song-velocity')) e.stopPropagation();
-  };
   const onPointerDownCapture = (e) => {
-    applyPendingNumber(e);
+    const field = document.activeElement;
+    if (field?.matches?.('.song-num[data-dirty]') && field !== e.target) {
+      field.blur();
+      if (e.target.closest('.song-arrange, .song-grid, .song-velocity')) {
+        e.stopPropagation();
+        return;
+      }
+    }
     trackEditScope(e);
   };
 
