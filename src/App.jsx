@@ -17,7 +17,7 @@ import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneF
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
 import { newId } from './features/diagram/useDiagram.js';
 import { BUILT_IN_TIMELINE, emptyTimeline, mergeTimelines, parseTimeline } from './features/timeline/timelineState.js';
-import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SEGMENTS_FILE, SEGMENTS_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, cleanWords, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -35,6 +35,7 @@ import { ExplorerPanel } from './features/sidebar/ExplorerPanel.jsx';
 import { SparkQuickCapture, EMBED_SPARK } from './features/sparks/SparkQuickCapture.jsx';
 import { LINK_PHONE, SparkLinkPhone } from './features/sparks/SparkLinkPhone.jsx';
 import { useSparks } from './hooks/useSparks.js';
+import { useSegments } from './hooks/useSegments.js';
 import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
 import { useEmbeddingWarmup } from './hooks/useEmbeddingWarmup.js';
@@ -84,7 +85,8 @@ const SCOPE_STORAGE_PREFIX = 'store_scope_';
 const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID, SEGMENTS_FILE_ID]);
+const LocalSegmentsView = lazy(() => import('./features/song/SegmentsView.jsx').then((m) => ({ default: m.SegmentsView })));
 const DIAGRAM_SKELETONS = {
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
   song: { version: 1, bpm: 110, lanes: 4, patterns: [], clips: [], recordings: [] }
@@ -113,6 +115,8 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
+  const segments = useSegments(token, folder, sync);
+  const [showLocalSegments, setShowLocalSegments] = useState(false);
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
   const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy, token);
   const noteMetas = useMemo(() => sync.filesMeta.filter((f) => f.kind === 'note'), [sync.filesMeta]);
@@ -364,6 +368,7 @@ export default function App() {
     map.set(CHAT_FILE_ID, CHAT_FILE);
     map.set(SETTINGS_FILE_ID, SETTINGS_FILE);
     map.set(TIMELINE_FILE_ID, TIMELINE_FILE);
+    map.set(SEGMENTS_FILE_ID, SEGMENTS_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -2397,6 +2402,8 @@ export default function App() {
   const handlers = useMemo(
     () => ({
       token,
+      segments,
+      onOpenSegments: () => openFileInPane(activePaneId, SEGMENTS_FILE_ID),
       onOpenById: (id, opts) => {
         openFileInPane(activePaneId, id);
         if (opts?.rowTarget) setPendingRowOpen({ fileId: id, rowTarget: opts.rowTarget });
@@ -2487,6 +2494,7 @@ export default function App() {
       workspaceApi,
       scopedLinkIndex,
       assetLibraryDir,
+      segments,
       scope.rootId
     ]
   );
@@ -2508,6 +2516,7 @@ export default function App() {
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
       { id: 'open-timeline', label: 'Open Timeline', icon: <IconTimeline size={15} />, run: () => openFileInPane(activePaneId, TIMELINE_FILE_ID) },
+      { id: 'open-segments', label: 'Open Music segments', icon: <IconAudio size={15} />, run: () => openFileInPane(activePaneId, SEGMENTS_FILE_ID) },
       { id: 'new-song', label: 'Create new song (MIDI editor)', icon: <IconAudio size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'song') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
       { id: 'open-chat', label: 'Open Chat (ask your store)', icon: <IconMessage size={15} />, run: () => openFileInPane(activePaneId, CHAT_FILE_ID) },
@@ -2584,7 +2593,8 @@ export default function App() {
   }, []);
 
   if (!folderRestoring && !token && (offline.isOnline || !hasEverSignedIn || !cachedFolderExists)) {
-    return <OnboardingFlow step="signin" onSignIn={signIn} ready={authReady} onSignInProxy={signInProxy} />;
+    if (showLocalSegments) return <Suspense fallback={null}><LocalSegmentsView library={segments} onBack={() => setShowLocalSegments(false)} /></Suspense>;
+    return <OnboardingFlow step="signin" onSignIn={signIn} ready={authReady} onSignInProxy={signInProxy} onOpenLocalSegments={() => setShowLocalSegments(true)} />;
   }
   if (folderRestoring) {
     const { label, pct } = loadingStepProps({ phase: 'opening', loaded: 0, total: 0 });
@@ -2660,6 +2670,10 @@ export default function App() {
           }}
           onOpenChat={() => {
             openFileInPane(activePaneId, CHAT_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenSegments={() => {
+            openFileInPane(activePaneId, SEGMENTS_FILE_ID);
             setMobileDockOpen(false);
           }}
           onSync={() => sync.syncNow()}

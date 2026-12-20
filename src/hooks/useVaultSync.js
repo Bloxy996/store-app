@@ -38,6 +38,7 @@ function useVaultSync(token, folder) {
   // splitInternalVaultData (lib/sparkStore.js).
   const [internalFolder, setInternalFolder] = useState(null);
   const [internalFiles, setInternalFiles] = useState([]);
+  const [internalVaultId, setInternalVaultId] = useState(null);
   const [linksByFileId, setLinksByFileId] = useState(new Map());
   const [backlinkIndex, setBacklinkIndex] = useState(new Map());
   const [syncing, setSyncing] = useState(false);
@@ -72,6 +73,7 @@ function useVaultSync(token, folder) {
     // then wipe what that sync found (leaving Sparks empty).
     setInternalFolder(null);
     setInternalFiles([]);
+    setInternalVaultId(null);
     (async () => {
       const [cachedFiles, cachedFolders, cachedLinks] = await Promise.all([
         idbGetAll(STORE_FILES),
@@ -135,6 +137,7 @@ function useVaultSync(token, folder) {
       const remoteFiles = split.files;
       setInternalFolder(split.internalFolder);
       setInternalFiles(split.internalFiles);
+      setInternalVaultId(folder.id);
 
       // Transient cache: previously seen metadata + derived link graph.
       const [cachedFiles, cachedLinks] = await Promise.all([idbGetAll(STORE_FILES), idbGetAll(STORE_LINKS)]);
@@ -458,7 +461,8 @@ function useVaultSync(token, folder) {
     removeMany,
     resetVault,
     internalFolder,
-    internalFiles
+    internalFiles,
+    internalVaultId
   };
 }
 

@@ -113,6 +113,26 @@ test('vector text resizes along the edges of a box rotated 90 degrees', () => {
   assert.deepEqual(resolveTextQuad(movedAndTaller.vertices, text), [{ x: 110, y: 20 }, { x: 110, y: 140 }, { x: 50, y: 140 }, { x: 50, y: 20 }]);
 });
 
+test('editing a shared clip preserves its snapshot and automation unless its source is replaced', () => {
+  const pattern = { id: 'local', name: 'Local', instrument: 'drums', bars: 1, notes: [{ step: 0, len: 1, pitch: 'kick', vel: 0.8 }] };
+  const snapshot = { ...pattern, id: 'shared', name: 'Shared beat' };
+  const automation = { speed: [{ t: 0, v: 2 }] };
+  const doc = JSON.stringify({ patterns: [pattern], clips: [{ id: 'c', segmentId: 'shared', snapshot, automation }] });
+  const moved = edit('song', doc, 'clip', { id: 'c', bar: 2 });
+  const [clip] = JSON.parse(moved).clips;
+  assert.equal(clip.bar, 1);
+  assert.equal(clip.segmentId, 'shared');
+  assert.deepEqual(clip.snapshot, snapshot);
+  assert.deepEqual(clip.automation, automation);
+  assert.match(songText(moved), /Clip c — Bar 2, lane 1: shared segment shared.*automation/);
+  assert.match(songText(moved), /Segment snapshot shared: Shared beat[^\n]*\nStep 1: Kick \(kick\)/);
+  const [replaced] = JSON.parse(edit('song', moved, 'clip', { id: 'c', pattern: 'local' })).clips;
+  assert.equal(replaced.patternId, 'local');
+  assert.equal(replaced.segmentId, undefined);
+  assert.equal(replaced.snapshot, undefined);
+  assert.deepEqual(replaced.automation, automation);
+});
+
 test('song patterns replace or preserve notes and clips resolve by pattern id or unique name', () => {
   let doc = emptyFile('song');
   assert.equal(JSON.parse(doc).patterns.length, 0);

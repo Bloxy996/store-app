@@ -12,4 +12,7 @@ const SETTINGS_FILE = { id: SETTINGS_FILE_ID, kind: 'settings', name: 'Settings'
 const TIMELINE_FILE_ID = '__timeline__';
 const TIMELINE_FILE = { id: TIMELINE_FILE_ID, kind: 'timelinepage', name: 'Timeline', baseName: 'Timeline' };
 
-export { TIMELINE_FILE_ID, TIMELINE_FILE, SETTINGS_FILE_ID, SETTINGS_FILE, CHAT_FILE_ID, CHAT_FILE, HOME_FILE_ID, HOME_FILE, CODEX_FILE_ID, CODEX_FILE, SPARKS_FILE_ID, SPARKS_FILE };
+const SEGMENTS_FILE_ID = '__segments__';
+const SEGMENTS_FILE = { id: SEGMENTS_FILE_ID, kind: 'segments', name: 'Music segments', baseName: 'Music segments' };
+
+export { SEGMENTS_FILE_ID, SEGMENTS_FILE, TIMELINE_FILE_ID, TIMELINE_FILE, SETTINGS_FILE_ID, SETTINGS_FILE, CHAT_FILE_ID, CHAT_FILE, HOME_FILE_ID, HOME_FILE, CODEX_FILE_ID, CODEX_FILE, SPARKS_FILE_ID, SPARKS_FILE };

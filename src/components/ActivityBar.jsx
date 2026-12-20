@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { IconTimeline, IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus, IconGraph, IconLoader, IconLogOut, IconRefresh, IconWrench, IconZap } from './icons.jsx';
+import { IconAudio, IconTimeline, IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus, IconGraph, IconLoader, IconLogOut, IconRefresh, IconWrench, IconZap } from './icons.jsx';
 
 
 // ---------------------------------------------------------------------------
@@ -8,7 +8,7 @@ import { IconTimeline, IconMessage, IconBook, IconHome, IconLibrary, IconCommand
 // strip. Opens the side dock (whose own tabs switch between files, search,
 // tags and bookmarks), Import / Export, and the full-page views.
 // ---------------------------------------------------------------------------
-const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenTimeline, onOpenSparks, onOpenChat, onOpenCommandPalette, onSync, syncing, onSignOut }) {
+const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenTimeline, onOpenSparks, onOpenChat, onOpenSegments, onOpenCommandPalette, onSync, syncing, onSignOut }) {
   const item = (view, Icon, label, extra) => (
     <button
       className={`activity-btn ${activeView === view ? 'active' : ''}`}
@@ -40,6 +40,9 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         </button>
         <button className="activity-btn" onClick={onOpenChat} title="Chat: ask your store" aria-label="Chat">
           <IconMessage size={19} />
+        </button>
+        <button className="activity-btn" onClick={onOpenSegments} title="Music segments" aria-label="Music segments">
+          <IconAudio size={19} />
         </button>
         <button className="activity-btn" onClick={onOpenCodex} title="Codex" aria-label="Codex">
           <IconBook size={19} />
