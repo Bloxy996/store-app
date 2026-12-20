@@ -5,7 +5,7 @@ import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
 import { detectPitches, monoForPitch, pitchesToNotes } from '../../lib/pitchDetect.js';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { createSongAudio, decodeSample } from './songAudio.js';
-import { copyNotes, isScalePitch, legatoNotes, moveNotes, notesInBox, pasteNotes, removeNotes, resizeNotes, setNoteVelocity } from './songNoteEdits.js';
+import { copyNotes, isScalePitch, legatoNotes, moveNotes, notesInBox, pasteNotes, removeNotes, resizeNotes, setNoteVelocity, velocityBarSlots } from './songNoteEdits.js';
 import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, midiToSong, parseSong, pitchName, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
@@ -735,6 +735,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const selectedNotes = pattern?.notes.filter((_, i) => selected.has(i)) ?? [];
   const sharedVelocity = selectedNotes.length && selectedNotes.every((note) => note.vel === selectedNotes[0].vel)
     ? Math.round(selectedNotes[0].vel * 100) : null;
+  const velocitySlots = useMemo(() => velocityLane && pattern ? velocityBarSlots(pattern.notes) : [], [velocityLane, pattern?.notes]);
   const zoomIndex = ZOOM_LEVELS.indexOf(zoom);
   const pct = (v) => `${Math.round(v * 100)}%`;
   const synth = doc.synth || DEFAULT_SYNTH;
@@ -1062,19 +1063,23 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
             {velocityLane && (
               <div className="song-velocity" style={{ width: KEY_W + steps * stepWidth, height: VELOCITY_H }}>
                 <span className="song-grid-label" style={{ width: KEY_W }}>Vel. %</span>
-                {pattern.notes.map((n, i) => (
-                  <button type="button" key={i} className={`song-velocity-bar ${instrumentClass(pattern.instrument)} ${selected.has(i) ? 'selected' : ''}`}
-                    style={{ left: KEY_W + n.step * stepWidth + 1, height: (VELOCITY_H - 7) * n.vel, width: Math.max(4, stepWidth - 3) }}
-                    title={`Step ${n.step + 1} · ${pct(n.vel)}`} aria-label={`${drums ? rows.find((r) => r.pitch === n.pitch)?.label : pitchName(n.pitch)} at step ${n.step + 1}: ${pct(n.vel)}`}
-                    onClick={(e) => {
-                      const next = e.shiftKey ? new Set(selected) : new Set();
-                      if (next.has(i)) next.delete(i);
-                      else next.add(i);
-                      setTool('select');
-                      selectNotes(next);
-                    }}
-                  />
-                ))}
+                {pattern.notes.map((n, i) => {
+                  const { order, count } = velocitySlots[i];
+                  const slotWidth = (stepWidth - 2) / count;
+                  return (
+                    <button type="button" key={i} className={`song-velocity-bar ${instrumentClass(pattern.instrument)} ${selected.has(i) ? 'selected' : ''}`}
+                      style={{ left: KEY_W + n.step * stepWidth + 1 + order * slotWidth, height: (VELOCITY_H - 7) * n.vel, width: slotWidth - Math.min(1, slotWidth / 5) }}
+                      title={`Step ${n.step + 1} · ${pct(n.vel)}`} aria-label={`${drums ? rows.find((r) => r.pitch === n.pitch)?.label : pitchName(n.pitch)} at step ${n.step + 1}: ${pct(n.vel)}`}
+                      onClick={(e) => {
+                        const next = e.shiftKey ? new Set(selected) : new Set();
+                        if (next.has(i)) next.delete(i);
+                        else next.add(i);
+                        setTool('select');
+                        selectNotes(next);
+                      }}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>

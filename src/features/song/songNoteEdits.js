@@ -50,6 +50,16 @@ function setNoteVelocity(notes, selected, velocity) {
   return changeNotes(notes, selected, (note) => ({ ...note, vel: clamp(velocity, 0.05, 1) }));
 }
 
+function velocityBarSlots(notes) {
+  const counts = new Map();
+  const orders = notes.map(({ step }) => {
+    const order = counts.get(step) ?? 0;
+    counts.set(step, order + 1);
+    return order;
+  });
+  return notes.map(({ step }, i) => ({ order: orders[i], count: counts.get(step) }));
+}
+
 function removeNotes(notes, selected) {
   return notes.filter((_, i) => !selected.has(i));
 }
@@ -93,4 +103,4 @@ function isScalePitch(pitch, root, scale) {
   return SCALE_INTERVALS[scale]?.includes(((pitch - root) % 12 + 12) % 12) ?? false;
 }
 
-export { notesInBox, moveNotes, resizeNotes, setNoteVelocity, removeNotes, copyNotes, pasteNotes, legatoNotes, isScalePitch };
+export { notesInBox, moveNotes, resizeNotes, setNoteVelocity, velocityBarSlots, removeNotes, copyNotes, pasteNotes, legatoNotes, isScalePitch };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { copyNotes, isScalePitch, legatoNotes, moveNotes, notesInBox, pasteNotes, removeNotes, resizeNotes, setNoteVelocity } from './songNoteEdits.js';
+import { copyNotes, isScalePitch, legatoNotes, moveNotes, notesInBox, pasteNotes, removeNotes, resizeNotes, setNoteVelocity, velocityBarSlots } from './songNoteEdits.js';
 import { schedulePattern } from './songState.js';
 
 const note = (step, pitch, len = 1, vel = 0.8) => Object.freeze({ step, pitch, len, vel });
@@ -64,6 +64,15 @@ test('velocity updates only selected notes and feeds playback', () => {
   assert.equal(setNoteVelocity(notes, group(1), 2)[1].vel, 1);
   assert.equal(setNoteVelocity(notes, group(1), 0)[1].vel, 0.05);
   assert.equal(setNoteVelocity(notes, group(1), 0.8), notes);
+});
+
+test('velocity slot assignment separates unsorted chord notes even at equal velocities', () => {
+  const notes = [note(4, 60), note(1, 60), note(4, 64), note(2, 65), note(4, 67), note(1, 67)];
+  assert.deepEqual(velocityBarSlots(notes), [
+    { order: 0, count: 3 }, { order: 0, count: 2 }, { order: 1, count: 3 },
+    { order: 0, count: 1 }, { order: 2, count: 3 }, { order: 1, count: 2 }
+  ]);
+  assert.deepEqual(velocityBarSlots([]), []);
 });
 
 test('legato fills gaps to the next selected onset without shortening sustained notes', () => {
