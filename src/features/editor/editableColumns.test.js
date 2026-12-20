@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { history, redo, undo } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 
 import { columnChanges } from './delimitedBlocks.js';
-import { editableColumns, moveAcrossColumns } from './editableColumns.js';
+import { editableColumns, moveAcrossColumns, runColumnHistory } from './editableColumns.js';
 
 function setup(doc) {
   const field = editableColumns(() => []);
@@ -135,4 +136,22 @@ test('lands on the outer delimiters when no surrounding note lines exist', () =>
   second.dispatch({ selection: { anchor: second.state.doc.length } });
   assert.equal(moveAcrossColumns(second, grid, 1, outer, 'ArrowDown'), true);
   assert.equal(outer.state.selection.main.head, outer.state.doc.line(5).from + 1);
+});
+
+test('undo and redo scroll to the column change rather than the outer caret', () => {
+  const { grid, outer } = navigationFixture();
+  const original = outer.state.doc.toString();
+  outer.state = EditorState.create({ doc: original, extensions: history() });
+  const changedAt = grid.columns[1].to - 2;
+  outer.dispatch({ changes: { from: changedAt, insert: '!' } });
+  outer.update = (transactions) => {
+    assert.equal(transactions[0].newSelection.main.head, 0);
+    assert.equal(transactions[1].effects[0].value.range.head, changedAt);
+    outer.state = transactions[1].state;
+  };
+
+  assert.equal(runColumnHistory(undo, outer, grid.columns), true);
+  assert.equal(outer.state.doc.toString(), original);
+  assert.equal(runColumnHistory(redo, outer, grid.columns), true);
+  assert.equal(outer.state.doc.toString(), original.slice(0, changedAt) + '!' + original.slice(changedAt));
 });

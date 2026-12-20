@@ -58,6 +58,29 @@ function moveAcrossColumns(view, grid, index, outer, key) {
   return true;
 }
 
+function runColumnHistory(command, outer, columns) {
+  return command({
+    state: outer.state,
+    dispatch(tr) {
+      const start = columns[0].from;
+      const end = columns.at(-1).to;
+      let inGrid = true;
+      let changedAt;
+      tr.changes.iterChangedRanges((from, to, newFrom) => {
+        if (from < start || to > end) inGrid = false;
+        changedAt ??= newFrom;
+      });
+      if (!inGrid || changedAt == null) {
+        outer.dispatch(tr);
+        return;
+      }
+      // Undo history restores the outer caret, which can be far from the grid.
+      const scroll = tr.state.update({ effects: EditorView.scrollIntoView(changedAt) });
+      outer.update([tr, scroll]);
+    }
+  });
+}
+
 function editableColumns(editorExtensions, onSelectionChange) {
   const grids = new WeakMap();
 
@@ -88,8 +111,8 @@ function editableColumns(editorExtensions, onSelectionChange) {
               ...['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].map((key) => ({
                 key, run: (view) => moveAcrossColumns(view, grid, index, outer, key)
               })),
-              { key: 'Mod-z', run: () => undo(outer) },
-              { key: 'Mod-y', mac: 'Mod-Shift-z', run: () => redo(outer) },
+              { key: 'Mod-z', run: () => runColumnHistory(undo, outer, grid.columns) },
+              { key: 'Mod-y', mac: 'Mod-Shift-z', run: () => runColumnHistory(redo, outer, grid.columns) },
               { key: 'Mod-f', run: () => openSearchPanel(outer) },
               { key: 'Escape', run: (view) => {
                 const { from } = grid.columns[index];
@@ -172,4 +195,4 @@ function editableColumns(editorExtensions, onSelectionChange) {
   });
 }
 
-export { editableColumns, moveAcrossColumns };
+export { editableColumns, moveAcrossColumns, runColumnHistory };
