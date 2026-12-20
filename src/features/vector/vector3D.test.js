@@ -109,3 +109,21 @@ test('changing frames preserves the camera framing and shows a whole drawing tra
   assert.ok(firstX(second) > 0);
   assert.deepEqual(projectVectorScene(buildVectorScene(switchFrame(doc, 2)), camera), []);
 });
+
+test('an edge and unfilled circle sharing a point stay joined on both sides of a solid layer', () => {
+  const doc = parseVectorContent(JSON.stringify({
+    layers: [{ id: 'layer-1', depth: 70 }],
+    circles: [
+      { id: 'solid', cx: -100, cy: 0, r: 20, fill: '#00aaff' },
+      { id: 'outline', cx: 0, cy: 0, r: 20, style: { color: '#ffffff' } }
+    ],
+    vertices: [{ id: 'start', x: 20, y: 0 }, { id: 'end', x: 40, y: 0 }],
+    edges: [{ id: 'edge', v1: 'start', v2: 'end', style: { color: '#ff0066' } }]
+  }));
+  const scene = buildVectorScene(doc);
+  for (const yaw of [-30, 150]) {
+    const [{ faces }] = projectVectorScene(scene, { ...DEFAULT_CAMERA, yaw, projection: 'orthographic' });
+    const start = (color) => faces.find((face) => face.stroke === color).d.split(' ').slice(1, 3);
+    assert.deepEqual(start('#ffffff'), start('#ff0066'));
+  }
+});

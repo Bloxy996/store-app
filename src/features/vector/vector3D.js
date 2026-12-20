@@ -146,6 +146,7 @@ function projectVectorScene(scene, camera, shaded = true) {
     const front = facing(center, top, 0, 0, 1);
     const capVisible = front || facing(center, base, 0, 0, -1);
     const hasSolid = top > base && layer.profiles.some((p) => hasInk(p.fill));
+    const decorationZ = hasSolid && capVisible && !front ? base : top;
     const walls = [];
     const caps = [];
     for (const { loops, fill, style } of layer.profiles) {
@@ -170,13 +171,11 @@ function projectVectorScene(scene, camera, shaded = true) {
         }
       }
       if (!solid || capVisible) {
-        const z = solid && !front ? base : top;
-        caps.push(path(loops.map((loop) => loop.map((p) => project(p, z))), solid && shaded && !front ? shadeColor(fill, 0.82) : fill, style));
+        caps.push(path(loops.map((loop) => loop.map((p) => project(p, decorationZ))), solid && shaded && !front ? shadeColor(fill, 0.82) : fill, style));
       }
     }
-    const z = hasSolid && capVisible && !front ? base : top;
     for (const { points, style } of layer.strokes) {
-      caps.push(path([points.map((p) => project(p, z))], 'none', style, false));
+      caps.push(path([points.map((p) => project(p, decorationZ))], 'none', style, false));
     }
     const faces = [...walls.sort((a, b) => a.depth - b.depth), ...caps];
     const depthReference = caps.length ? caps : faces;
