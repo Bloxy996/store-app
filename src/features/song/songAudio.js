@@ -1,4 +1,4 @@
-import { stepSeconds } from './songState.js';
+import { evaluateCurve, stepSeconds } from './songState.js';
 
 // ---------------------------------------------------------------------------
 // Web Audio engine for the MIDI editor. Built-in piano, bass and synth use oscillators
@@ -11,6 +11,16 @@ const LOOKAHEAD_S = 0.12;
 const TICK_MS = 25;
 const midiHz = (p) => 440 * 2 ** ((p - 69) / 12);
 const SAMPLE_RELEASE = 0.015;
+
+function resumeNote(note, offset) {
+  if (!note.automation) return note;
+  const next = { ...note, automation: {} };
+  for (const [key, points] of Object.entries(note.automation)) {
+    next[key] = evaluateCurve([{ t: 0, v: note[key] }, ...points.map(({ step, v }) => ({ t: step, v }))], offset, note[key]);
+    next.automation[key] = points.filter(({ step }) => step > offset).map(({ step, v }) => ({ step: step - offset, v }));
+  }
+  return next;
+}
 
 async function decodeSample(bytes) {
   const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -65,20 +75,32 @@ function createSongAudio() {
   };
 
   // A gain that feeds the bus and, by `wet`, its reverb send.
-  const output = (level, wet, bus) => {
+  const automate = (param, value, key, n, t, sec, scale = 1) => {
+    param.setValueAtTime(value * scale, t);
+    for (const point of n.automation?.[key] || []) param.linearRampToValueAtTime(point.v * scale, t + point.step * sec);
+  };
+
+  const output = (n, t, sec, bus) => {
     const g = ctx.createGain();
-    g.gain.value = level;
+    automate(g.gain, n.volume, 'volume', n, t, sec, n.vel);
     g.connect(bus.dry);
-    if (wet > 0) {
+    if (n.reverb > 0 || n.automation?.reverb) {
       const send = ctx.createGain();
-      send.gain.value = wet;
+      automate(send.gain, n.reverb, 'reverb', n, t, sec);
       g.connect(send);
       send.connect(bus.wet);
+    }
+    if (n.automation?.cutoff) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      automate(filter.frequency, n.cutoff, 'cutoff', n, t, sec);
+      filter.connect(g);
+      return filter;
     }
     return g;
   };
 
-  const tone = (out, t, dur, { type, freq, detune = 0, attack = 0.005, release = 0.15, cutoff = 4000, peak = 0.5, sustain = 0.6, sweepTo = null }) => {
+  const tone = (out, t, dur, { type, freq, detune = 0, attack = 0.005, release = 0.15, cutoff = 4000, peak = 0.5, sustain = 0.6, sweepTo = null }, n, sec) => {
     const env = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -96,16 +118,18 @@ function createSongAudio() {
       osc.type = type;
       osc.frequency.setValueAtTime(freq, t);
       if (sweepTo) osc.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
-      osc.detune.value = cents;
+      osc.detune.setValueAtTime(cents + (n?.detune ?? 0), t);
+      for (const point of n?.automation?.detune || []) osc.detune.linearRampToValueAtTime(cents + point.v, t + point.step * sec);
       osc.connect(filter);
       osc.start(t);
       osc.stop(stop);
     });
   };
 
-  const burst = (out, t, dur, { highpass = 0, bandpass = 0, peak = 0.5 }) => {
+  const burst = (out, t, dur, { highpass = 0, bandpass = 0, peak = 0.5 }, n, sec) => {
     const src = ctx.createBufferSource();
     src.buffer = noise;
+    if (n.automation?.detune) automate(src.detune, n.detune, 'detune', n, t, sec);
     const filter = ctx.createBiquadFilter();
     filter.type = bandpass ? 'bandpass' : 'highpass';
     filter.frequency.value = bandpass || highpass;
@@ -119,19 +143,19 @@ function createSongAudio() {
     src.stop(t + dur + 0.02);
   };
 
-  const drum = (out, id, t) => {
-    if (id === 'kick') tone(out, t, 0.12, { type: 'sine', freq: 150, sweepTo: 45, release: 0.12, peak: 1, sustain: 0.8 });
+  const drum = (out, id, t, n, sec) => {
+    if (id === 'kick') tone(out, t, 0.12, { type: 'sine', freq: 150, sweepTo: 45, release: 0.12, peak: 1, sustain: 0.8 }, n, sec);
     else if (id === 'snare') {
-      burst(out, t, 0.18, { highpass: 1200, peak: 0.6 });
-      tone(out, t, 0.06, { type: 'triangle', freq: 190, sweepTo: 120, release: 0.08, peak: 0.5 });
-    } else if (id === 'hat') burst(out, t, 0.05, { highpass: 7000, peak: 0.35 });
-    else if (id === 'hat-open') burst(out, t, 0.3, { highpass: 6500, peak: 0.3 });
-    else if (id === 'clap') [0, 0.012, 0.024].forEach((d) => burst(out, t + d, 0.12, { bandpass: 1500, peak: 0.45 }));
-    else if (id === 'tom') tone(out, t, 0.18, { type: 'sine', freq: 180, sweepTo: 90, release: 0.15, peak: 0.8, sustain: 0.7 });
+      burst(out, t, 0.18, { highpass: 1200, peak: 0.6 }, n, sec);
+      tone(out, t, 0.06, { type: 'triangle', freq: 190, sweepTo: 120, release: 0.08, peak: 0.5 }, n, sec);
+    } else if (id === 'hat') burst(out, t, 0.05, { highpass: 7000, peak: 0.35 }, n, sec);
+    else if (id === 'hat-open') burst(out, t, 0.3, { highpass: 6500, peak: 0.3 }, n, sec);
+    else if (id === 'clap') [0, 0.012, 0.024].forEach((d) => burst(out, t + d, 0.12, { bandpass: 1500, peak: 0.45 }, n, sec));
+    else if (id === 'tom') tone(out, t, 0.18, { type: 'sine', freq: 180, sweepTo: 90, release: 0.15, peak: 0.8, sustain: 0.7 }, n, sec);
   };
 
   // Play one note at audio time `t` for `dur` seconds.
-  const playNote = (n, t, dur, synth, samples, bus) => {
+  const playNote = (n, t, dur, synth, samples, bus, sec) => {
     const sample = samples?.get(n.instrument);
     if (n.instrument.startsWith('sample-')) {
       if (!sample?.buffer) return;
@@ -139,25 +163,27 @@ function createSongAudio() {
       src.buffer = sample.buffer;
       const rate = 2 ** ((n.pitch - sample.rootPitch) / 12);
       src.playbackRate.value = rate;
-      const end = t + Math.min(dur, src.buffer.duration / rate);
+      if (n.automation?.detune) automate(src.detune, n.detune, 'detune', n, t, sec);
+      const end = t + (n.automation?.detune ? dur : Math.min(dur, src.buffer.duration / rate));
       const env = ctx.createGain();
       env.gain.setValueAtTime(1, Math.max(t, end - SAMPLE_RELEASE));
       env.gain.linearRampToValueAtTime(0, end);
       src.connect(env);
-      env.connect(output(n.volume * n.vel, n.reverb, bus));
+      env.connect(output(n, t, sec, bus));
       src.start(t);
       src.stop(end);
       return;
     }
-    const out = output(n.volume * n.vel, n.reverb, bus);
-    if (n.instrument === 'drums') return drum(out, n.pitch, t);
+    const out = output(n, t, sec, bus);
+    if (n.instrument === 'drums') return drum(out, n.pitch, t, n, sec);
     const freq = midiHz(n.pitch);
     if (n.instrument === 'piano') {
-      tone(out, t, Math.min(dur, 1.2), { type: 'triangle', freq, detune: 3, release: 0.35, cutoff: Math.min(9000, freq * 6), peak: 0.45, sustain: 0.35 });
-      return tone(out, t, 0.05, { type: 'sine', freq: freq * 2, release: 0.1, peak: 0.12, sustain: 0.3 });
+      tone(out, t, n.automation ? dur : Math.min(dur, 1.2), { type: 'triangle', freq, detune: 3, release: 0.35, cutoff: n.automation?.cutoff ? 20000 : Math.min(9000, freq * 6), peak: 0.45, sustain: 0.35 }, n, sec);
+      return tone(out, t, 0.05, { type: 'sine', freq: freq * 2, release: 0.1, peak: 0.12, sustain: 0.3 }, n, sec);
     }
-    if (n.instrument === 'bass') return tone(out, t, dur, { type: 'sawtooth', freq, release: 0.08, cutoff: Math.min(900, freq * 5), peak: 0.6, sustain: 0.8 });
-    return tone(out, t, dur, { type: synth.wave, freq, detune: synth.detune, attack: synth.attack, release: synth.release, cutoff: synth.cutoff, peak: 0.35, sustain: 0.75 });
+    if (n.instrument === 'bass') return tone(out, t, dur, { type: 'sawtooth', freq, release: 0.08, cutoff: n.automation?.cutoff ? 20000 : Math.min(900, freq * 5), peak: 0.6, sustain: 0.8 }, n, sec);
+    synth = n.synth || synth;
+    return tone(out, t, dur, { type: synth.wave, freq, detune: synth.detune, attack: synth.attack, release: synth.release, cutoff: n.automation?.cutoff ? 20000 : synth.cutoff, peak: 0.35, sustain: 0.75 }, n, sec);
   };
 
   // `finished`: the song reached its end, so let the last notes ring out.
@@ -193,7 +219,7 @@ function createSongAudio() {
       const n = run.notes[run.i];
       const t = run.t0 + n.step * sec;
       if (t > horizon) return;
-      if (n.step < run.totalSteps) playNote(n, Math.max(t, ctx.currentTime), n.len * sec, run.synth, run.samples, run.bus);
+      if (n.step < run.totalSteps) playNote(n, Math.max(t, ctx.currentTime), n.len * sec, run.synth, run.samples, run.bus, sec);
       run.i += 1;
     }
   };
@@ -211,8 +237,9 @@ function createSongAudio() {
       if (run.i === -1) run.i = notes.length;
       for (let i = 0; i < run.i; i += 1) {
         const n = notes[i];
-        const remaining = n.step + n.len - start;
-        if (remaining > 0 && n.instrument !== 'drums') playNote(n, startAt, remaining * sec, synth, samples, run.bus);
+        const offset = start - n.step;
+        const remaining = n.len - offset;
+        if (remaining > 0 && n.instrument !== 'drums') playNote(resumeNote(n, offset), startAt, remaining * sec, synth, samples, run.bus, sec);
       }
       timer = setInterval(tick, TICK_MS);
       tick();

@@ -606,8 +606,12 @@ function editSong(content, a) {
     else entries.push(next);
   } else {
     const next = { id: uid('clip'), lane: 0, bar: 0, repeat: 1, volume: 0.8, reverb: 0, transpose: 0, ...old };
-    if (a.pattern) next.patternId = named(doc.patterns, a.pattern, 'pattern').id;
-    if (!next.patternId) throw new Error('Not changed: a clip needs a pattern id or name');
+    if (a.pattern) {
+      next.patternId = named(doc.patterns, a.pattern, 'pattern').id;
+      delete next.segmentId;
+      delete next.snapshot;
+    }
+    if (!next.patternId && !next.segmentId) throw new Error('Not changed: a clip needs a pattern id or name');
     for (const key of ['lane', 'bar']) {
       if (!hasValue(a[key])) continue;
       const at = number(a[key], key, 1);
@@ -615,7 +619,7 @@ function editSong(content, a) {
       next[key] = at - 1;
     }
     Object.assign(next, numbers(a, { repeat: 1, volume: 0, reverb: 0, transpose: -24 }));
-    if (old) Object.assign(old, next);
+    if (old) entries[entries.indexOf(old)] = next;
     else entries.push(next);
   }
   return out(`${pattern ? 'Pattern' : 'Clip'} ${old ? 'changed' : 'added'}`);
