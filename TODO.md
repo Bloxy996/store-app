@@ -19,11 +19,6 @@ A task lives in exactly one section; verified tasks are deleted.
   only notes, sparks, database rows and columns, cards and arrows on
   boards and flowcharts, and timeline events and tracks: vector art, songs, and existing sparks (text, category, links, tags,
   pictures), each with the same preview and approval as today.
-- **Columns side by side while editing.** In a note's editing view, the
-  columns of a `:::columns-N` block should sit side by side, as they do in
-  reading view, with the text in them still editable as markdown and
-  their own syntax still shown greyed. Today they are boxed one under
-  the other.
 - **Chat: the rest of what a person can do.** Chat cannot yet write
   vector files or songs, delete a timeline's track, change a
   database's views or attachment cells, move, resize or colour a board's
@@ -46,10 +41,16 @@ _(none)_
 
 ## Verify
 
+- **Columns side by side while editing.** Checked in Chrome using the note editor with a sample note: three columns shared one row, their syntax stayed dim, and typing in the middle column updated only that column's Markdown. Undo and editing an empty first column also worked. Not checked: real Drive, phone width, Safari, or Firefox.
+  1. In a note's editing view, add a `:::columns-3` block with two `:::column` separators and a closing `:::` line. On a wide screen, the three columns sit side by side and all delimiters stay visible and dimmed.
+  2. Edit a line in the middle column and undo it. The other columns stay unchanged. Press Escape to work in source order; move the caret outside the block to return to the side-by-side view.
+  3. Switch to reading view and check that the note still renders the same columns, with only the Markdown edits you kept.
+
 - **Song editor: MIDI import.** Run in Chromium on the local app with stand-in auth and Drive: a `.mid` with four instruments imported at 128 BPM with four editable blocks; notes appeared in the piano and drum grids, the existing audio take stayed, and Undo restored the previous arrangement. Not run: a real vault or phone width.
   1. Open a song (or use sidebar + → New song), click Import MIDI, and choose a `.mid` file.
   2. Check the BPM and blocks on the timeline. Select an imported pattern to see its notes; select the drums pattern, if present, to see its hits.
   3. Click Undo or press Ctrl+Z. The previous BPM and arrangement return, and any existing audio takes stay attached.
+
 - **Song editor: your own instruments.** Not checked against real Drive.
   1. In a song, choose Upload instrument and pick a short audio sample.
      Set Sample pitch to the original note, then draw notes in the new
@@ -69,6 +70,7 @@ _(none)_
   3. With an audio-capable Chat model, ask about an audio file and an audio
      spark. Ask for a clip starting later and check the lookup under How
      this was answered.
+
 - **Sparks app: add tags to new captures.** Checked the panel and offline
   queue on an Android 14 emulator, and the server's inbox format with a
   stubbed Drive. Not checked: phone-to-server sync or real Google Drive.
@@ -77,6 +79,7 @@ _(none)_
   2. Focus the tags field and reuse the remaining tag from the suggestions.
   3. Once the phone syncs, open the site's Sparks Inbox and check that the
      saved spark shows only the tag you kept.
+
 - **Chat changes timelines.** Run in Chrome on the local app with a stand-in backend and a scripted stand-in model: events and a branching track added to General's built-in timeline (an event on a track that does not exist refused, the rest applied), an event changed, one deleted, a track renamed, a loop refused, Undo; and a new `.timeline` file with two events. Not run: a real model, your real store, a game's timeline, phone width.
   1. Chat: "add three events about <something> to the timeline, in order". The proposal lists Add event lines on Timeline.builtin; Apply, then open Timeline: the events are there, one after another. Undo removes them.
   2. Ask it to add a track branching off one of the events and put an event on it; then to move an event's date.
@@ -189,11 +192,10 @@ _(none)_
   3. A small file (under 4 MB) still uploads.
 
 - **Drop files and folders on the file tree to upload them.** Run in Chrome on the local app: a folder with folders three deep (one empty) and a loose file dragged from a file manager onto a folder, and onto a file at the top level; all folders and files appeared in place and the bar counted 13 of 13. The upload request itself was replaced by a stand-in (the test backend has no Google sign-in), so try one real drop while signed in with Google.
-- **Tables, tabs and columns are laid out while editing.** Run in Chrome on the local app with one note holding a table, a tabs block and a 3-column block: pipes of every table row measured at the same positions, tabs and columns boxed, note text unchanged.
+- **Tables and tabs are laid out while editing.** Run in Chrome on the local app: pipes of every table row measured at the same positions, tabs boxed, note text unchanged.
   1. In a note's editing view, type a table with cells of different lengths: the pipes line up in every row, the pipes and the `---` row stay grey, and the text in the file has no added spaces (check in reading view or on Drive).
   2. Type a `:::tabs` block with two `:::tab Name` lines: each tab's lines are boxed under its name line.
-  3. Type a `:::columns-3` block with three `:::column` lines: each column is boxed, about a third of the width, labelled "column 1 of 3" and so on, one under the other.
-  4. Not checked: a phone-width screen (a wide table does not wrap, it scrolls sideways), Safari and Firefox, a non-fixed-width editor font.
+  3. Not checked: a phone-width screen (a wide table does not wrap, it scrolls sideways), Safari and Firefox, a non-fixed-width editor font.
 
 - **Vector text follows its four corners.** Run in Chrome on the local app: a text box with two corners dragged draws inside its outline (before the fix it drew as a smear elsewhere), and Right / Bottom alignment moves the words.
   1. In a `.vec` file, press T, drag a box, type a sentence. Press V and drag one corner: the words stay inside the four corners and lean with the shape.

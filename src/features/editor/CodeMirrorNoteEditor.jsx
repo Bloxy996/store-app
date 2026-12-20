@@ -6,6 +6,7 @@ import { autocompletion, completionKeymap } from '@codemirror/autocomplete';
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 
 import { cmIndentSelection } from './cmIndent.js';
+import { editableColumns } from './editableColumns.js';
 import { frontmatterCompletionSource } from './frontmatterCompletion.js';
 import { buildInlinePreviewPlugin } from './inlinePreviewPlugin.js';
 import { slashCommandSource } from './slashCommands.js';
@@ -48,29 +49,35 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
   useEffect(() => {
     if (!hostRef.current) return undefined;
     const ctx = ctxRef.current;
+    const markdownEditing = () => [
+      drawSelection(),
+      EditorView.lineWrapping,
+      autocompletion({ override: [wikilinkTagCompletionSource(ctx), frontmatterCompletionSource(ctx), slashCommandSource()], activateOnTyping: true }),
+      buildInlinePreviewPlugin(),
+      EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on' }),
+      keymap.of([
+        { key: 'Tab', run: (v) => cmIndentSelection(v, false) },
+        { key: 'Shift-Tab', run: (v) => cmIndentSelection(v, true) },
+        ...completionKeymap,
+        ...defaultKeymap
+      ])
+    ];
     const state = EditorState.create({
       doc: content,
       extensions: [
         history(),
-        drawSelection(),
-        EditorView.lineWrapping,
+        editableColumns(markdownEditing, onSelectionChange),
         cmPlaceholder(
           'Start writing… [[Note Name]] to link, #tag to tag, > [!tip] for callouts, | tables |, +++ toggles +++, :::columns-2 for columns, :::tabs for a tab block, ==highlight==, ++underline++.'
         ),
-        autocompletion({ override: [wikilinkTagCompletionSource(ctx), frontmatterCompletionSource(ctx), slashCommandSource()], activateOnTyping: true }),
-        buildInlinePreviewPlugin(),
         search({ top: true }),
-        EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on' }),
         keymap.of([
           { key: 'Mod-z', run: cmUndo },
           { key: 'Mod-y', mac: 'Mod-Shift-z', run: cmRedo },
-          { key: 'Tab', run: (v) => cmIndentSelection(v, false) },
-          { key: 'Shift-Tab', run: (v) => cmIndentSelection(v, true) },
-          ...completionKeymap,
           ...searchKeymap,
-          ...historyKeymap,
-          ...defaultKeymap
+          ...historyKeymap
         ]),
+        markdownEditing(),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             const text = update.state.doc.toString();
