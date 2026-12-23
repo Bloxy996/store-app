@@ -381,8 +381,9 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileI
 
 // One spark per file in a grouped image, audio or video spark. The first
 // file keeps the original spark id (so references to it stay valid); every
-// later file is a copy of it with a fresh id. Text sparks and sparks with
-// one file are returned unchanged.
+// later file is a copy of it with a fresh id. Each result is unsorted:
+// the grouped spark's similarity placement does not describe its files as
+// separate rows. Text sparks and sparks with one file are returned unchanged.
 function splitMediaSpark(spark) {
   const kind = sparkMediaKind(spark);
   const ids = kind ? mediaIds(kind, spark) || [] : [];
@@ -392,6 +393,7 @@ function splitMediaSpark(spark) {
     ...spark,
     ...empty,
     id: index === 0 ? spark.id : makeSparkId(),
+    sorted: false,
     [`${kind}FileIds`]: [id]
   }));
 }

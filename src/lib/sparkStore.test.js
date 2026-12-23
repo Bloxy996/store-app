@@ -24,7 +24,7 @@ test('bulk media capture can stay grouped or become one spark per file', () => {
 
 test('grouped media sparks split in bulk and media sparks combine into one', () => {
   const grouped = {
-    id: 'spark-a', createdAt: 1, category: 'pics', linkedFileIds: [], imageFileIds: ['img-one', 'img-two'],
+    id: 'spark-a', sorted: true, createdAt: 1, category: 'pics', linkedFileIds: [], imageFileIds: ['img-one', 'img-two'],
     audioFileIds: [], videoFileIds: [], untriaged: true, tags: [], text: 'caption'
   };
   const other = { ...grouped, id: 'spark-b', imageFileIds: ['img-three'], text: 'other' };
@@ -32,6 +32,7 @@ test('grouped media sparks split in bulk and media sparks combine into one', () 
   assert.equal(split.split, 1);
   assert.equal(split.sparks.length, 3);
   assert.equal(split.sparks[0].id, 'spark-a');
+  assert.deepEqual(split.sparks.map((s) => !!s.sorted), [false, false, true]);
   assert.deepEqual(split.sparks.map((s) => s.imageFileIds), [['img-one'], ['img-two'], ['img-three']]);
 
   const combined = mergeSparks(split.sparks, split.sparks.map((s) => s.id));
