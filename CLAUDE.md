@@ -246,7 +246,10 @@ rows with a player per clip, fetched on Play
 videos (`videoFileIds`, `v=id,id` in `~meta`; `isVideoSpark`), picked,
 or recorded from the screen or the camera; it reuses the audio picker,
 recorder and card (`kind="video"`). A spark
-holds one kind (`sparkMediaKind`): pictures, clips or videos. A file is
+holds one kind (`sparkMediaKind`): pictures, clips or videos. Bulk captures
+can group its files or make one spark per file (`buildSparksFromCapture`'s
+`groupMedia`); `splitMediaSparks` separates grouped sparks later and
+`mergeSparks` combines them again. A file is
 at most `SPARK_MAX_FILE_BYTES` (200 MB, the server's limit too). The
 Lookup and Spelling only see text sparks. In the Images, Audio and Video views
 Similar, Sort, Place and Dedupe go by the files themselves:

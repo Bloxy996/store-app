@@ -14,9 +14,11 @@ Tab*, opened by `SparkCaptureActivity.kt`.
 | **Quick Settings tile** | Two swipes down, from inside any app | The Quick Settings editor |
 | **Floating bubble** | Drawn on top of whatever app you're in | Settings → Accessibility |
 
-The app also has a launcher icon (`MainActivity.kt`) with buttons for the
-one-time setup (link phone, accessibility settings, open panel, web sheet,
-open app).
+The app also has a launcher icon (`MainActivity.kt`) with the send queue —
+each waiting spark's caption, category, time, attachment upload count and
+waiting/sending/failed state, plus a progress bar and retry button — and
+buttons for the one-time setup (link phone, accessibility settings, open
+panel, web sheet, open app).
 
 ## 1. The widget
 
@@ -58,8 +60,10 @@ No Chrome and no page load. Type one or more comma-separated tags and tap
 tags you've used on this phone. The tags apply to every spark in that save
 and travel with it when the phone syncs. The media buttons attach a
 picture or a clip, which makes the spark an image or audio spark with
-what you typed as its caption (pictures and clips together are saved as
-two sparks):
+what you typed as its caption. By default files of one kind are grouped
+together (pictures and clips together are saved as two sparks); with more
+than one file attached, **Save each file as its own spark** keeps them
+separate instead:
 
 - **Photo** opens the camera app.
 - **Screenshot** takes a picture of the app underneath, without the panel
@@ -130,7 +134,9 @@ the web app cancels it (link again after signing back in).
 Save writes to a queue on the phone first (`SparkQueue.kt`), then posts it
 to `/api/sparks/append`. With no connection, or before linking, sparks
 wait in the queue; a `JobScheduler` job sends them once the phone is back
-online. The server writes each save as its own new file,
+online. The launcher screen follows each flush: uploads and appends advance
+its progress bar, and a failure leaves the spark marked failed-to-send with
+the reason until the next retry. The server writes each save as its own new file,
 `.store/spark-inbox-*.txt`, never to `spark.txt` itself and never over an
 earlier save. The web app adds those files' sparks to your list the next
 time it syncs (`useSparks.js`) and removes a file only after the list is

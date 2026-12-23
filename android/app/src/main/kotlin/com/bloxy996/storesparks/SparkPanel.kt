@@ -20,6 +20,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -327,6 +328,15 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         addView(attached)
     }
     panel.addView(attachedScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    val separateMedia = CheckBox(context).apply {
+        setText(R.string.panel_separate_media)
+        setTextColor(TEXT)
+        textSize = 13f
+        visibility = View.GONE
+        isChecked = prefs.getBoolean("draftSeparateMedia", false)
+        setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("draftSeparateMedia", on).apply() }
+    }
+    panel.addView(separateMedia, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     fun showAttached() {
         attached.removeAllViews()
         val files = SparkQueue.draftFiles(context)
@@ -354,6 +364,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
             attached.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
         }
         attachedScroll.visibility = if (files.length() == 0) View.GONE else View.VISIBLE
+        separateMedia.visibility = if (files.length() > 1) View.VISIBLE else View.GONE
         text.hint = context.getString(if (files.length() == 0) R.string.panel_text_hint else R.string.panel_caption_hint)
     }
 
@@ -460,11 +471,12 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         }
         val where = category.text.toString().trim()
         val selectedTags = SparkQueue.cleanTags(tags + tagInput.text.toString().split(','))
-        val count = SparkQueue.add(context, text.text.toString(), where, selectedTags)
+        val count = SparkQueue.add(context, text.text.toString(), where, selectedTags, !separateMedia.isChecked)
         if (count == 0) return false
         SparkQueue.rememberCategory(context, where)
         syncTags()
         text.setText("")
+        separateMedia.isChecked = false
         showChips()
         showStatus(if (count == 1) context.getString(R.string.panel_saved) else context.getString(R.string.panel_saved_many, count))
         return true
