@@ -30,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var queueBar: ProgressBar
     private lateinit var queueList: LinearLayout
     private lateinit var retry: Button
+    private lateinit var showAll: Button
+    private var showAllQueue = false
     private var watching: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,6 +79,13 @@ class MainActivity : Activity() {
             setPadding(0, small, 0, pad / 2)
         }
         root.addView(queueList)
+        showAll = Button(this).apply {
+            setOnClickListener {
+                showAllQueue = !showAllQueue
+                showQueue()
+            }
+        }
+        root.addView(showAll)
 
         fun button(label: Int, action: () -> Unit) = root.addView(Button(this).apply {
             setText(label)
@@ -115,7 +124,10 @@ class MainActivity : Activity() {
         queueBar.visibility = if (show) View.VISIBLE else View.GONE
         queueList.visibility = if (hasQueue) View.VISIBLE else View.GONE
         retry.visibility = if (hasQueue && !progress.flushing) View.VISIBLE else View.GONE
-        if (!show) return
+        if (!show) {
+            showAll.visibility = View.GONE
+            return
+        }
 
         queueTitle.text = getString(R.string.main_queue_title, waiting)
         queueSummary.text = when {
@@ -133,8 +145,9 @@ class MainActivity : Activity() {
             queueBar.progress = 0
         }
 
+        if (waiting <= 12) showAllQueue = false
         queueList.removeAllViews()
-        val shown = minOf(waiting, 12)
+        val shown = if (showAllQueue) waiting else minOf(waiting, 12)
         for (i in 0 until shown) {
             val spark = queue.getJSONObject(i)
             val row = LinearLayout(this).apply {
@@ -180,10 +193,9 @@ class MainActivity : Activity() {
             })
             queueList.addView(row)
         }
-        if (waiting > shown) queueList.addView(TextView(this).apply {
-            text = getString(R.string.main_queue_more, waiting - shown)
-            textSize = 12f
-        })
+        val hidden = waiting - shown
+        showAll.visibility = if (hidden > 0 || showAllQueue) View.VISIBLE else View.GONE
+        showAll.text = if (showAllQueue) getString(R.string.main_queue_show_less) else getString(R.string.main_queue_show_all, hidden)
     }
 
     override fun onResume() {

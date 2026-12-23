@@ -26,7 +26,8 @@
     <string name="main_queue_state_waiting">waiting</string>
     <string name="main_queue_state_sending">sending</string>
     <string name="main_queue_state_failed">failed to send</string>
-    <string name="main_queue_more">and %1$d more…</string>
+    <string name="main_queue_show_all">Show %1$d more queued sparks</string>
+    <string name="main_queue_show_less">Show fewer queued sparks</string>
     <string name="link_done">Phone linked</string>
     <string name="link_failed">Could not link. Tap Link phone in Store Sparks and try again.</string>
     <string name="panel_title">New spark</string>
