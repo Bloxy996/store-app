@@ -31,7 +31,7 @@ function selectScreenshotRegion(frame) {
     const bar = document.createElement('div');
     bar.className = 'screenshot-select-bar';
     const label = document.createElement('span');
-    label.textContent = 'Drag to select the part of the screen to save';
+    label.textContent = 'Drag to select; keyboard: arrows move, Shift+arrows resize, Enter saves';
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'ui-btn';
@@ -43,6 +43,7 @@ function selectScreenshotRegion(frame) {
     let current = null;
     let pointerId = null;
     let pressOnCancel = false;
+    let keyboardRect = null;
     let settled = false;
 
     const finish = (value) => {
@@ -53,9 +54,7 @@ function selectScreenshotRegion(frame) {
       resolve(value);
     };
 
-    const draw = () => {
-      if (!start || !current) return;
-      const rect = normalizeDragRect(start, current);
+    const draw = (rect) => {
       box.hidden = false;
       box.style.left = `${rect.x}px`;
       box.style.top = `${rect.y}px`;
@@ -76,7 +75,7 @@ function selectScreenshotRegion(frame) {
     overlay.addEventListener('pointermove', (e) => {
       if (pointerId !== e.pointerId || !start) return;
       current = { x: e.clientX, y: e.clientY };
-      draw();
+      draw(normalizeDragRect(start, current));
     });
 
     overlay.addEventListener('pointerup', (e) => {
@@ -101,6 +100,41 @@ function selectScreenshotRegion(frame) {
       if (e.key === 'Escape') {
         e.preventDefault();
         finish(null);
+        return;
+      }
+      if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const width0 = Math.max(4, Math.round(window.innerWidth / 2));
+        const height0 = Math.max(4, Math.round(window.innerHeight / 2));
+        const next = keyboardRect || {
+          x: Math.round((window.innerWidth - width0) / 2),
+          y: Math.round((window.innerHeight - height0) / 2),
+          width: width0,
+          height: height0,
+        };
+        const step = 10;
+        if (e.shiftKey) {
+          if (e.key === 'ArrowRight') next.width += step;
+          if (e.key === 'ArrowLeft') next.width -= step;
+          if (e.key === 'ArrowDown') next.height += step;
+          if (e.key === 'ArrowUp') next.height -= step;
+        } else {
+          if (e.key === 'ArrowRight') next.x += step;
+          if (e.key === 'ArrowLeft') next.x -= step;
+          if (e.key === 'ArrowDown') next.y += step;
+          if (e.key === 'ArrowUp') next.y -= step;
+        }
+        next.width = Math.min(window.innerWidth, Math.max(4, next.width));
+        next.height = Math.min(window.innerHeight, Math.max(4, next.height));
+        next.x = Math.min(window.innerWidth - next.width, Math.max(0, next.x));
+        next.y = Math.min(window.innerHeight - next.height, Math.max(0, next.y));
+        keyboardRect = next;
+        draw(next);
+        return;
+      }
+      if (e.key === 'Enter' && keyboardRect && e.target !== cancel) {
+        e.preventDefault();
+        finish(viewportToSourceRect(keyboardRect, window.innerWidth, window.innerHeight, frame.width, frame.height));
       }
     };
     window.addEventListener('keydown', onKey, true);
