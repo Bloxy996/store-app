@@ -36,7 +36,9 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
   const cleanText = sanitizeSparkField(text);
   const cleanCategory = cleanCategoryPath(category);
   const mediaCount = isAudio ? audioIds.length + audioFiles.length : isImage ? imageIds.length + imageFiles.length : 0;
-  const canSave = !busy && !saving && !recording && cleanCategory && (isAudio ? mediaCount > 0 : isImage ? mediaCount > 0 : cleanText);
+  // Blank is a real category state: the Android capture panel sends those
+  // sparks to the Inbox, and they must remain editable there.
+  const canSave = !busy && !saving && !recording && (isAudio ? mediaCount > 0 : isImage ? mediaCount > 0 : cleanText);
   // Only what was changed here, so a save made elsewhere meanwhile (a
   // spelling fix, a move) is not undone by this one.
   const save = async () => {
