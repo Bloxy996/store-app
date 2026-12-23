@@ -199,7 +199,7 @@ function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, di
         <button
           className="btn-secondary"
           disabled={disabled}
-          title={disabled ? disabledWhy : 'Take a picture of a screen, window or tab you pick'}
+          title={disabled ? disabledWhy : 'Drag to keep part of a screen, window or tab you pick'}
           onClick={async () => {
             const shot = await takeScreenshot();
             if (shot) onFiles([...filesRef.current, shot]);

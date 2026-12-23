@@ -3,12 +3,111 @@
 // recording buttons (android/README.md). All go through getDisplayMedia: the browser asks
 // which screen, window or tab to share. Phone browsers do not have it, so
 // none is offered there.
+import { normalizeDragRect, viewportToSourceRect } from './screenshotSelection.js';
+
 const canCaptureScreen = () => !!navigator.mediaDevices?.getDisplayMedia;
 
 const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
-// One still picture of the screen, window or tab the person picks, as a
-// PNG File. null when they cancel the browser's prompt.
+// Freezes `frame` full-screen and returns the drag rectangle in its own
+// pixels, or null when the person cancels. This is the desktop-style square
+// selection step: the screen is frozen first so the selector itself is never
+// in the picture, and a redraw replaces the previous drag.
+function selectScreenshotRegion(frame) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'screenshot-select-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', 'Select screenshot region');
+
+    frame.classList.add('screenshot-select-frame');
+    overlay.appendChild(frame);
+
+    const box = document.createElement('div');
+    box.className = 'screenshot-select-box';
+    box.hidden = true;
+    overlay.appendChild(box);
+
+    const bar = document.createElement('div');
+    bar.className = 'screenshot-select-bar';
+    const label = document.createElement('span');
+    label.textContent = 'Drag to select the part of the screen to save';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ui-btn';
+    cancel.textContent = 'Cancel';
+    bar.append(label, cancel);
+    overlay.appendChild(bar);
+
+    let start = null;
+    let current = null;
+    let pointerId = null;
+
+    const finish = (value) => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      resolve(value);
+    };
+
+    const draw = () => {
+      if (!start || !current) return;
+      const rect = normalizeDragRect(start, current);
+      box.hidden = false;
+      box.style.left = `${rect.x}px`;
+      box.style.top = `${rect.y}px`;
+      box.style.width = `${rect.width}px`;
+      box.style.height = `${rect.height}px`;
+    };
+
+    overlay.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.screenshot-select-bar')) return;
+      pointerId = e.pointerId;
+      overlay.setPointerCapture(pointerId);
+      start = { x: e.clientX, y: e.clientY };
+      current = start;
+      box.hidden = true;
+      e.preventDefault();
+    });
+
+    overlay.addEventListener('pointermove', (e) => {
+      if (pointerId !== e.pointerId || !start) return;
+      current = { x: e.clientX, y: e.clientY };
+      draw();
+    });
+
+    overlay.addEventListener('pointerup', (e) => {
+      if (pointerId !== e.pointerId || !start) return;
+      current = { x: e.clientX, y: e.clientY };
+      const drag = normalizeDragRect(start, current);
+      start = null;
+      pointerId = null;
+      // Treat a click or accidental tiny drag as a redraw, not a capture.
+      if (drag.width < 4 || drag.height < 4) {
+        box.hidden = true;
+        return;
+      }
+      finish(viewportToSourceRect(drag, window.innerWidth, window.innerHeight, frame.width, frame.height));
+    });
+
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(null);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    cancel.addEventListener('click', () => finish(null));
+    document.body.appendChild(overlay);
+  });
+}
+
+const blobOf = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+
+// A square-selected still picture of the screen, window or tab the person
+// picks, as a PNG File. null when they cancel the browser's prompt or the
+// selection. After the browser picker closes the stream's first settled frame
+// is frozen, then they drag the part to keep — like a computer's screenshot
+// selection — rather than saving the whole screen.
 async function takeScreenshot() {
   let stream;
   try {
@@ -16,6 +115,7 @@ async function takeScreenshot() {
   } catch {
     return null;
   }
+  let frame;
   try {
     const video = document.createElement('video');
     video.muted = true;
@@ -23,15 +123,32 @@ async function takeScreenshot() {
     await video.play();
     // The first frames can still be the browser's own picker closing.
     await new Promise((resolve) => setTimeout(resolve, 300));
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    return blob ? new File([blob], `screenshot-${stamp()}.png`, { type: 'image/png' }) : null;
+    frame = document.createElement('canvas');
+    frame.width = video.videoWidth;
+    frame.height = video.videoHeight;
+    frame.getContext('2d').drawImage(video, 0, 0);
   } finally {
     stream.getTracks().forEach((t) => t.stop());
   }
+  if (!frame?.width || !frame?.height) return null;
+  const region = await selectScreenshotRegion(frame);
+  if (!region) return null;
+  const crop = document.createElement('canvas');
+  crop.width = region.width;
+  crop.height = region.height;
+  crop.getContext('2d').drawImage(
+    frame,
+    region.x,
+    region.y,
+    region.width,
+    region.height,
+    0,
+    0,
+    region.width,
+    region.height,
+  );
+  const blob = await blobOf(crop);
+  return blob ? new File([blob], `screenshot-${stamp()}.png`, { type: 'image/png' }) : null;
 }
 
 // The sound of a tab, window or screen the person picks, as a stream with

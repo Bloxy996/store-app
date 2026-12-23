@@ -75,10 +75,6 @@ A task lives in exactly one section; verified tasks are deleted.
   The Android spark app should also show more details, a progress/tracking
   bar, and a clear failed-to-send state for queued sparks.
 
-- **Spark screenshots by square selection.** Capturing a screenshot for
-  a spark works the way it does on a computer: the user drags a square
-  selection of the screen instead of taking the whole screen.
-
 ## Pending
 
 _(none)_
@@ -88,6 +84,19 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Spark screenshots by square selection.** Checked in Chromium with the
+  demo's generated screen in place of the browser picker: the stream is frozen,
+  dragging a rectangle crops that part, and the resulting image spark file has
+  the selection's dimensions. Not machine-checked: the browser's real screen
+  picker or a real second monitor.
+  1. On a computer, open Sparks → New spark → Screenshot and pick a screen,
+     window or tab in the browser's prompt.
+  2. When the frozen picture appears, drag a rectangle around only the part to
+     keep. The picture outside the drag stays dimmed; Escape or Cancel leaves
+     without attaching anything.
+  3. Release the drag: only that rectangle is attached as the screenshot image,
+     not the whole screen.
 
 - **Song editor: more like Online Sequencer.** Checked in Chromium with a
   local song fixture; not checked with real Drive, at phone width, or in
