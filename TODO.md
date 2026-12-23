@@ -81,7 +81,7 @@ _(none)_
 
 ## Verify
 
-- **Sparks: ungrouped bulk media, splitting and combining; Android queue details.** Machine-checked with unit tests for grouped/ungrouped capture, splitting and combining; production frontend build; Android debug APK build; and a browser component demo. Not run on an Android emulator or real phone, and real Drive upload is unchecked.
+- **Sparks: ungrouped bulk media, splitting and combining; Android queue details.** Machine-checked with unit tests for grouped/ungrouped capture, splitting and combining; production frontend build; Android debug APK build; a browser component demo; and an API 34 emulator check of the queue details, failure state and Show more control. Not run on a real phone, and real Drive upload is unchecked.
   1. Sparks → New spark → attach several images, audio clips or videos: "Save each file as its own spark" appears. Leave it off for one grouped spark; tick it for one spark per file.
   2. Edit a grouped media spark: "Split into one spark per file when saving" separates the files, keeping caption, category, links and tags on each.
   3. Tick several grouped media sparks and press Split media: every one is split at once. Tick several media sparks and press Merge: their files combine into the first spark.
