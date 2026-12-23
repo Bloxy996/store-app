@@ -255,7 +255,7 @@ function useSparks(token, folder, sync) {
   // more new sparks (see buildSparksFromCapture for the split-vs-single
   // rule) and uploads the images, if any, first.
   const addSparkCapture = useCallback(
-    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags }) => {
+    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia }) => {
       setBusy(true);
       setError('');
       try {
@@ -264,7 +264,7 @@ function useSparks(token, folder, sync) {
         const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles) : [];
         const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles) : [];
         const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles) : [];
-        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags });
+        const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags, groupMedia });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.

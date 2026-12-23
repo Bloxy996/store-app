@@ -161,6 +161,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   const [imageFiles, setImageFiles] = useState([]);
   const [audioFiles, setAudioFiles] = useState([]);
   const [videoFiles, setVideoFiles] = useState([]);
+  const [separateMedia, setSeparateMedia] = useState(false);
   useEffect(() => {
     if (!initial) return;
     if (initial.imageFiles?.length) setImageFiles(initial.imageFiles);
@@ -172,8 +173,10 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   const hasVideo = videoFiles.length > 0;
   // Which recorder is running: 'audio', 'video' or ''.
   const [recording, setRecording] = useState('');
-  // Pictures, clips or videos: the capture is one spark and the text its caption.
+  // Pictures, clips or videos: the capture is one spark and the text its caption,
+  // unless the separate-media option is on.
   const hasImages = imageFiles.length > 0 || hasAudio || hasVideo;
+  const mediaFileCount = imageFiles.length + audioFiles.length + videoFiles.length;
 
   // The line the caret is on is the spark being written.
   const [caretLine, setCaretLine] = useState('');
@@ -218,12 +221,13 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     setImageFiles([]);
     setAudioFiles([]);
     setVideoFiles([]);
+    setSeparateMedia(false);
     setCaretLine('');
   };
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags });
+    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia });
     setReport(result?.report || null);
     reset();
   };
@@ -273,6 +277,12 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
         </div>
       )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
+      {mediaFileCount > 1 && (
+        <label className="spark-import-option">
+          <input type="checkbox" checked={separateMedia} onChange={(e) => setSeparateMedia(e.target.checked)} />
+          Save each file as its own spark
+        </label>
+      )}
       <div className="spark-capture-actions">
         {/* A spark holds pictures, clips or videos, one kind; a take that is running already counts as its kind. */}
         {!hasAudio && !hasVideo && !recording && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}

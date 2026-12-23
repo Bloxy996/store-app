@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 
 import { IconAudio, IconVideo, IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder } from '../../lib/sparkStore.js';
+import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks } from '../../lib/sparkStore.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 import { SparkEditRow } from './SparkEditRow.jsx';
 import { SparkAudioCard } from './SparkAudio.jsx';
@@ -119,18 +119,17 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
   const removeTag = useCallback((id, tag) => saveSparks(sparksRef.current.map((s) => (s.id === id ? removeSparkTag(s, tag) : s))), [saveSparks]);
   const [editingId, setEditingId] = useState(null);
-  const saveEdit = async (id, changes, newImageFiles = [], newAudioFiles = [], clipField = 'audioFileIds') => {
+  const saveEdit = async (id, changes, newImageFiles = [], newAudioFiles = [], clipField = 'audioFileIds', splitMedia = false) => {
     const added = newImageFiles.length ? await uploadSparkImages(newImageFiles) : [];
     const addedAudio = newAudioFiles.length ? await uploadSparkImages(newAudioFiles) : [];
-    await saveSparks(
-      sparksRef.current.map((s) => {
-        if (s.id !== id) return s;
-        const next = { ...s, ...changes };
-        if (added.length) next.imageFileIds = [...(next.imageFileIds || []), ...added];
-        if (addedAudio.length) next[clipField] = [...(next[clipField] || []), ...addedAudio];
-        return next;
-      })
-    );
+    const updated = sparksRef.current.map((s) => {
+      if (s.id !== id) return s;
+      const next = { ...s, ...changes };
+      if (added.length) next.imageFileIds = [...(next.imageFileIds || []), ...added];
+      if (addedAudio.length) next[clipField] = [...(next[clipField] || []), ...addedAudio];
+      return next;
+    });
+    await saveSparks(splitMedia ? splitMediaSparks(updated, [id]).sparks : updated);
     setEditingId(null);
   };
   // 'text', 'images', 'audio' or 'video': which sparks of the current selection are listed.
@@ -606,7 +605,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 {visible.slice(0, shown).map((s, i) =>
                   editingId === s.id ? (
                     <div className="spark-image-edit" key={s.id}>
-                      <SparkEditRow spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files) => saveEdit(s.id, changes, files)} onCancel={() => setEditingId(null)} />
+                      <SparkEditRow spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files, added, field, split) => saveEdit(s.id, changes, files, added, field, split)} onCancel={() => setEditingId(null)} />
                     </div>
                   ) : (
                     <SparkImageCard
@@ -637,7 +636,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             {clips &&
               visible.slice(0, shown).map((s, i) =>
                 editingId === s.id ? (
-                  <SparkEditRow key={s.id} spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files, added, field) => saveEdit(s.id, changes, files, added, field)} onCancel={() => setEditingId(null)} />
+                  <SparkEditRow key={s.id} spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files, added, field, split) => saveEdit(s.id, changes, files, added, field, split)} onCancel={() => setEditingId(null)} />
                 ) : (
                   <SparkAudioCard
                     kind={video ? 'video' : 'audio'}
