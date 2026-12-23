@@ -65,6 +65,7 @@ function selectScreenshotRegion(frame) {
     overlay.addEventListener('pointerdown', (e) => {
       pointerId = e.pointerId;
       pressOnCancel = e.target.closest('button') === cancel;
+      keyboardRect = null;
       overlay.setPointerCapture(pointerId);
       start = { x: e.clientX, y: e.clientY };
       current = start;
