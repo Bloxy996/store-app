@@ -6,14 +6,78 @@ A task lives in exactly one section; verified tasks are deleted.
 ## Backlog
 
 - **Image utility app.** View images; on mobile, capture photos of paper
-  documents directly in-app. Square-select a region to save as its own
-  image file with increased contrast applied (paper-to-PDF-style
-  cleanup) — likely extends `ToolsPanel.jsx`'s existing images→PDF
+  documents directly in-app, or upload them. Square-select a region to
+  save as its own image file — optionally with increased contrast
+  applied (paper-to-PDF-style cleanup) — as an image spark with a
+  caption. Likely extends `ToolsPanel.jsx`'s existing images→PDF
   pipeline (`lib/imagesToPdf.js`) rather than a new one. A drawing-pen
-  tool (color from a color picker) to draw/erase on the selection. OCR
-  so any text on the page can be copied out. Also wants some kind of
-  screenshot extractor — undecided/unscoped, needs the user's decision
-  before design starts.
+  tool (color from a color picker or a custom color) to draw/erase on
+  the image, and text can be added too. OCR so any text on the page can
+  be copied out.
+
+- **Spark import: Markdown as well as Word.** Extend the Word importer
+  (`lib/docxImport.js`, `SparkTriage.jsx`) to accept Markdown files too,
+  and make sure everything is brought over correctly — headings become
+  the nested categories and images become image sparks, as the Word
+  import does.
+
+- **Revamp spark sorting as "sorts".** Instead of the current
+  Sort/Place flow, the user creates named "sorts": each sort selects one
+  or more categories to include sparks from, plus which spark kinds
+  (text/images/audio/video) it sorts. When new sparks are added to those
+  categories they are automatically inserted into the sort's order, so
+  the Place/insert button goes away. Sorts run in the background so the
+  user can do other things while sorting happens. Each spark's row in a
+  sort shows its similarity to the surrounding sparks. Chat can view
+  sorts. (Builds on `useSparkSimilarity.js`, which already keeps jobs
+  alive outside the Sparks tab.)
+
+- **Consider: categories vs tags for sparks.** Should one of categories
+  or tagging be removed for sparks, or should both stay? A design
+  decision to weigh before the sorts revamp settles its data model.
+
+- **3D vec editor planes use normal 2D editing.** Drawing on a plane in
+  the 3D mode of the vector editor should use the same editing as the
+  normal 2D editor, not a reduced or different toolset.
+
+- **Accent color is custom-only, palette stays restrained.** Accent
+  color selection should only be a custom picker (no preset swatches),
+  and the only colors used across the site should be between that accent
+  and black/white — no other hues in the chrome.
+
+- **Claude usage tracker: copy-email button.** Next to each account
+  email in Chat's Claude usage tracker, an icon that copies the email
+  address to the clipboard.
+
+- **Multi-drive support.** Don't base the app on signing into one Google
+  Drive: instead the user can add Google Drives as storage spaces for
+  different parts of their store (notes, sparks, attachments, etc.
+  could live in different drives). Needs a fuller plan before design
+  starts — this is a large architecture change touching auth,
+  `lib/driveApi.js` and everything keyed to one vault.
+
+- **Music: ramps on standalone segments.** Volume (and other) ramps can
+  be applied to a music segment outside of any song. Inside a song the
+  ramps stay editable, but only for that specific instance of the
+  segment — the standalone segment's own ramps are the default it
+  carries.
+
+- **Open several scopes at once.** You should still be able to open
+  things from General, Drafts and game projects at the same time (e.g.
+  notes from different scopes side by side in panes) — guard this as
+  workspace/scope UI evolves.
+
+- **Sparks: ungrouped bulk media, splitting and combining.** Add an
+  option not to group image/audio/video files into one spark when bulk
+  adding them. When editing, the same option splits a grouped spark up —
+  and splitting can be bulk-done across many sparks at once. Combining
+  multiple images/audio/video files into one spark can also be done.
+  The Android spark app should also show more details, a progress/tracking
+  bar, and a clear failed-to-send state for queued sparks.
+
+- **Spark screenshots by square selection.** Capturing a screenshot for
+  a spark works the way it does on a computer: the user drags a square
+  selection of the screen instead of taking the whole screen.
 
 ## Pending
 
