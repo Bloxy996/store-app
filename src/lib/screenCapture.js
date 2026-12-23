@@ -42,8 +42,12 @@ function selectScreenshotRegion(frame) {
     let start = null;
     let current = null;
     let pointerId = null;
+    let pressOnCancel = false;
+    let settled = false;
 
     const finish = (value) => {
+      if (settled) return;
+      settled = true;
       window.removeEventListener('keydown', onKey, true);
       overlay.remove();
       resolve(value);
@@ -60,8 +64,8 @@ function selectScreenshotRegion(frame) {
     };
 
     overlay.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.screenshot-select-bar')) return;
       pointerId = e.pointerId;
+      pressOnCancel = e.target.closest('button') === cancel;
       overlay.setPointerCapture(pointerId);
       start = { x: e.clientX, y: e.clientY };
       current = start;
@@ -81,11 +85,15 @@ function selectScreenshotRegion(frame) {
       const drag = normalizeDragRect(start, current);
       start = null;
       pointerId = null;
-      // Treat a click or accidental tiny drag as a redraw, not a capture.
+      // A click is a redraw, except a click on Cancel. Starting a real drag
+      // even on the bar means its pixels are never impossible to select.
       if (drag.width < 4 || drag.height < 4) {
         box.hidden = true;
+        if (pressOnCancel) finish(null);
+        pressOnCancel = false;
         return;
       }
+      pressOnCancel = false;
       finish(viewportToSourceRect(drag, window.innerWidth, window.innerHeight, frame.width, frame.height));
     });
 
