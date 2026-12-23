@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 import { IconLoader, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
 import { parseDocx } from '../../lib/docxImport.js';
-import { SPARK_KINDS, addSparkTags, hasSparkTag, allSparkCategoryPaths, allSparkTags, makeSparkId, mergeSparks, removeSparkTag, sanitizeSparkField } from '../../lib/sparkStore.js';
+import { SPARK_KINDS, addSparkTags, hasSparkTag, allSparkCategoryPaths, allSparkTags, makeSparkId, mergeSparks, removeSparkTag, sanitizeSparkField, sparkMediaKind, mediaIds, splitMediaSparks } from '../../lib/sparkStore.js';
 import { CategoryField } from './SparkCaptureForm.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
@@ -24,6 +24,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   const locked = busy || !!working;
   // Every tag on any of the selected sparks; removing one takes it off all of them.
   const pickedTags = allSparkTags(picked).map((k) => k.tag);
+  const splittableIds = picked.filter((s) => (mediaIds(sparkMediaKind(s), s) || []).length > 1).map((s) => s.id);
   // Promoting waits on Drive; save against the list as it is afterwards, not
   // as it was at the click, so sparks added or deleted meanwhile survive.
   const latest = useRef(sparks);
@@ -100,6 +101,19 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           }
         >
           Merge
+        </button>
+        <button
+          className="ws-btn"
+          disabled={locked || splittableIds.length === 0}
+          title="Split each selected grouped image, audio or video spark into one spark per file"
+          onClick={() =>
+            run('Split media', async () => {
+              await saveSparks(splitMediaSparks(latest.current, splittableIds).sparks);
+              onClear();
+            })
+          }
+        >
+          Split media
         </button>
         <button
           className="ws-btn"

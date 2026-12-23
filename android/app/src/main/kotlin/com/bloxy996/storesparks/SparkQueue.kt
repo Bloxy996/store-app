@@ -21,9 +21,10 @@ import org.json.JSONObject
 // it never waits on the network. flush() then posts the queue to the
 // server's /api/sparks/append with the key the web app handed over when the
 // phone was linked (storesparks://link, see SparkCaptureActivity). A failed
-// send leaves the queue alone and books a JobScheduler job that retries
-// once there is a connection. The server skips ids it already has, so a
-// retry never adds a spark twice.
+// send leaves the queue alone, marks what failed, and books a JobScheduler
+// job that retries once there is a connection. The launcher screen reads
+// the same queue plus flush progress kept in these preferences. The server
+// skips ids it already has, so a retry never adds a spark twice.
 //
 // Pictures and clips (photo, screenshot, picked file, recording) wait as
 // files in filesDir/pending. Until Save they are the draft's attachments
@@ -79,6 +80,24 @@ object SparkQueue {
     @Synchronized
     fun waiting(context: Context) = readQueue(context).length()
 
+    // The queued sparks as stored on the phone, for the full app's queue
+    // details. Callers read only; sending owns any writes.
+    fun queued(context: Context): JSONArray = readQueue(context)
+
+    data class Progress(val done: Int, val total: Int, val flushing: Boolean, val error: String)
+
+    fun progress(context: Context): Progress {
+        val p = prefs(context)
+        return Progress(p.getInt("flushDone", 0), p.getInt("flushTotal", 0), p.getBoolean("flushing", false), p.getString("lastSendError", "").orEmpty())
+    }
+
+    // Files already uploaded or permanently skipped, out of all files attached
+    // to this queued spark.
+    fun fileCounts(spark: JSONObject): Pair<Int, Int> {
+        val attached = files(spark)
+        return attached.count { it.has("id") || it.optBoolean("skip") } to attached.size
+    }
+
     fun pendingDir(context: Context): File = File(context.filesDir, "pending").apply { mkdirs() }
 
     // The draft's pictures and clips: [{ path, kind: "image"|"audio"|"video", mime }].
@@ -128,7 +147,7 @@ object SparkQueue {
     // One spark per line, like the web form. With pictures or clips
     // attached it is one spark and the text its caption, also like there.
     @Synchronized
-    fun add(context: Context, text: String, category: String, tags: List<String>): Int {
+    fun add(context: Context, text: String, category: String, tags: List<String>, groupMedia: Boolean = true): Int {
         val queue = readQueue(context)
         val now = System.currentTimeMillis()
         val lines = text.split('\n').map { it.replace(Regex("[\\t\\r]+"), " ").trim() }.filter { it.isNotEmpty() }
@@ -144,7 +163,7 @@ object SparkQueue {
             // site): each kind attached is its own spark with the same caption.
             val kinds = (0 until files.length()).map { files.getJSONObject(it) }.groupBy { it.getString("kind") }
             // And at most 20 files each, the most the server keeps.
-            val groups = kinds.values.flatMap { it.chunked(MAX_FILES_PER_SPARK) }
+            val groups = if (groupMedia) kinds.values.flatMap { it.chunked(MAX_FILES_PER_SPARK) } else kinds.values.flatten().map { listOf(it) }
             groups.forEach { queue.put(entry(lines.joinToString(" ")).put("files", JSONArray(it))) }
             count = groups.size
             edit.putString("draftFiles", "[]")
@@ -176,6 +195,25 @@ object SparkQueue {
         prefs(context).edit().putString("queue", queue.toString()).commit()
     }
 
+    @Synchronized
+    private fun markSparks(context: Context, ids: Collection<String>, state: String, error: String = "") {
+        if (ids.isEmpty()) return
+        val queue = readQueue(context)
+        for (i in 0 until queue.length()) {
+            val spark = queue.getJSONObject(i)
+            if (spark.getString("id") in ids) {
+                spark.put("sendState", state)
+                if (error.isEmpty()) spark.remove("sendError") else spark.put("sendError", error)
+            }
+        }
+        prefs(context).edit().putString("queue", queue.toString()).commit()
+    }
+
+    private fun progressStep(context: Context) {
+        val p = prefs(context)
+        p.edit().putInt("flushDone", p.getInt("flushDone", 0) + 1).apply()
+    }
+
     // Sends a spark's files that are not on Drive yet. Returns the status
     // that stopped it, or 200.
     private fun uploadFiles(context: Context, api: String, key: String, spark: JSONObject): Int {
@@ -195,6 +233,7 @@ object SparkQueue {
             if (status == 400) {
                 // The server will never take this file: the spark goes without it.
                 mark("skip", true)
+                progressStep(context)
                 continue
             }
             if (status != 200) return status
@@ -209,6 +248,7 @@ object SparkQueue {
                 conn.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
                 if (conn.responseCode !in 200..299) return 502
                 mark("id", JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getString("id"))
+                progressStep(context)
             } finally {
                 conn.disconnect()
             }
@@ -220,6 +260,8 @@ object SparkQueue {
     private fun forServer(spark: JSONObject): JSONObject {
         val out = JSONObject(spark.toString())
         out.remove("files")
+        out.remove("sendState")
+        out.remove("sendError")
         val sent = files(spark).filter { it.has("id") }
         fun ids(kind: String) = JSONArray(sent.filter { it.getString("kind") == kind }.map { it.getString("id") })
         if (sent.isNotEmpty()) out.put("imageFileIds", ids("image")).put("audioFileIds", ids("audio")).put("videoFileIds", ids("video"))
@@ -247,38 +289,68 @@ object SparkQueue {
         }
     }
 
-    // true when nothing is left to send.
+    // Work units in a flush: one append per spark plus one upload per file
+    // that still has to reach Drive. Already uploaded files are not counted
+    // again after a retry.
+    private fun workLeft(spark: JSONObject) = 1 + files(spark).count {
+        !it.has("id") && !it.optBoolean("skip") && File(it.getString("path")).length() > 0L
+    }
+
+    private fun failureText(status: Int) = when (status) {
+        401 -> "The phone link expired. Link the phone again."
+        in 400..499 -> "The server refused the send (HTTP $status)."
+        else -> "The server could not be reached (HTTP $status)."
+    }
+
+    // true when nothing is left to send. Sends batches until the queue is
+    // empty, so the full app can show progress across the whole flush.
     private fun send(context: Context): Boolean {
         val p = prefs(context)
         val key = p.getString("key", null) ?: return waiting(context) == 0
         val api = p.getString("api", null) ?: return false
-        // The server takes at most 500 per call; only what was sent is dropped.
-        val queue = readQueue(context)
+        var queue = readQueue(context)
         if (queue.length() == 0) return true
-        val batch = JSONArray()
-        for (i in 0 until minOf(queue.length(), BATCH)) batch.put(queue.getJSONObject(i))
-        return try {
-            var status = 200
-            val body = JSONArray()
-            for (i in 0 until batch.length()) {
-                if (status == 200) status = uploadFiles(context, api, key, batch.getJSONObject(i))
-                body.put(forServer(batch.getJSONObject(i)))
-            }
-            if (status == 200) status = request(api, key, "POST", "/api/sparks/append", JSONObject().put("sparks", body).toString()).first
-            when (status) {
-                200 -> {
+        p.edit()
+            .putBoolean("flushing", true)
+            .putInt("flushDone", 0)
+            .putInt("flushTotal", (0 until queue.length()).sumOf { workLeft(queue.getJSONObject(it)) })
+            .remove("lastSendError")
+            .apply()
+        var batchIds = emptyList<String>()
+        try {
+            while (true) {
+                queue = readQueue(context)
+                if (queue.length() == 0) return true
+                val batch = JSONArray()
+                for (i in 0 until minOf(queue.length(), BATCH)) batch.put(queue.getJSONObject(i))
+                batchIds = (0 until batch.length()).map { batch.getJSONObject(it).getString("id") }
+                markSparks(context, batchIds, "sending")
+                var status = 200
+                val body = JSONArray()
+                for (i in 0 until batch.length()) {
+                    if (status == 200) status = uploadFiles(context, api, key, batch.getJSONObject(i))
+                    body.put(forServer(batch.getJSONObject(i)))
+                }
+                if (status == 200) status = request(api, key, "POST", "/api/sparks/append", JSONObject().put("sparks", body).toString()).first
+                if (status == 200) {
                     drop(context, batch)
+                    repeat(batch.length()) { progressStep(context) }
                     p.edit().putBoolean("needsLink", false).apply()
-                    waiting(context) == 0 || send(context)
+                } else {
+                    val error = failureText(status)
+                    markSparks(context, batchIds, "failed", error)
+                    p.edit().putString("lastSendError", error).apply()
+                    if (status == 401) p.edit().putBoolean("needsLink", true).apply()
+                    return false
                 }
-                401 -> {
-                    p.edit().putBoolean("needsLink", true).apply()
-                    false
-                }
-                else -> false
             }
         } catch (e: Exception) {
-            false
+            val error = "Network or server error. The sparks stayed on this phone."
+            markSparks(context, batchIds, "failed", error)
+            p.edit().putString("lastSendError", error).apply()
+            return false
+        } finally {
+            p.edit().putBoolean("flushing", false).apply()
         }
     }
 

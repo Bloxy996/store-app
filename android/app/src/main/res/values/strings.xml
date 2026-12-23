@@ -15,6 +15,18 @@
     <string name="main_show_bubble">Show the floating bubble</string>
     <string name="main_status_linked">Linked. Sparks save to your store.</string>
     <string name="main_status_waiting">Linked. %1$d waiting to be sent.</string>
+    <string name="main_retry">Send waiting sparks now</string>
+    <string name="main_queue_title">Send queue (%1$d)</string>
+    <string name="main_queue_progress">Sending: %1$d of %2$d steps done</string>
+    <string name="main_queue_sending">Sending…</string>
+    <string name="main_queue_waiting">Waiting. The app retries automatically when the phone is online.</string>
+    <string name="main_queue_media_spark">Media spark</string>
+    <string name="main_queue_inbox">Inbox</string>
+    <string name="main_queue_files">%1$d/%2$d files uploaded</string>
+    <string name="main_queue_state_waiting">waiting</string>
+    <string name="main_queue_state_sending">sending</string>
+    <string name="main_queue_state_failed">failed to send</string>
+    <string name="main_queue_more">and %1$d more…</string>
     <string name="link_done">Phone linked</string>
     <string name="link_failed">Could not link. Tap Link phone in Store Sparks and try again.</string>
     <string name="panel_title">New spark</string>
@@ -32,6 +44,7 @@
     <string name="panel_status_unlinked">Not linked yet. Sparks are kept on this phone.</string>
     <string name="panel_status_unlinked_waiting">Not linked. %1$d kept on this phone.</string>
     <string name="panel_caption_hint">Caption (optional)</string>
+    <string name="panel_separate_media">Save each file as its own spark</string>
     <string name="panel_photo">Photo</string>
     <string name="panel_screenshot">Screenshot</string>
     <string name="panel_file">File</string>

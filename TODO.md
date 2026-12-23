@@ -67,14 +67,6 @@ A task lives in exactly one section; verified tasks are deleted.
   notes from different scopes side by side in panes) — guard this as
   workspace/scope UI evolves.
 
-- **Sparks: ungrouped bulk media, splitting and combining.** Add an
-  option not to group image/audio/video files into one spark when bulk
-  adding them. When editing, the same option splits a grouped spark up —
-  and splitting can be bulk-done across many sparks at once. Combining
-  multiple images/audio/video files into one spark can also be done.
-  The Android spark app should also show more details, a progress/tracking
-  bar, and a clear failed-to-send state for queued sparks.
-
 - **Spark screenshots by square selection.** Capturing a screenshot for
   a spark works the way it does on a computer: the user drags a square
   selection of the screen instead of taking the whole screen.
@@ -88,6 +80,13 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Sparks: ungrouped bulk media, splitting and combining; Android queue details.** Machine-checked with unit tests for grouped/ungrouped capture, splitting and combining; production frontend build; Android debug APK build; and a browser component demo. Not run on an Android emulator or real phone, and real Drive upload is unchecked.
+  1. Sparks → New spark → attach several images, audio clips or videos: "Save each file as its own spark" appears. Leave it off for one grouped spark; tick it for one spark per file.
+  2. Edit a grouped media spark: "Split into one spark per file when saving" separates the files, keeping caption, category, links and tags on each.
+  3. Tick several grouped media sparks and press Split media: every one is split at once. Tick several media sparks and press Merge: their files combine into the first spark.
+  4. Android floating panel: attach several files; the same "Save each file as its own spark" checkbox controls whether they group.
+  5. Android launcher screen: queued sparks list caption/category/time/attachment counts and waiting, sending or failed-to-send state; sending shows a progress bar, and a failure keeps the reason beside a retry button.
 
 - **Song editor: more like Online Sequencer.** Checked in Chromium with a
   local song fixture; not checked with real Drive, at phone width, or in

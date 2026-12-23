@@ -8,8 +8,8 @@ import { SparkImagePicker, imagesFromPaste } from './SparkImages.jsx';
 // A spark opened for editing in the list: its text, category and linked
 // notes/files, and for an image, audio or video spark its pictures, clips or
 // videos (text is the caption). `onSave(changes, newImageFiles, newClipFiles,
-// clipField)` gets the changed fields (`clipField`: 'audioFileIds' or
-// 'videoFileIds', where the new clips go); the caller uploads the new files and appends their ids. `uploadImages` being
+// clipField, splitMedia)` gets the changed fields (`clipField`: 'audioFileIds' or
+// 'videoFileIds', where the new clips go); the caller uploads the new files, appends their ids and splits the result when asked. `uploadImages` being
 // absent (no direct Google sign-in) leaves pictures removable only.
 function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddImages, onSave, onCancel }) {
   // The spark as it was when editing began.
@@ -28,13 +28,15 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
   const [imageFiles, setImageFiles] = useState([]);
   const [saving, setSaving] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [splitMedia, setSplitMedia] = useState(false);
   const [text, setText] = useState(spark.text);
   const [category, setCategory] = useState(spark.category);
   const [linkedFileIds, setLinkedFileIds] = useState(links0);
   const existingPaths = useMemo(() => allSparkCategoryPaths(sparks), [sparks]);
   const cleanText = sanitizeSparkField(text);
   const cleanCategory = cleanCategoryPath(category);
-  const canSave = !busy && !saving && !recording && cleanCategory && (isAudio ? audioIds.length + audioFiles.length > 0 : isImage ? imageIds.length + imageFiles.length > 0 : cleanText);
+  const mediaCount = isAudio ? audioIds.length + audioFiles.length : isImage ? imageIds.length + imageFiles.length : 0;
+  const canSave = !busy && !saving && !recording && cleanCategory && (isAudio ? mediaCount > 0 : isImage ? mediaCount > 0 : cleanText);
   // Only what was changed here, so a save made elsewhere meanwhile (a
   // spelling fix, a move) is not undone by this one.
   const save = async () => {
@@ -47,7 +49,7 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
     if (audioIds !== audio0) changes[clipField] = audioIds;
     setSaving(true);
     try {
-      await onSave(changes, imageFiles, audioFiles, clipField);
+      await onSave(changes, imageFiles, audioFiles, clipField, splitMedia);
     } finally {
       setSaving(false);
     }
@@ -79,6 +81,12 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
         }}
       />
       <CategoryField value={category} onChange={setCategory} existingPaths={existingPaths} />
+      {mediaCount > 1 && (
+        <label className="spark-import-option">
+          <input type="checkbox" checked={splitMedia} onChange={(e) => setSplitMedia(e.target.checked)} />
+          Split into one spark per file when saving
+        </label>
+      )}
       <NoteLinker filesMeta={filesMeta} getBody={getBody} linkedIds={linkedFileIds} onChange={setLinkedFileIds} />
       <div className="spark-capture-actions">
         <button className="btn-secondary spark-add-btn" onClick={onCancel}>Cancel</button>

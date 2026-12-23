@@ -324,23 +324,42 @@ function mergeSparkCopies(sparks, pairs) {
   return mergeSparkGroups(sparks, Array.from(groups.values()));
 }
 
-function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags }) {
+function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags, groupMedia = true }) {
   const cleanCategory = sanitizeSparkField(category);
   const cleanTags = cleanSparkTags(tags);
   const now = Date.now();
-  if (imageFileIds?.length || audioFileIds?.length || videoFileIds?.length) {
+  const media = [
+    ['imageFileIds', imageFileIds || []],
+    ['audioFileIds', audioFileIds || []],
+    ['videoFileIds', videoFileIds || []]
+  ].filter(([, ids]) => ids.length);
+  if (media.length) {
+    const base = {
+      createdAt: now,
+      category: cleanCategory,
+      linkedFileIds: linkedFileIds || [],
+      untriaged: true,
+      tags: cleanTags,
+      text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
+    };
+    if (!groupMedia) {
+      // Bulk media can be kept apart from the start: one spark per file,
+      // each with the same caption, category, links and tags.
+      return media.flatMap(([field, ids]) => ids.map((id) => ({
+        ...base,
+        id: makeSparkId(),
+        imageFileIds: field === 'imageFileIds' ? [id] : [],
+        audioFileIds: field === 'audioFileIds' ? [id] : [],
+        videoFileIds: field === 'videoFileIds' ? [id] : []
+      })));
+    }
     return [
       {
+        ...base,
         id: makeSparkId(),
-        createdAt: now,
-        category: cleanCategory,
-        linkedFileIds: linkedFileIds || [],
         imageFileIds: imageFileIds || [],
         audioFileIds: audioFileIds || [],
-        videoFileIds: videoFileIds || [],
-        untriaged: true,
-        tags: cleanTags,
-        text: sanitizeSparkField((textLines || '').replace(/\n/g, ' '))
+        videoFileIds: videoFileIds || []
       }
     ];
   }
@@ -358,6 +377,45 @@ function buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileI
       tags: cleanTags,
       text
     }));
+}
+
+// One spark per file in a grouped image, audio or video spark. The first
+// file keeps the original spark id (so references to it stay valid); every
+// later file is a copy of it with a fresh id. Text sparks and sparks with
+// one file are returned unchanged.
+function splitMediaSpark(spark) {
+  const kind = sparkMediaKind(spark);
+  const ids = kind ? mediaIds(kind, spark) || [] : [];
+  if (!kind || ids.length < 2) return [spark];
+  const empty = { imageFileIds: [], audioFileIds: [], videoFileIds: [] };
+  return ids.map((id, index) => ({
+    ...spark,
+    ...empty,
+    id: index === 0 ? spark.id : makeSparkId(),
+    [`${kind}FileIds`]: [id]
+  }));
+}
+
+// Splits every grouped media spark named by `ids`. Returns the next list
+// plus how many sparks were split and extra rows created.
+function splitMediaSparks(sparks, ids) {
+  const wanted = new Set(ids);
+  let split = 0;
+  let extra = 0;
+  const next = [];
+  sparks.forEach((spark) => {
+    if (!wanted.has(spark.id)) {
+      next.push(spark);
+      return;
+    }
+    const parts = splitMediaSpark(spark);
+    if (parts.length > 1) {
+      split += 1;
+      extra += parts.length - 1;
+    }
+    next.push(...parts);
+  });
+  return { sparks: next, split, extra };
 }
 
 // Merges sparks into the first one: its category and kind win, texts that
@@ -578,6 +636,8 @@ export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextS
   sanitizeSparkField,
   safeFileName,
   mergeSparks,
+  splitMediaSpark,
+  splitMediaSparks,
   dedupeCapture,
   dedupeSparks,
   sparkNoteName,
