@@ -42,6 +42,9 @@ object SparkQueue {
     private const val PREFS = "sparks"
     private const val JOB_ID = 1
     private const val BATCH = 200
+    // The server accepts a 2 MB append. Stay well under it: files that
+    // upload during this flush add their Drive ids to each spark's JSON.
+    private const val MAX_APPEND_BYTES = 1500 * 1024
     private const val LINK_WINDOW_MS = 10 * 60 * 1000L
     private val io = Executors.newSingleThreadExecutor()
 
@@ -302,6 +305,23 @@ object SparkQueue {
         else -> "The server could not be reached (HTTP $status)."
     }
 
+    // The next batch, small enough that its append body remains below the
+    // server's limit even after freshly uploaded files add their ids. One
+    // oversized spark still goes alone (the server may reject its caption,
+    // but cutting the text would silently change the spark).
+    private fun nextBatch(queue: JSONArray): JSONArray {
+        val batch = JSONArray()
+        var bytes = 32
+        for (i in 0 until minOf(queue.length(), BATCH)) {
+            val spark = queue.getJSONObject(i)
+            val sparkBytes = forServer(spark).toString().toByteArray(Charsets.UTF_8).size + 1 + MAX_FILES_PER_SPARK * 64
+            if (batch.length() > 0 && bytes + sparkBytes > MAX_APPEND_BYTES) break
+            bytes += sparkBytes
+            batch.put(spark)
+        }
+        return batch
+    }
+
     // true when nothing is left to send. Sends batches until the queue is
     // empty, so the full app can show progress across the whole flush.
     private fun send(context: Context): Boolean {
@@ -321,8 +341,7 @@ object SparkQueue {
             while (true) {
                 queue = readQueue(context)
                 if (queue.length() == 0) return true
-                val batch = JSONArray()
-                for (i in 0 until minOf(queue.length(), BATCH)) batch.put(queue.getJSONObject(i))
+                val batch = nextBatch(queue)
                 batchIds = (0 until batch.length()).map { batch.getJSONObject(it).getString("id") }
                 markSparks(context, batchIds, "sending")
                 var status = 200
