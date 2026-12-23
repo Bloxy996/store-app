@@ -67,10 +67,6 @@ A task lives in exactly one section; verified tasks are deleted.
   notes from different scopes side by side in panes) — guard this as
   workspace/scope UI evolves.
 
-- **Spark screenshots by square selection.** Capturing a screenshot for
-  a spark works the way it does on a computer: the user drags a square
-  selection of the screen instead of taking the whole screen.
-
 ## Pending
 
 _(none)_
@@ -80,6 +76,19 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Spark screenshots by square selection.** Checked in Chromium with the
+  demo's generated screen in place of the browser picker: the stream is frozen,
+  dragging a rectangle crops that part, and the resulting image spark file has
+  the selection's dimensions. Not machine-checked: the browser's real screen
+  picker or a real second monitor.
+  1. On a computer, open Sparks → New spark → Screenshot and pick a screen,
+     window or tab in the browser's prompt.
+  2. When the frozen picture appears, drag a rectangle around only the part to
+     keep. The picture outside the drag stays dimmed; Escape or Cancel leaves
+     without attaching anything.
+  3. Release the drag: only that rectangle is attached as the screenshot image,
+     not the whole screen.
 
 - **Sparks: ungrouped bulk media, splitting and combining; Android queue details.** Machine-checked with unit tests for grouped/ungrouped capture, splitting and combining; production frontend build; Android debug APK build; a browser component demo; and an API 34 emulator check of the queue details, failure state and Show more control. Not run on a real phone, and real Drive upload is unchecked.
   1. Sparks → New spark → attach several images, audio clips or videos: "Save each file as its own spark" appears. Leave it off for one grouped spark; tick it for one spark per file.
