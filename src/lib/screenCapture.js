@@ -152,8 +152,20 @@ const blobOf = (canvas) => new Promise((resolve) => canvas.toBlob(resolve, 'imag
 // selection — rather than saving the whole screen.
 async function takeScreenshot() {
   let stream;
+  const controller = typeof CaptureController === 'undefined' ? null : new CaptureController();
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: false,
+      ...(controller ? { controller } : {}),
+    });
+    // Keep Store focused so its crop dialog is the thing the person sees next.
+    // Chrome throws for a whole monitor, where there is no window to focus.
+    try {
+      controller?.setFocusBehavior('no-focus-change');
+    } catch {
+      // Whole-screen captures cannot be focused; nothing else needs doing.
+    }
   } catch {
     return null;
   }
