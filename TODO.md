@@ -77,6 +77,13 @@ _(none)_
 
 ## Verify
 
+- **Sparks page scrolls as a whole.** (Not checked in a browser.)
+  1. Open Sparks, press New spark in a short window: the page scrolls and
+     nothing is cut off.
+  2. Scroll a long list on a computer: categories and the list toolbar stay
+     in view.
+  3. Repeat on a phone-width screen.
+
 - **Spark screenshots by square selection.** Checked in Chromium with the
   demo's generated screen in place of the browser picker: the stream is frozen,
   dragging a rectangle crops that part, and the resulting image spark file has

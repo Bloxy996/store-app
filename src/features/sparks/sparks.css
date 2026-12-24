@@ -374,6 +374,11 @@
   height: 100%;
   width: 100%;
   background: var(--bg-1);
+  overflow-y: auto;
+}
+/* The page scrolls as one: nothing above the list is squeezed to fit. */
+.sparks-page > * {
+  flex-shrink: 0;
 }
 .sparks-page .side-panel-header {
   padding: 4px 8px;
@@ -408,16 +413,18 @@
 .sparks-page .spark-panel-body {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
+  flex: 1 0 auto;
   gap: 0;
-  overflow: hidden;
+  overflow: visible;
   padding: 0;
 }
-.sparks-page .spark-category-list,
-.sparks-page .spark-panel-body > :not(.spark-category-list) {
-  min-height: 0;
-  overflow-y: auto;
-}
+/* Categories stay in view beside a long list. */
 .sparks-page .spark-category-list {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--bg-0);
   padding: 2px 0;
@@ -433,17 +440,15 @@
   .sparks-page .spark-panel-body {
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
   }
-  .sparks-page .spark-category-list,
-  .sparks-page .spark-panel-body > :not(.spark-category-list) {
-    overflow: visible;
+  .sparks-page .spark-panel-body > * {
     flex-shrink: 0;
   }
   /* Categories keep to a strip of their own so the sparks stay in reach. */
   .sparks-page .spark-category-list {
+    position: static;
+    align-self: stretch;
     max-height: 30vh;
-    overflow-y: auto;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
