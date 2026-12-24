@@ -131,13 +131,18 @@ class MainActivity : Activity() {
 
         queueTitle.text = getString(R.string.main_queue_title, waiting)
         queueSummary.text = when {
+            progress.flushing && progress.percent in 0..99 -> getString(R.string.main_queue_uploading, progress.percent)
             progress.flushing && progress.total > 0 -> getString(R.string.main_queue_progress, progress.done, progress.total)
             progress.flushing -> getString(R.string.main_queue_sending)
             progress.error.isNotEmpty() -> progress.error
             else -> getString(R.string.main_queue_waiting)
         }
         queueBar.isIndeterminate = progress.flushing && progress.total == 0
-        if (progress.total > 0) {
+        if (progress.flushing && progress.percent in 0..99) {
+            // Files dwarf the rest, so their size is the bar while they go up.
+            queueBar.max = 100
+            queueBar.progress = progress.percent
+        } else if (progress.total > 0) {
             queueBar.max = progress.total
             queueBar.progress = progress.done.coerceAtMost(progress.total)
         } else {
@@ -201,7 +206,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key in setOf("queue", "flushing", "flushDone", "flushTotal", "lastSendError", "needsLink")) runOnUiThread { showQueue() }
+            if (key in setOf("queue", "flushing", "flushDone", "flushTotal", "flushSent", "lastSendError", "needsLink")) runOnUiThread { showQueue() }
         }
         watching = listener
         SparkQueue.prefs(this).registerOnSharedPreferenceChangeListener(listener)

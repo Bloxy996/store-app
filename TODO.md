@@ -10,10 +10,6 @@ A task lives in exactly one section; verified tasks are deleted.
   Trade-off: a second copy of all note text in `.store/`, and changes to
   the sync engine; it only helps the first load.
 
-- **Upload progress in the Sparks app.** The site's capture form shows a
-  progress bar while files upload; the Android app only shows how many
-  sparks are waiting.
-
 - **Image utility app.** View images; on mobile, capture photos of paper
   documents directly in-app, or upload them. Square-select a region to
   save as its own image file — optionally with increased contrast
@@ -79,6 +75,13 @@ _(none)_
      listening to those files again.
   3. Reload, then search by Meaning for something on a board or database:
      results appear without a long "Reading" step.
+
+- **Upload percentage in the Sparks app.** Not compiled or run here (no
+  Android tools); only the GitHub build checks that it compiles.
+  1. Install the new app. Attach a large video and Save.
+  2. The launcher screen shows "Uploading files: N%" and the bar climbs
+     during that one file; the panel's top line shows the same.
+  3. Save a text-only spark: the panel still says "Saved".
 
 - **Word import: picture captions.** Run on a generated .docx in Chromium;
   not run on your document, saved by real Word, or uploaded to Drive.

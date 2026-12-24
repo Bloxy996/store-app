@@ -87,11 +87,15 @@ object SparkQueue {
     // details. Callers read only; sending owns any writes.
     fun queued(context: Context): JSONArray = readQueue(context)
 
-    data class Progress(val done: Int, val total: Int, val flushing: Boolean, val error: String)
+    // `percent` is how much of this flush's files has gone up, by size; -1
+    // when it has no files to upload.
+    data class Progress(val done: Int, val total: Int, val flushing: Boolean, val error: String, val percent: Int)
 
     fun progress(context: Context): Progress {
         val p = prefs(context)
-        return Progress(p.getInt("flushDone", 0), p.getInt("flushTotal", 0), p.getBoolean("flushing", false), p.getString("lastSendError", "").orEmpty())
+        val bytes = p.getLong("flushBytes", 0)
+        val percent = if (bytes > 0) (p.getLong("flushSent", 0) * 100 / bytes).toInt().coerceIn(0, 100) else -1
+        return Progress(p.getInt("flushDone", 0), p.getInt("flushTotal", 0), p.getBoolean("flushing", false), p.getString("lastSendError", "").orEmpty(), percent)
     }
 
     // Files already uploaded or permanently skipped, out of all files attached
@@ -217,6 +221,21 @@ object SparkQueue {
         p.edit().putInt("flushDone", p.getInt("flushDone", 0) + 1).apply()
     }
 
+    // Counts `n` uploaded bytes. Written only when the percentage moves:
+    // every write saves the whole preferences file, queue included.
+    private fun sentStep(context: Context, n: Long) {
+        val p = prefs(context)
+        val bytes = p.getLong("flushBytes", 0)
+        if (bytes <= 0) return
+        unsaved += n
+        val sent = p.getLong("flushSent", 0)
+        if ((sent + unsaved) * 100 / bytes > sent * 100 / bytes) {
+            p.edit().putLong("flushSent", sent + unsaved).apply()
+            unsaved = 0
+        }
+    }
+    private var unsaved = 0L // only touched on the io thread
+
     // Sends a spark's files that are not on Drive yet. Returns the status
     // that stopped it, or 200.
     private fun uploadFiles(context: Context, api: String, key: String, spark: JSONObject): Int {
@@ -237,6 +256,7 @@ object SparkQueue {
                 // The server will never take this file: the spark goes without it.
                 mark("skip", true)
                 progressStep(context)
+                sentStep(context, file.length())
                 continue
             }
             if (status != 200) return status
@@ -248,7 +268,17 @@ object SparkQueue {
                 conn.doOutput = true
                 conn.setFixedLengthStreamingMode(file.length())
                 conn.setRequestProperty("Content-Type", mime)
-                conn.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
+                conn.outputStream.use { out ->
+                    file.inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            sentStep(context, n.toLong())
+                        }
+                    }
+                }
                 if (conn.responseCode !in 200..299) return 502
                 mark("id", JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getString("id"))
                 progressStep(context)
@@ -299,6 +329,10 @@ object SparkQueue {
         !it.has("id") && !it.optBoolean("skip") && File(it.getString("path")).length() > 0L
     }
 
+    private fun bytesLeft(spark: JSONObject) = files(spark)
+        .filter { !it.has("id") && !it.optBoolean("skip") }
+        .sumOf { File(it.getString("path")).length() }
+
     private fun failureText(status: Int) = when (status) {
         401 -> "The phone link expired. Link the phone again."
         in 400..499 -> "The server refused the send (HTTP $status)."
@@ -330,7 +364,10 @@ object SparkQueue {
         val api = p.getString("api", null) ?: return false
         var queue = readQueue(context)
         if (queue.length() == 0) return true
+        unsaved = 0
         p.edit()
+            .putLong("flushBytes", (0 until queue.length()).sumOf { bytesLeft(queue.getJSONObject(it)) })
+            .putLong("flushSent", 0)
             .putBoolean("flushing", true)
             .putInt("flushDone", 0)
             .putInt("flushTotal", (0 until queue.length()).sumOf { workLeft(queue.getJSONObject(it)) })

@@ -18,6 +18,7 @@
     <string name="main_retry">Send waiting sparks now</string>
     <string name="main_queue_title">Send queue (%1$d)</string>
     <string name="main_queue_progress">Sending: %1$d of %2$d steps done</string>
+    <string name="main_queue_uploading">Uploading files: %1$d%%</string>
     <string name="main_queue_sending">Sending…</string>
     <string name="main_queue_waiting">Waiting. The app retries automatically when the phone is online.</string>
     <string name="main_queue_media_spark">Media spark</string>

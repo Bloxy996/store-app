@@ -160,7 +160,9 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     val status = label("")
     fun showStatus(note: String? = null) {
         val waiting = SparkQueue.waiting(context)
+        val sending = SparkQueue.progress(context)
         status.text = note ?: when {
+            sending.flushing && sending.percent in 0..99 -> context.getString(R.string.main_queue_uploading, sending.percent)
             SparkQueue.needsLink(context) && waiting > 0 -> context.getString(R.string.panel_status_unlinked_waiting, waiting)
             SparkQueue.needsLink(context) -> context.getString(R.string.panel_status_unlinked)
             waiting > 0 -> context.getString(R.string.panel_status_waiting, waiting)
@@ -434,6 +436,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         }
     }
     panel.watching = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if ((key == "flushSent" || key == "flushing") && SparkQueue.progress(context).percent >= 0) panel.post { showStatus() }
         if (key == "draftFiles" || key == "recordEnded") panel.post { showAttached(); showTools() }
         if (key == "draftTags" || key == "draftTagInput" || key == "recentTags") panel.post { syncTags() }
         // Text shared to the app while this panel is open (SparkShareActivity).

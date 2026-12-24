@@ -135,7 +135,8 @@ Save writes to a queue on the phone first (`SparkQueue.kt`), then posts it
 to `/api/sparks/append`. With no connection, or before linking, sparks
 wait in the queue; a `JobScheduler` job sends them once the phone is back
 online. The launcher screen follows each flush: uploads and appends advance
-its progress bar, and a failure leaves the spark marked failed-to-send with
+its progress bar (while files go up, the bar and the panel's top line show the
+percentage sent by size), and a failure leaves the spark marked failed-to-send with
 the reason until the next retry. The server writes each save as its own new file,
 `.store/spark-inbox-*.txt`, never to `spark.txt` itself and never over an
 earlier save. The web app adds those files' sparks to your list the next
