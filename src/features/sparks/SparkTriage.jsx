@@ -244,22 +244,27 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
           added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: [], untriaged: true, text });
         });
       });
-      // Each heading's pictures become one image spark in its category.
+      // A captioned picture is its own image spark; a heading's other pictures
+      // share one.
+      const addImages = (s, ids, text) => ids.length && added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: ids, untriaged: true, text });
       let failed = 0;
       if (imageCount) {
         let done = 0;
         for (const s of chosen) {
-          const ids = [];
+          const bare = [];
           for (const img of s.images) {
             setStatus(`Uploading images ${done}/${imageCount}…`);
             try {
-              ids.push(...(await uploadImages([await img.read()])));
+              const ids = await uploadImages([await img.read()]);
+              const caption = sanitizeSparkField(img.caption);
+              if (caption) addImages(s, ids, caption);
+              else bare.push(...ids);
             } catch {
               failed += 1;
             }
             done += 1;
           }
-          if (ids.length) added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: ids, untriaged: true, text: '' });
+          addImages(s, bare, '');
         }
       }
       if (added.length) {
@@ -287,7 +292,7 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
       </div>
       {!parsed && (
         <>
-          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. A heading's images become one image spark in its category.</p>
+          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. Text right after a picture is its caption, and each captioned picture becomes its own image spark; a heading's other pictures share one.</p>
           <button className="ws-btn" disabled={!!status} onClick={() => fileInput.current?.click()}>
             <IconUpload size={13} /> Choose a .docx file
           </button>

@@ -212,8 +212,8 @@ holds the selection bar (mark as, which adds one of the `SPARK_KINDS` tags:
 a spark's kind is an ordinary tag, and an old `k=` field is read as one; move, merge, Make note, Send to game,
 delete) and the Word importer (`lib/docxImport.js`, no unzip dependency).
 Ideas are plain notes in General's `Ideas/` folder, not a data structure;
-games reference them with wikilinks. A heading's imported images become
-one image spark. (An older import put them in `Spark images/<category>/`
+games reference them with wikilinks. Each captioned picture in an import (text right after it, or a Caption-style line)
+becomes an image spark; a heading's other pictures share one. (An older import put them in `Spark images/<category>/`
 in General; the Images view offers to make image sparks from those.) The Drive-touching parts come from
 `App.jsx`'s `sparkTriage` (`handlers.sparksPage.triage`).
 

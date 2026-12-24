@@ -24,12 +24,6 @@ A task lives in exactly one section; verified tasks are deleted.
   the image, and text can be added too. OCR so any text on the page can
   be copied out.
 
-- **Spark import: Markdown as well as Word.** Extend the Word importer
-  (`lib/docxImport.js`, `SparkTriage.jsx`) to accept Markdown files too,
-  and make sure everything is brought over correctly — headings become
-  the nested categories and images become image sparks, as the Word
-  import does.
-
 - **Consider: categories vs tags for sparks.** Should one of categories
   or tagging be removed for sparks, or should both stay? A design
   decision to weigh as sorts and categories settle in.
@@ -85,6 +79,14 @@ _(none)_
      listening to those files again.
   3. Reload, then search by Meaning for something on a board or database:
      results appear without a long "Reading" step.
+
+- **Word import: picture captions.** Run on a generated .docx in Chromium;
+  not run on your document, saved by real Word, or uploaded to Drive.
+  1. In Word, put two pictures on one line, each followed by its caption, and
+     other text on the next line, under a Heading 2 inside a Heading 1.
+  2. Sparks → Import: the category reads "heading1/heading2" and counts 1 line,
+     2 images. Import.
+  3. Images view: two image sparks with their captions. Text view: the other line.
 
 - **Phone ran out of memory loading a model.** (Branch `claude/phone-memory`.
   Build and tests only; not run on a phone. The cause is inferred from the
