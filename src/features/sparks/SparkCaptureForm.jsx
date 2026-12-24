@@ -169,6 +169,8 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     else if (initial.audioFiles?.length) setAudioFiles(initial.audioFiles);
     if (initial.text) setTextLines((t) => (t.trim() ? `${t.trimEnd()}\n${initial.text}` : initial.text));
   }, [initial]);
+  // { done, total, sent, size } while files upload.
+  const [progress, setProgress] = useState(null);
   const hasAudio = audioFiles.length > 0;
   const hasVideo = videoFiles.length > 0;
   // Which recorder is running: 'audio', 'video' or ''.
@@ -227,7 +229,12 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
-    const result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia });
+    let result;
+    try {
+      result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia, onProgress: setProgress });
+    } finally {
+      setProgress(null);
+    }
     setReport(result?.report || null);
     reset();
   };
@@ -282,6 +289,12 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
           <input type="checkbox" checked={separateMedia} onChange={(e) => setSeparateMedia(e.target.checked)} />
           Save each file as its own spark
         </label>
+      )}
+      {progress && (
+        <div className="spark-job" role="status">
+          <span className="spark-job-label">{progress.done < progress.total ? `Uploaded ${progress.done} / ${progress.total} files` : 'Saving sparks…'}</span>
+          <progress className="spark-job-bar" value={progress.sent} max={progress.size || 1} />
+        </div>
       )}
       <div className="spark-capture-actions">
         {/* A spark holds pictures, clips or videos, one kind; a take that is running already counts as its kind. */}

@@ -5,6 +5,10 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
+- **Upload progress in the Sparks app.** The site's capture form shows a
+  progress bar while files upload; the Android app only shows how many
+  sparks are waiting.
+
 - **Image utility app.** View images; on mobile, capture photos of paper
   documents directly in-app, or upload them. Square-select a region to
   save as its own image file — optionally with increased contrast
@@ -76,6 +80,10 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Upload progress bar when adding sparks.** (Not checked in a browser.)
+  1. On the site, add a spark with several files: the count and bar advance
+     as each file uploads, then "Saving sparks…", then both disappear.
 
 - **Full-width spark form, attachment counts.** (Not checked in a browser;
   Android not compiled locally.)

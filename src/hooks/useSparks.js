@@ -241,11 +241,14 @@ function useSparks(token, folder, sync) {
 
   // Uploads pictures or audio clips to `.store/spark-attachments/`; resolves to their ids.
   const uploadSparkImages = useCallback(
-    async (files) => {
+    async (files, onUploaded) => {
       const { folderId } = await ensureSparkFile();
       const attachmentsFolderId = await ensureAttachmentsFolder(folderId);
       const ids = [];
-      for (const file of files) ids.push((await driveUploadBinary(token, attachmentsFolderId, file)).id);
+      for (const file of files) {
+        ids.push((await driveUploadBinary(token, attachmentsFolderId, file)).id);
+        onUploaded?.(file);
+      }
       return ids;
     },
     [ensureSparkFile, ensureAttachmentsFolder, token]
@@ -255,15 +258,24 @@ function useSparks(token, folder, sync) {
   // more new sparks (see buildSparksFromCapture for the split-vs-single
   // rule) and uploads the images, if any, first.
   const addSparkCapture = useCallback(
-    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia }) => {
+    async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia, onProgress }) => {
       setBusy(true);
       setError('');
       try {
         // Files shared to the installed site get here without the pickers' check.
         if ([imageFiles, audioFiles, videoFiles].some((list) => list?.some((f) => f.size > SPARK_MAX_FILE_BYTES))) throw new Error('A file is over 200 MB, the most one spark file can be. Remove it and save again.');
-        const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles) : [];
-        const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles) : [];
-        const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles) : [];
+        // Progress counts files; the bar goes by bytes, so a large video weighs more.
+        const all = [imageFiles, audioFiles, videoFiles].flatMap((list) => list || []);
+        const progress = { done: 0, total: all.length, sent: 0, size: all.reduce((n, f) => n + f.size, 0) };
+        if (all.length) onProgress?.({ ...progress });
+        const uploaded = (file) => {
+          progress.done += 1;
+          progress.sent += file.size;
+          onProgress?.({ ...progress });
+        };
+        const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles, uploaded) : [];
+        const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles, uploaded) : [];
+        const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles, uploaded) : [];
         const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags, groupMedia });
         if (!newSparks.length) return { added: [], report: [] };
         // Lines that are already sparks are reported, not added again.
