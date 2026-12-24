@@ -2,6 +2,8 @@
 // texts. Used by lib/embedWorker.js (see statementsEmbeddings.js).
 import { pipeline, env } from '@huggingface/transformers';
 
+import { isPhone } from './device.js';
+
 // The library keeps its own browser cache of the downloaded weights.
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -26,14 +28,14 @@ function locate(fromSite) {
   env.remotePathTemplate = fromSite ? '{model}/' : HUB.remotePathTemplate;
 }
 
-// The graphics chip is used when it can run 16-bit models. `dropGpu` gives
+// The graphics chip is used, except on phones, when it can run 16-bit models. `dropGpu` gives
 // it up for this worker after a failure there.
 let gpu = null;
 function usingGpu() {
   gpu ??= (async () => {
     try {
       // Without Float16Array the results could not be read back.
-      if (typeof Float16Array === 'undefined') return false;
+      if (isPhone || typeof Float16Array === 'undefined') return false;
       return !!(await self.navigator.gpu?.requestAdapter())?.features.has('shader-f16');
     } catch {
       return false;

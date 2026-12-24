@@ -1,6 +1,8 @@
 // Main-thread side of lib/mediaWorker.js: similarity between image, audio or
 // video sparks. The worker (and its models) starts on first use. The page
 // fetches each unread file and decodes sound or samples frames as needed.
+import { isPhone } from './device.js';
+
 const AUDIO_RATE = 48000; // mediaModel.js's AUDIO_RATE
 const STRETCH = AUDIO_RATE * 10; // the sound model hears 10 seconds at a time
 const CANCELLED = 'Cancelled';
@@ -15,8 +17,7 @@ const COPY_FLOOR = { image: 0.87, audio: 0.995, video: 0.87 };
 // read files, started while several wait and ended afterwards.
 const LANES = (() => {
   const nav = typeof navigator === 'undefined' ? {} : navigator;
-  const phone = /Android|iPhone|iPad/i.test(nav.userAgent || '') || (nav.deviceMemory || 8) <= 4;
-  return Math.max(1, Math.min(phone ? 2 : 3, (nav.hardwareConcurrency || 2) - 1));
+  return isPhone ? 1 : Math.max(1, Math.min(3, (nav.hardwareConcurrency || 2) - 1));
 })();
 const workers = [];
 let nextId = 1;

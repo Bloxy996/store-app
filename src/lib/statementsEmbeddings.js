@@ -30,6 +30,7 @@
 // once per device. The database is named after the model; the one left by
 // the previous model is deleted.
 // ---------------------------------------------------------------------------
+import { isPhone } from './device.js';
 
 const MODEL_ID = 'Snowflake/snowflake-arctic-embed-s';
 const QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
@@ -109,8 +110,8 @@ let idleTimer = null;
 // other copies wait for that instead of each downloading it at once.
 let modelLoaded = false;
 let onGpu = false;
-// Copies of the model: one per spare core, fewer on a device short of memory.
-const MAX_HELPERS = Math.max(1, Math.min(4, (self.navigator?.hardwareConcurrency || 2) - 1, (self.navigator?.deviceMemory || 8) <= 4 ? 2 : 4));
+// Copies of the model: one per spare core, one on a phone (lib/device.js).
+const MAX_HELPERS = isPhone ? 1 : Math.max(1, Math.min(4, (self.navigator?.hardwareConcurrency || 2) - 1));
 const GROUP_CHARS = 800;
 const MAX_GROUP = 16;
 

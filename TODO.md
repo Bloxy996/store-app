@@ -86,6 +86,13 @@ _(none)_
   3. Reload, then search by Meaning for something on a board or database:
      results appear without a long "Reading" step.
 
+- **Phone ran out of memory loading a model.** (Branch `claude/phone-memory`.
+  Build and tests only; not run on a phone. The cause is inferred from the
+  error, "failed to allocate a buffer".)
+  1. On the phone, reload the site, then sort some pictures: it reads them
+     with no "Can't create a session" error.
+  2. Search by Meaning still gives results.
+
 - **Graphics chip (WebGPU) for the models.** (Branch `claude/webgpu`.
   Build and tests; tiny stand-in text and picture models load and run
   on the CPU path in Chromium, including fallback from a failed graphics
