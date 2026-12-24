@@ -540,8 +540,8 @@
   display: inline-block;
 }
 .wikilink-ambiguous {
-  color: #e0b95f;
-  border-bottom: 1px dotted #e0b95f;
+  color: var(--warning);
+  border-bottom: 1px dotted var(--warning);
 }
 .ambiguous-menu {
   position: absolute;
@@ -746,20 +746,20 @@
 .callout-warning,
 .callout-caution,
 .callout-attention {
-  border-left-color: #e0b95f;
-  background: rgba(224, 185, 95, 0.1);
+  border-left-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
 }
 .callout-warning .callout-icon,
 .callout-caution .callout-icon,
 .callout-attention .callout-icon {
-  color: #e0b95f;
+  color: var(--warning);
 }
 .callout-danger,
 .callout-error,
 .callout-failure,
 .callout-bug {
   border-left-color: var(--danger);
-  background: rgba(220, 90, 90, 0.1);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 .callout-danger .callout-icon,
 .callout-error .callout-icon,
@@ -772,15 +772,15 @@
 .callout-success,
 .callout-check,
 .callout-done {
-  border-left-color: #6fbf73;
-  background: rgba(111, 191, 115, 0.1);
+  border-left-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
 }
 .callout-tip .callout-icon,
 .callout-hint .callout-icon,
 .callout-success .callout-icon,
 .callout-check .callout-icon,
 .callout-done .callout-icon {
-  color: #6fbf73;
+  color: var(--success);
 }
 
 /* Tables */

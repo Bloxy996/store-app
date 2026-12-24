@@ -132,6 +132,10 @@ To change an existing spark, use <edit-spark> with its id. Specify only changed 
 <edit-spark id="abc123" category="Ideas/Bosses" tags="combat" links="vault/Projects/Boss.md">New text of the spark</edit-spark>
 Reorder spark categories with <reorder-spark-categories order="Ideas,References" /> or a <reorder-spark-categories> block with one full category path per line. List siblings in the desired order.
 
+To make or change a spark sort (sparks of some categories, kept ordered by similarity), use <sort> with its name, category paths and kinds (text, image, audio, video), each a comma-separated list. An existing name is changed. <delete-sort> removes a sort, not its sparks.
+<sort name="Boss ideas" categories="Ideas/Bosses" kinds="text" />
+<delete-sort name="Boss ideas" />
+
 To delete a spark, use <delete-spark> with its id.
 <delete-spark id="abc123" />
 
@@ -282,6 +286,8 @@ const ACTION_TAGS = [
   ['folder', ['path']],
   ['property', ['path', 'key', 'value']],
   ['delete-spark', ['id']],
+  ['sort', ['name', 'categories', 'kinds']],
+  ['delete-sort', ['name']],
   ['reorder-spark-categories', ['order']],
   ['dictionary', ['word']],
   ['delete-row', ['path', 'id']],

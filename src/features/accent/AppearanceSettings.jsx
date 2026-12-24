@@ -1,4 +1,4 @@
-import { ACCENT_PRESETS, DEFAULT_ACCENT } from './accentColor.js';
+import { DEFAULT_ACCENT } from './accentColor.js';
 import { THEME_MODES } from '../theme/themeMode.js';
 
 // Settings -> Appearance: theme mode and accent color.
@@ -14,20 +14,8 @@ function AppearanceSettings({ accent, onChange, themeMode, onThemeMode, showMent
         ))}
       </div>
       <div className="ui-label">Accent color</div>
-      <div className="accent-picker-swatches">
-        {ACCENT_PRESETS.map((hex) => (
-          <button
-            key={hex}
-            className={`accent-swatch ${accent.toLowerCase() === hex.toLowerCase() ? 'active' : ''}`}
-            style={{ background: hex }}
-            title={hex}
-            aria-label={`Use accent color ${hex}`}
-            onClick={() => onChange(hex)}
-          />
-        ))}
-      </div>
       <label className="accent-picker-custom">
-        Custom
+        Pick a color
         <input type="color" value={accent} onChange={(e) => onChange(e.target.value)} />
       </label>
       {accent !== DEFAULT_ACCENT && (

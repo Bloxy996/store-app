@@ -70,22 +70,6 @@
   flex-shrink: 0;
 }
 
-.accent-picker-swatches {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.accent-swatch {
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  padding: 0;
-}
-.accent-swatch.active {
-  border-color: var(--text-normal);
-}
 .accent-picker-custom {
   display: flex;
   align-items: center;

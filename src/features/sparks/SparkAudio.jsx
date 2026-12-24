@@ -4,6 +4,7 @@ import { IconAudio, IconVideo, IconEdit, IconLink2, IconLoader, IconTrash, IconX
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { canCaptureScreen, playingSoundStream, screenVideoStream, stamp } from '../../lib/screenCapture.js';
 import { SPARK_MAX_FILE_BYTES, SPARK_PREVIEW_LIMIT } from '../../lib/sparkStore.js';
+import { NEAR_TITLE } from '../../lib/sparkSorts.js';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // Audio and video sparks: a spark whose main content is one or more audio
@@ -264,7 +265,7 @@ function SparkAudioPicker({ kind = 'audio', token, ids = [], files, onIds, onFil
 }
 
 // One row: caption, a player per clip or video, then the usual spark details.
-const SparkAudioCard = React.memo(function SparkAudioCard({ kind = 'audio', spark: s, index, token, selectable, selected, showCategory, fileNames, busy, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag, onEdit }) {
+const SparkAudioCard = React.memo(function SparkAudioCard({ kind = 'audio', spark: s, index, token, selectable, selected, showCategory, fileNames, busy, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag, onEdit, near }) {
   return (
     <div className={`spark-audio-card ${selected ? 'selected' : ''}`} draggable={selectable} onDragStart={selectable ? (e) => onDragStart(e, s.id) : undefined}>
       {selectable && <input type="checkbox" aria-label="Select" checked={selected} onClick={(e) => onToggle(s.id, index, e.shiftKey)} onChange={() => {}} />}
@@ -276,6 +277,7 @@ const SparkAudioCard = React.memo(function SparkAudioCard({ kind = 'audio', spar
           ))}
         </div>
         <div className="spark-row-meta">
+          {near && <span className="spark-row-score" title={NEAR_TITLE}>{near}</span>}
           {showCategory && <span className="spark-row-category">{s.category}</span>}
           <span className="muted small">{new Date(s.createdAt).toLocaleDateString()}</span>
           <SparkTagEditor tags={s.tags} known={knownTags} disabled={busy} onAdd={(tags) => onAddTags(s.id, tags)} onRemove={(tag) => onRemoveTag(s.id, tag)} onPick={onPickTag} />

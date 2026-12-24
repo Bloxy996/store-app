@@ -252,7 +252,7 @@ can group its files or make one spark per file (`buildSparksFromCapture`'s
 `mergeSparks` combines them again. A file is
 at most `SPARK_MAX_FILE_BYTES` (200 MB, the server's limit too). The
 Lookup and Spelling only see text sparks. In the Images, Audio and Video views
-Similar, Sort, Place and Dedupe go by the files themselves:
+sorts, Similar and Dedupe go by the files themselves:
 `lib/mediaSimilarity.js` (main thread: fetches blobs, decodes clips to
 mono 48 kHz, at most three 10-second stretches, and samples up to five
 frames per video) hands them to
@@ -312,15 +312,16 @@ playing" buttons go through `lib/screenCapture.js` (`getDisplayMedia`,
 so computers only); Photo is a file input with `capture`, shown on
 touch devices.
 
-Similarity tools are part of the normal list, not a per-category mode.
-A spark carries a `sorted` flag (`s=1` in its metadata field). Sorted
-sparks' array order in `spark.txt` *is* their similarity order; the list
-shows unsorted sparks first (newest on top), then the sorted block. On
-the list toolbar, acting on the ticked sparks or else the whole filtered
-list: **Sort/Re-sort** orders the set from scratch, **Place N** inserts
-the unsorted ones among the sorted ones, **Similar** ranks the list
-against the typed phrase (view only, nothing saved), **Lookup** opens
-`SparkLookupPanel.jsx` (several phrases at once, N closest sparks each).
+**Sorts** (`lib/sparkSorts.js`, `hooks/useSparkSorts.js` owned by
+`App.jsx`, `.store/spark-sorts.json`) are named similarity orderings of
+the sparks in some categories, one order per kind. The hook watches the
+sparks and places new or changed ones (`plan`: keep, fresh), then stores
+each neighbour pair's likeness (the workers' `chain` op); every write
+re-reads the file and changes one sort. Outside a sort the list is newest
+first. On the list toolbar, acting on the ticked sparks or else the whole
+filtered list: **Similar** ranks against the typed phrase (view only,
+nothing saved), **Lookup** opens `SparkLookupPanel.jsx` (several phrases
+at once, N closest sparks each).
 **Spelling** checks the same set (`lib/spellcheck.js`, nspell +
 `dictionary-en`, also run in the worker) and lists fixes in
 `SparkSpellPanel.jsx`; nothing is saved until one is clicked. A row's
@@ -328,13 +329,11 @@ pencil swaps it for `SparkEditRow.jsx` (text, category, linked files). Capturing
 duplicates on the main thread (`sparkStore.js`'s `dedupeCapture`, keys
 from `lib/phraseText.js`): a line that is already a spark anywhere is
 reported and skipped, or replaces the stored text when it is the more
-carefully written one; `addSparkCapture` returns `{ added, report }`. A sort only permutes
-the slots its sparks already occupy, and moves whole spark objects, so
-other sparks and all metadata are untouched. All of it runs in a Web
+carefully written one; `addSparkCapture` returns `{ added, report }`. All of it runs in a Web
 Worker (`lib/similarityWorker.js` → `lib/statementsEngine.js` +
 `lib/statementsEmbeddings.js`, reached through `lib/similarity.js`);
 `hooks/useSparkSimilarity.js` (owned by `App.jsx`, so a job outlives the
-Sparks tab) exposes `{ job, sortSparks, findSimilar, cancel }` and the
+Sparks tab) exposes `{ job, findSimilar, cancel }` and the
 page draws `job` as a progress bar. Embeddings are cached per phrase in
 the `store-embeddings-arctic-s` IndexedDB database (Chat's passages too). The
 model runs in up to four helper workers (`lib/embedWorker.js` →
@@ -348,10 +347,7 @@ user starts. Devices share those vectors through Drive: write-once
 text; format in `statementsEmbeddings.js`, rules in
 `useEmbeddingWarmup.js`), downloaded by a device that is missing many,
 so only the first device runs the model over the whole store. Not in
-proxy mode. `lib/sortedCategories.js`
-is migration only: it reads the old per-category toggle set from
-`localStorage` so `useSparks.js` can flag those categories' sparks as
-sorted on load.
+proxy mode.
 
 ### 3.10 Import / Export panel
 
@@ -442,7 +438,7 @@ carries text must be added to both functions.
 Chat works in steps. `chatTools.js` (no React) holds `LOOKUPS`, the one
 list of what the model can read by itself (`<lookup name="…" …/>` tags:
 files, read, search, meaning, links, tags, properties, sparks,
-categories, unmade, mentions, spelling, spaces, dictionary), each an
+categories, sorts, unmade, mentions, spelling, spaces, dictionary), each an
 entry `{ name, args, about, run(store, args) }`; `LOOKUP_PROMPT` is built
 from the list and added by `buildMessages`. `ChatView.jsx`'s `askRounds` asks,
 runs the lookups of the reply (`runLookups` over `lookupStore()`), sends
@@ -581,8 +577,8 @@ src/
     vaultConfig.js, concurrency.js, indexedDb.js, driveApi.js,
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
-    workspace.js, conflict.js, merge3.js,
-    sparkStore.js, docxImport.js, sortedCategories.js, mathUtils.js, localFs.js,
+    workspace.js, conflict.js, merge3.js, sparkSorts.js,
+    sparkStore.js, docxImport.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
     statementsEngine.js, statementsEmbeddings.js, embedWorker.js, embedModel.js,
     passages.js, spellcheck.js, phraseText.js
@@ -590,7 +586,7 @@ src/
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
     useClickOutside.js, useOutsideContent.js, useFrontmatterSchema.js, useAppUpdate.js,
-    useOfflineSync.js, useSparks.js, useSparkSimilarity.js, useWorkspace.js
+    useOfflineSync.js, useSparks.js, useSparkSimilarity.js, useSparkSorts.js, useWorkspace.js
 
   components/                       — generic View pieces: icons.jsx, DropdownMenu.css,
     ActivityBar, StatusBar, PropertiesPanel, InlineMentions, LinkEmbeds,

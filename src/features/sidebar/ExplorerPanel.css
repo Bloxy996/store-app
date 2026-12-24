@@ -186,7 +186,7 @@
   background: var(--bg-3);
 }
 .tree-selection-bar .tree-bar-btn.danger {
-  color: var(--danger, #d66);
+  color: var(--danger);
 }
 .tree-move-panel {
   border-bottom: 1px solid var(--border);

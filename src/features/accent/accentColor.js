@@ -15,8 +15,6 @@ const ACCENT_STORAGE_KEY = 'vault_accent_color';
 
 const DEFAULT_ACCENT = '#8875e0';
 
-const ACCENT_PRESETS = ['#8875e0', '#4f8ef7', '#3fb27f', '#e0a23f', '#e0685f', '#e85d9c', '#5fc3e0', '#9e9e9e'];
-
 
 function hexToRgbArr(hex) {
   const clean = (hex || DEFAULT_ACCENT).replace('#', '');
@@ -76,4 +74,4 @@ function useAccentColor(theme) {
   return [accent, setAccent];
 }
 
-export { ACCENT_STORAGE_KEY, DEFAULT_ACCENT, ACCENT_PRESETS, hexToRgbArr, rgbArrToHex, lightenRgb, applyAccentColor, useAccentColor };
+export { ACCENT_STORAGE_KEY, DEFAULT_ACCENT, hexToRgbArr, rgbArrToHex, lightenRgb, applyAccentColor, useAccentColor };

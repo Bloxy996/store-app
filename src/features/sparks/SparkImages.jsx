@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { IconChevronDown, IconEdit, IconImage, IconLink2, IconLoader, IconTrash, IconX } from '../../components/icons.jsx';
 import { SPARK_PREVIEW_LIMIT } from '../../lib/sparkStore.js';
+import { NEAR_TITLE } from '../../lib/sparkSorts.js';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { canCaptureScreen, takeScreenshot } from '../../lib/screenCapture.js';
 import { SparkTagEditor } from './SparkTags.jsx';
@@ -57,7 +58,7 @@ function SparkLightbox({ token, ids, start, caption, onClose }) {
 }
 
 // One card: the first picture large, the rest as a strip, caption below.
-const SparkImageCard = React.memo(function SparkImageCard({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag, onEdit, onView }) {
+const SparkImageCard = React.memo(function SparkImageCard({ spark: s, index, token, selectable, selected, showCategory, fileNames, busy, knownTags, onToggle, onOpenNote, onDelete, onDragStart, onAddTags, onRemoveTag, onPickTag, onEdit, near, onView }) {
   const [cover, ...rest] = s.imageFileIds;
   return (
     <div className={`spark-image-card ${selected ? 'selected' : ''}`} draggable={selectable} onDragStart={selectable ? (e) => onDragStart(e, s.id) : undefined}>
@@ -79,6 +80,7 @@ const SparkImageCard = React.memo(function SparkImageCard({ spark: s, index, tok
       <div className="spark-image-body">
         {s.text && <div className="spark-image-caption">{s.text}</div>}
         <div className="spark-row-meta">
+          {near && <span className="spark-row-score" title={NEAR_TITLE}>{near}</span>}
           {showCategory && <span className="spark-row-category">{s.category}</span>}
           <SparkTagEditor tags={s.tags} known={knownTags} disabled={busy} onAdd={(tags) => onAddTags(s.id, tags)} onRemove={(tag) => onRemoveTag(s.id, tag)} onPick={onPickTag} />
           {(s.linkedFileIds || []).map((fid) => {

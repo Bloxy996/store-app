@@ -20,7 +20,6 @@ import {
   serializeSparkFile,
   SPARK_MAX_FILE_BYTES
 } from '../lib/sparkStore.js';
-import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/sortedCategories.js';
 
 // ---------------------------------------------------------------------------
 // Sparks — RAM-only, same "content lives in memory for the session, Drive
@@ -34,12 +33,6 @@ import { clearLegacySortedCategories, loadLegacySortedCategories } from '../lib/
 // eagerly on load — most sessions never open the Sparks panel, so most
 // vaults never need this folder to exist at all.
 // ---------------------------------------------------------------------------
-// Categories that used the old per-category sorter keep their order.
-function readSparks(raw) {
-  const legacy = loadLegacySortedCategories();
-  return parseSparkFile(raw).map((s) => (!s.sorted && legacy.has(s.category) ? { ...s, sorted: true } : s));
-}
-
 function useSparks(token, folder, sync) {
   const [sparks, setSparks] = useState([]);
   const [categoryOrder, setCategoryOrder] = useState([]);
@@ -107,7 +100,7 @@ function useSparks(token, folder, sync) {
       .then((raw) => {
         if (cancelled) return;
         lastRawRef.current = raw;
-        setSparks(readSparks(raw));
+        setSparks(parseSparkFile(raw));
         setLoaded(true);
       })
       .catch((err) => {
@@ -153,11 +146,10 @@ function useSparks(token, folder, sync) {
       // This rewrites spark.txt whole, so first take in whatever changed on
       // Drive since this tab's copy (another tab, another device).
       const raw = await driveGetFileContent(token, sparkFileId);
-      const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(readSparks(lastRawRef.current), nextSparks, readSparks(raw));
+      const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(parseSparkFile(lastRawRef.current), nextSparks, parseSparkFile(raw));
       const body = serializeSparkFile(next);
       await driveUpdateFileContent(token, sparkFileId, body);
       lastRawRef.current = body;
-      clearLegacySortedCategories();
       sparksRef.current = next;
       setSparks(next);
     },
@@ -201,7 +193,7 @@ function useSparks(token, folder, sync) {
         const raw = sparkFileId ? await driveGetFileContent(token, sparkFileId) : null;
         // The store was switched while reading: not this store's sparks.
         if (storeGenRef.current !== gen) return;
-        const base = raw === null ? sparksRef.current : readSparks(raw);
+        const base = raw === null ? sparksRef.current : parseSparkFile(raw);
         if (raw !== null) lastRawRef.current = raw;
         const have = new Set(base.map((s) => s.id));
         const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
@@ -370,6 +362,7 @@ function useSparks(token, folder, sync) {
     busy,
     error,
     addSparkCapture,
+    ensureStoreFolder,
     uploadSparkImages,
     deleteSpark,
     saveSparks,

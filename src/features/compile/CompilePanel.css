@@ -179,7 +179,7 @@
 }
 .compile-apply-row.error {
   color: var(--danger);
-  background: rgba(220, 90, 90, 0.1);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 .compile-apply-path {
   font-family: var(--font-mono);

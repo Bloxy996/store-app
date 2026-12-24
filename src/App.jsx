@@ -38,6 +38,7 @@ import { useSparks } from './hooks/useSparks.js';
 import { useSegments } from './hooks/useSegments.js';
 import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
+import { useSparkSorts } from './hooks/useSparkSorts.js';
 import { useEmbeddingWarmup } from './hooks/useEmbeddingWarmup.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
 import { useBackendAuth, useProxyAuth } from './hooks/useAuth.js';
@@ -60,7 +61,8 @@ import { loadGraphSettings, saveGraphSettings } from './features/graph/graphSett
 import { useFrontmatterSchema } from './hooks/useFrontmatterSchema.js';
 import { buildVaultTree, useVaultSync } from './hooks/useVaultSync.js';
 import { mapWithConcurrency } from './lib/concurrency.js';
-import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, mergeCategoryOrder, sparkNoteName } from './lib/sparkStore.js';
+import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, mergeCategoryOrder, sparkNoteName, makeSparkId } from './lib/sparkStore.js';
+import { SORT_KINDS } from './lib/sparkSorts.js';
 import { rankMedia } from './lib/mediaSimilarity.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
@@ -118,7 +120,15 @@ export default function App() {
   const segments = useSegments(token, folder, sync);
   const [showLocalSegments, setShowLocalSegments] = useState(false);
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
-  const sparkSimilarity = useSparkSimilarity(sparks.sparks, sparks.saveSparks, sparks.busy, token);
+  const sparkSimilarity = useSparkSimilarity(sparks.sparks, token);
+  const sparkSorts = useSparkSorts({ token, sparks: sparks.sparks, ready: sparks.loaded && !sparks.busy, storeId: folder?.id, internalFiles: sync.internalFiles, ensureStoreFolder: sparks.ensureStoreFolder });
+  const renameSparkCategoryPath = useCallback(
+    async (from, to) => {
+      await sparks.renameCategory(from, to);
+      await sparkSorts.renameCategory(from, to);
+    },
+    [sparks.renameCategory, sparkSorts.renameCategory]
+  );
   const noteMetas = useMemo(() => sync.filesMeta.filter((f) => f.kind === 'note'), [sync.filesMeta]);
   useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && noteMetas.length + sparks.sparks.length > 0, notes: noteMetas, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks, token, storeFolderId: sync.internalFolder?.id, internalFiles: sync.internalFiles });
   // General space vs. game projects (lib/workspace.js). The chosen scope is
@@ -754,7 +764,7 @@ export default function App() {
         typeof xmlTextOrParsed === 'string' ? parseApplyXml(xmlTextOrParsed) : xmlTextOrParsed;
       if (parseError) return { parseError, files: [] };
       // What undoAppliedChanges needs to take this apply back.
-      const undo = { updates: [], timelines: [], created: [], deleted: [], sparkIds: [], folders: [], renames: [], moves: [], words: [], sparksBefore: null };
+      const undo = { updates: [], timelines: [], created: [], deleted: [], sparkIds: [], folders: [], renames: [], moves: [], words: [], sorts: [], sparksBefore: null };
       const sites = new Map();
       const results = [];
       const full = (p) => {
@@ -1133,6 +1143,28 @@ export default function App() {
         });
       }
 
+      for (const a of actions.filter((x) => x.type === 'sort' || x.type === 'delete-sort')) {
+        await act(`Sort: ${a.name}`, async () => {
+          if (!sparkSorts.loaded) throw new Error('Sorts have not been read yet');
+          const name = a.name.trim();
+          const old = sparkSorts.sorts.find((x) => x.name.toLowerCase() === name.toLowerCase());
+          if (a.type === 'delete-sort') {
+            if (!old) throw new Error('No sort has this name');
+            await sparkSorts.deleteSort(old.id);
+            undo.sorts.push({ id: old.id, previous: old });
+            return 'Deleted';
+          }
+          const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+          const categories = list(a.categories);
+          const kinds = list(a.kinds || 'text').map((k) => k.toLowerCase().replace(/s$/, ''));
+          if (!name || !categories.length || !kinds.every((k) => SORT_KINDS.includes(k))) throw new Error('A sort needs a name, categories and kinds (text, image, audio, video)');
+          const id = old?.id || makeSparkId();
+          await sparkSorts.saveSort({ id, name, categories, kinds });
+          undo.sorts.push({ id, previous: old || null });
+          return old ? 'Changed' : 'Made';
+        });
+      }
+
       const words = cleanWords(actions.filter((x) => x.type === 'dictionary').map((x) => x.word)).filter((w) => !(workspaceStore.workspace.dictionary || []).includes(w));
       if (words.length) {
         await act(`Dictionary: ${words.join(', ')}`, async () => {
@@ -1165,7 +1197,7 @@ export default function App() {
       if (undo.created.length + undo.renames.length + undo.moves.length + undo.folders.length) await sync.syncNow();
       return { parseError: null, files: results, undo };
     },
-    [getSpaceData, ensureFolder, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, sparks.loaded, sparks.categoryOrder, sparks.saveCategoryOrder, workspaceStore.update, workspaceStore.workspace.dictionary, workspaceStore.loaded, workspaceStore.readFailed]
+    [getSpaceData, ensureFolder, token, writeNoteText, folder, sync, vaultIndex, purgeFileEverywhere, bookmarks, toggleBookmark, sparks.addSparkCapture, sparks.sparks, sparks.saveSparks, sparks.loaded, sparks.categoryOrder, sparks.saveCategoryOrder, sparkSorts, workspaceStore.update, workspaceStore.workspace.dictionary, workspaceStore.loaded, workspaceStore.readFailed]
   );
   // Takes back one applyCompiledChanges run (the chat's Undo): edited notes
   // get their earlier text, created notes go to Drive's trash, deleted
@@ -1251,6 +1283,10 @@ export default function App() {
         if (JSON.stringify(sparks.categoryOrder) === JSON.stringify(undo.categoryOrder.applied)) await sparks.saveCategoryOrder(undo.categoryOrder.previous);
         else changed.push('Spark category order');
       }
+      for (const { id, previous } of [...(undo.sorts || [])].reverse()) {
+        if (previous) await sparkSorts.saveSort(previous);
+        else await sparkSorts.deleteSort(id);
+      }
       if (undo.words?.length) {
         const drop = new Set(undo.words);
         await workspaceStore.update((w) => ({ ...w, dictionary: (w.dictionary || []).filter((x) => !drop.has(x)) }));
@@ -1258,7 +1294,7 @@ export default function App() {
       if (undo.deleted.length + (undo.renames || []).length + (undo.moves || []).length + (undo.folders || []).length) await sync.syncNow();
       return { changed };
     },
-    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, sparks.categoryOrder, sparks.saveCategoryOrder, workspaceStore.update, workspaceStore.workspace.timelines]
+    [writeNoteText, token, sync, purgeFileEverywhere, sparks.saveSparks, sparks.sparks, sparks.categoryOrder, sparks.saveCategoryOrder, sparkSorts, workspaceStore.update, workspaceStore.workspace.timelines]
   );
 
   // Manual save shortcut — saves whichever file the focused pane has open.
@@ -2245,6 +2281,7 @@ export default function App() {
     () => ({
       triage: sparkTriage,
       similarity: sparkSimilarity,
+      sorts: sparkSorts,
       dictionary: workspaceStore.workspace.dictionary,
       token,
       sparks: sparks.sparks,
@@ -2255,7 +2292,7 @@ export default function App() {
       uploadSparkImages: isProxy(token) ? null : sparks.uploadSparkImages,
       deleteSpark: sparks.deleteSpark,
       saveSparks: sparks.saveSparks,
-      renameCategory: sparks.renameCategory,
+      renameCategory: renameSparkCategoryPath,
       saveCategoryOrder: sparks.saveCategoryOrder,
       filesMeta: sync.filesMeta,
       getBody: vaultIndex.getBody,
@@ -2266,7 +2303,7 @@ export default function App() {
       onTagRequestHandled: () => setSparkTagRequest(null),
       autoOpenCapture: quickSparkRequested
     }),
-    [sparkTriage, sparkSimilarity, token, sparks.sparks, sparks.loaded, sparks.categoryTree, sparks.renameCategory, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, sparkTagRequest, quickSparkRequested]
+    [sparkTriage, sparkSimilarity, sparkSorts, token, sparks.sparks, sparks.loaded, sparks.categoryTree, renameSparkCategoryPath, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, sparkTagRequest, quickSparkRequested]
   );
   // Props for the Chat page (a pseudo-file tab, CLAUDE.md 3.6).
   // What the chat needs to draw an answer as Markdown, with working [[links]].
@@ -2329,6 +2366,7 @@ export default function App() {
       linkIndex: scopedLinkIndex,
       backlinkIndex: sync.backlinkIndex,
       dictionary: workspaceStore.workspace.dictionary || [],
+      sorts: sparkSorts.sorts,
       timeline: workspaceStore.workspace.timelines[scope.id] || null,
       spaceId: scope.id,
       spaceName: scope.name,
@@ -2337,7 +2375,7 @@ export default function App() {
       byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => mediaIds(kind, s)), query, (id) => driveGetFileBlob(token, id)),
       spaces: allSpaceNames.map((s) => ({ ...s, current: s.id === scope.id }))
     }),
-    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.name, scope.id, allSpaceNames, getSpaceData, token]
+    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.name, scope.id, allSpaceNames, getSpaceData, token, sparkSorts.sorts]
   );
   const chatPage = useMemo(
     () => ({

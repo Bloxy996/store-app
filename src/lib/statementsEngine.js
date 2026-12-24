@@ -307,6 +307,18 @@ async function semanticScores(query, texts, onProgress = () => {}) {
   return scores;
 }
 
+// How alike each text is to the one after it (one fewer than `texts`).
+async function chainScores(texts, weights, onProgress = () => {}) {
+  const w = weights || DEFAULT_WEIGHTS;
+  const embs = await embed(texts, (done, total) => onProgress('Reading sparks', done, total));
+  const scores = new Float32Array(Math.max(0, texts.length - 1));
+  for (let i = 0; i < scores.length; i++) {
+    scores[i] = Math.min(1, pairwiseScore(texts[i], texts[i + 1], phraseCloseness(embs[i], embs[i + 1]), w));
+    if (i % 500 === 499) await tick();
+  }
+  return scores;
+}
+
 // For each query phrase, the `n` most similar texts. Returns
 // [{ query, matches: [{ index, score }] }], `index` a position in `texts`.
 async function lookupMatches(queries, texts, n, weights, onProgress = () => {}) {
@@ -335,4 +347,4 @@ function tick() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export { DEFAULT_WEIGHTS, sortOrder, placeOrder, similarityScores, semanticScores, lookupMatches };
+export { DEFAULT_WEIGHTS, sortOrder, placeOrder, chainScores, similarityScores, semanticScores, lookupMatches };

@@ -1479,7 +1479,7 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--danger, #e0685f);
+  background: var(--danger);
   z-index: 1;
 }
 .db-timeline-empty {

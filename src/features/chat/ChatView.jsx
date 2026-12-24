@@ -282,6 +282,8 @@ function actionRow(a) {
       path: a.id,
       detail: [a.text != null && `text: ${a.text}`, a.category != null && `category: ${a.category || '(none)'}`, a.tags && `tags: ${a.tags.join(', ') || '(none)'}`, a.links && `links: ${a.links.join(', ') || '(none)'}`, a.images && `images: ${a.images.join(', ') || '(none)'}`, a.removeImages?.length && `remove images: ${a.removeImages.join(', ')}`].filter(Boolean).join('\n')
     };
+  if (a.type === 'sort') return { verb: 'Save sort', path: a.name, detail: `${a.kinds || 'text'} sparks in ${a.categories}` };
+  if (a.type === 'delete-sort') return { verb: 'Delete sort', path: a.name, detail: '' };
   if (a.type === 'delete-spark') return { verb: 'Delete spark', path: a.id, detail: '' };
   if (a.type === 'reorder-spark-categories') return { verb: 'Reorder spark categories', path: 'Sparks', detail: a.order.join('\n') };
   if (isFileEdit(a.type)) return editRow(a);
@@ -1035,7 +1037,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         changeState: 'applied',
         results: res.files,
         undo: u,
-        canUndo: !!u && Boolean(u.updates.length || u.created.length || u.deleted.length || u.sparkIds.length || u.folders.length || u.renames.length || u.moves.length || u.words.length || u.sparksBefore || u.timelines.length || u.categoryOrder)
+        canUndo: !!u && Boolean(u.updates.length || u.created.length || u.deleted.length || u.sparkIds.length || u.folders.length || u.renames.length || u.moves.length || u.words.length || u.sparksBefore || u.timelines.length || u.categoryOrder || u.sorts.length)
       });
     } catch (err) {
       patch(msg.id, { changeState: 'pending', changeError: err.message || 'Could not apply the changes.' });

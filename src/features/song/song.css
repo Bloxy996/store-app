@@ -18,11 +18,11 @@
 /* MIDI editor (.song). Lanes and step grids are drawn with background
    gradients, so only blocks and notes are DOM nodes. */
 .song-view {
-  --song-piano: #8a8f98;
-  --song-drums: #b08a5a;
-  --song-synth: #9a7fb5;
-  --song-bass: #6f9a7a;
-  --song-sample: #5d9bb0;
+  --song-piano: var(--text-muted);
+  --song-drums: color-mix(in srgb, var(--accent) 30%, var(--text-muted));
+  --song-synth: var(--accent);
+  --song-bass: color-mix(in srgb, var(--accent) 60%, var(--bg-1));
+  --song-sample: color-mix(in srgb, var(--accent) 50%, var(--text-normal));
   overflow: auto;
 }
 .song-piano { --song-c: var(--song-piano); }
@@ -66,7 +66,7 @@
   color: var(--text-muted);
   padding-left: 6px;
 }
-.song-rec { color: #d05050; }
+.song-rec { color: var(--danger); }
 
 .song-arrange-wrap {
   flex: 0 1 auto;

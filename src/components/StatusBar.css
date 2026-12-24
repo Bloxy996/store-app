@@ -39,7 +39,7 @@
   background: var(--success);
 }
 .status-sync-dot.syncing {
-  background: #e0b95f;
+  background: var(--warning);
   animation: pulse-dot 1s ease-in-out infinite;
 }
 .status-version {

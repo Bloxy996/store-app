@@ -660,21 +660,12 @@
   background: var(--text-muted);
 }
 .spark-job-error {
-  color: var(--danger, #e06c75);
+  color: var(--danger);
 }
 .spark-row-score {
   color: var(--text-faint);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-.spark-sorted-divider {
-  padding: 2px 8px;
-  border-bottom: 1px solid var(--border-soft);
-  background: var(--bg-0);
-  color: var(--text-faint);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .spark-kind-filter:disabled {
   opacity: 0.45;
@@ -1300,7 +1291,7 @@ button.spark-tag-name:hover {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--danger, #c0392b);
+  background: var(--danger);
 }
 .spark-image-pick .btn-secondary,
 .spark-audio-pick .btn-secondary {
@@ -1357,4 +1348,27 @@ button.spark-tag-name:hover {
   box-shadow: var(--shadow-pop);
   font-size: 12.5px;
   cursor: default;
+}
+
+/* Saved sorts */
+.spark-sort-edit {
+  margin-left: auto;
+}
+.spark-sort-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+.spark-sort-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.spark-sort-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
 }

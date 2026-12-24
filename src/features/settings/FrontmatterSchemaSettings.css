@@ -145,8 +145,7 @@
   flex-direction: column;
   gap: 10px;
 }
-.appearance-settings .segmented,
-.appearance-settings .accent-picker-swatches {
+.appearance-settings .segmented {
   max-width: 240px;
 }
 .appearance-settings .ui-btn {

@@ -531,7 +531,7 @@
   resize: vertical;
 }
 .chat-extra.invalid {
-  border-color: var(--danger, #c0392b);
+  border-color: var(--danger);
 }
 
 @media (max-width: 720px) {
@@ -599,7 +599,7 @@
 }
 .chat-steps li.warn,
 .chat-notice {
-  color: var(--danger, #c0392b);
+  color: var(--danger);
 }
 .chat-notice {
   margin-bottom: 6px;

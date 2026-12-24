@@ -25,33 +25,13 @@ A task lives in exactly one section; verified tasks are deleted.
   the nested categories and images become image sparks, as the Word
   import does.
 
-- **Revamp spark sorting as "sorts".** Instead of the current
-  Sort/Place flow, the user creates named "sorts": each sort selects one
-  or more categories to include sparks from, plus which spark kinds
-  (text/images/audio/video) it sorts. When new sparks are added to those
-  categories they are automatically inserted into the sort's order, so
-  the Place/insert button goes away. Sorts run in the background so the
-  user can do other things while sorting happens. Each spark's row in a
-  sort shows its similarity to the surrounding sparks. Chat can view
-  sorts. (Builds on `useSparkSimilarity.js`, which already keeps jobs
-  alive outside the Sparks tab.)
-
 - **Consider: categories vs tags for sparks.** Should one of categories
   or tagging be removed for sparks, or should both stay? A design
-  decision to weigh before the sorts revamp settles its data model.
+  decision to weigh as sorts and categories settle in.
 
 - **3D vec editor planes use normal 2D editing.** Drawing on a plane in
   the 3D mode of the vector editor should use the same editing as the
   normal 2D editor, not a reduced or different toolset.
-
-- **Accent color is custom-only, palette stays restrained.** Accent
-  color selection should only be a custom picker (no preset swatches),
-  and the only colors used across the site should be between that accent
-  and black/white — no other hues in the chrome.
-
-- **Claude usage tracker: copy-email button.** Next to each account
-  email in Chat's Claude usage tracker, an icon that copies the email
-  address to the clipboard.
 
 - **Multi-drive support.** Don't base the app on signing into one Google
   Drive: instead the user can add Google Drives as storage spaces for
@@ -80,6 +60,23 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Spark sorts.** (Logic tested in Node; screens and Chat command clicked through in
+  Chromium with a fake Drive and a stand-in model. Not run against real
+  Drive or models, or with picture/audio/video sparks.)
+  1. Sparks → New sort: name it, tick a category and Text, save. It orders
+     itself and rows show ↑/↓ likeness.
+  2. Add a spark to that category: it slots into the sort on its own.
+  3. Tick Images too: the Images tab of the sort is ordered separately.
+  4. Rename the category: the sort still holds its sparks.
+  5. In Chat, ask what is in the sort; ask it to make another, Apply, Undo.
+
+- **Custom-only accent.** (Settings page checked in Chromium, dark theme.)
+  1. Settings → Appearance has one color picker; warnings, highlights and
+     music lanes follow the accent in both themes.
+
+- **Copy email.** (Checked in Chromium.)
+  1. Chat → Claude usage: the icon beside an email copies it.
 
 - **Upload progress bar when adding sparks.** (Not checked in a browser.)
   1. On the site, add a spark with several files: the count and bar advance

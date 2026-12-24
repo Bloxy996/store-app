@@ -11,6 +11,7 @@
 //                                          [Float32Array] stretches (audio) or [Blob] frames (video)
 //   sort    { sparks }                  -> order (positions), similar ones together
 //   place   { sparks, freshCount }      -> order with the last freshCount placed among the others
+//   chain   { sparks }                  -> how alike each is to the next (-1 unknown)
 //   search  { sparks, query }           -> Float32Array of scores against a typed phrase
 //   copies  { sparks, floor }           -> for each spark, the position of the earlier
 //                                          spark it is a copy of, or -1
@@ -166,7 +167,10 @@ self.onmessage = async ({ data }) => {
       result = true;
     } else if (op === 'sort') result = sortOrder(await sparkVectors(kind, data.sparks));
     else if (op === 'place') result = placeOrder(await sparkVectors(kind, data.sparks), data.freshCount);
-    else if (op === 'search') {
+    else if (op === 'chain') {
+      const vecs = await sparkVectors(kind, data.sparks);
+      result = vecs.slice(1).map((v, i) => Math.max(-1, Math.min(1, closeness(vecs[i], v))));
+    } else if (op === 'search') {
       const vecs = await sparkVectors(kind, data.sparks);
       self.postMessage({ id, progress: { label: 'Loading the model for words', done: 0, total: 0 } });
       const q = await readWords(kind, data.query);

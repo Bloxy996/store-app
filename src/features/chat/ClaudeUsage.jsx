@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { IconDownload, IconPlus, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
+import { IconCheck, IconCopy, IconDownload, IconPlus, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
 import {
   NOTES_LIMIT, PLANS, accountKey, countdown, localInputValue, mergeUsage,
   parseLocalInput, parseResetNotice, parseUsage, serializeUsage, sortAccounts, startSession, usageState, withNewAccount
@@ -9,6 +9,19 @@ import { getAccounts, getAlertError, getNotifications, saveAccounts, saveNotific
 import './claudeUsage.css';
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function CopyEmail({ email }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard.writeText(email).then(() => {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }).catch(() => window.prompt('Copy the email address:', email));
+  return (
+    <button className="icon-btn" type="button" title={copied ? 'Copied' : 'Copy email'} aria-label={`Copy ${email}`} onClick={copy}>
+      {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
+    </button>
+  );
+}
 
 function PlanSelect({ label, value, onChange }) {
   return (
@@ -238,7 +251,7 @@ function ClaudeUsage({ shown, onClose }) {
                 return (
                   <Fragment key={key}>
                     <tr role="row">
-                      <th scope="row" role="rowheader"><strong>{row.email}</strong><PlanSelect label={`Plan for ${row.email}`} value={row.plan} onChange={(value) => updateRow(key, (r) => ({ ...r, plan: value }))} /></th>
+                      <th scope="row" role="rowheader"><strong>{row.email}</strong><CopyEmail email={row.email} /><PlanSelect label={`Plan for ${row.email}`} value={row.plan} onChange={(value) => updateRow(key, (r) => ({ ...r, plan: value }))} /></th>
                       <td role="cell"><Availability account={row} now={now} clear={(kind) => updateRow(key, (r) => withReset(r, kind, null))} /></td>
                       <td role="cell"><textarea className="ui-input" rows={2} maxLength={NOTES_LIMIT} aria-label={`Notes for ${row.email}`} placeholder="What is this account used for?" value={row.notes} onChange={(event) => {
                         const notes = event.target.value;

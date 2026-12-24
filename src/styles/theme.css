@@ -9,6 +9,7 @@
    ============================================================================ */
 
 :root {
+  accent-color: var(--accent);
   --bg-0: #171717; /* activity bar, side dock, tab bar, headers */
   --bg-1: #1e1e1e; /* main content / editor background */
   --bg-2: #262626; /* hover state */
@@ -28,10 +29,12 @@
   --link-color: #b7a6ff;
   --tag-bg: rgba(136, 117, 224, 0.14);
   --tag-color: #b7a6ff;
-  --danger: #e0685f;
-  --success: #6fcf97;
-  --mark-bg: rgba(230, 190, 80, 0.35);
-  --mark-color: #f1e4b8;
+  /* Status colors stay between the accent and black/white. */
+  --danger: color-mix(in srgb, var(--accent) 60%, var(--text-normal));
+  --success: color-mix(in srgb, var(--accent) 30%, var(--text-normal));
+  --warning: color-mix(in srgb, var(--accent) 45%, var(--text-muted));
+  --mark-bg: color-mix(in srgb, var(--accent) 35%, transparent);
+  --mark-color: var(--text-normal);
 
   --bg-float: #232323; /* menus, popovers, modals */
   --scroll-hover: #444444;
@@ -74,10 +77,6 @@
   --text-muted: #5f5f5f;
   --text-faint: #8f8f8f;
 
-  --danger: #c8453b;
-  --success: #2f9a5d;
-  --mark-bg: rgba(230, 180, 40, 0.4);
-  --mark-color: #3d3200;
 
   --bg-float: #ffffff;
   --scroll-hover: #b0b0b0;

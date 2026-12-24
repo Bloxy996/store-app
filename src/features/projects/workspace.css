@@ -359,7 +359,7 @@
 }
 .codex-error {
   margin: 0 0 8px;
-  color: var(--danger, #c0392b);
+  color: var(--danger);
   font-size: 12.5px;
 }
 .codex-grid {

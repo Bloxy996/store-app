@@ -233,6 +233,22 @@ const LOOKUPS = [
     }
   },
   {
+    name: 'sorts',
+    args: 'name (optional), from (optional row to start at)',
+    about: 'Saved spark sorts (orders by similarity). Without a name, lists them; with one, its sparks in order, each with its likeness to the next.',
+    run: (store, { name, from }) => {
+      const sorts = store.sorts || [];
+      if (!name) return lines(sorts.map((s) => `${s.name}: ${s.kinds.join(', ')} sparks in ${s.categories.join(', ')}`), 'No sorts.');
+      const sort = sorts.find((s) => s.name.toLowerCase() === String(name).toLowerCase());
+      if (!sort) return `No sort called "${name}".`;
+      const byId = new Map(store.sparks.map((s) => [s.id, s]));
+      const rows = sort.kinds.flatMap((k) => (sort.order[k] || []).filter(([id]) => byId.has(id)).map(([id, , next]) => `${sparkLine(byId.get(id))}${next >= 0 ? ` | next ${Math.round(next * 100)}% alike` : ''}`));
+      const start = Math.max(0, parseInt(from, 10) || 0);
+      const shown = rows.slice(start, start + 80);
+      return `${rows.length} sparks${rows.length > start + shown.length ? ` (from="${start + shown.length}" for more)` : ''}. Each line: id | category | tags | text\n${shown.join('\n')}`;
+    }
+  },
+  {
     name: 'media',
     args: 'kind ("image", "audio" or "video"), query',
     about: 'The image, audio or video sparks whose pictures, sound or video frames (not their captions) best fit a description.',
