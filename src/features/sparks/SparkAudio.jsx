@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IconAudio, IconVideo, IconEdit, IconLink2, IconLoader, IconTrash, IconX } from '../../components/icons.jsx';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { canCaptureScreen, playingSoundStream, screenVideoStream, stamp } from '../../lib/screenCapture.js';
-import { SPARK_MAX_FILE_BYTES } from '../../lib/sparkStore.js';
+import { SPARK_MAX_FILE_BYTES, SPARK_PREVIEW_LIMIT } from '../../lib/sparkStore.js';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // Audio and video sparks: a spark whose main content is one or more audio
@@ -166,9 +166,13 @@ function SparkAudioPicker({ kind = 'audio', token, ids = [], files, onIds, onFil
     setTooLarge(more.length < all.length);
     if (more.length) onFiles([...files, ...more]);
   };
+  const total = ids.length + files.length;
+  const shownIds = ids.slice(0, SPARK_PREVIEW_LIMIT);
+  const shownFiles = files.slice(0, SPARK_PREVIEW_LIMIT - shownIds.length);
+  const hidden = total - shownIds.length - shownFiles.length;
   return (
     <div className="spark-audio-pick">
-      {ids.map((id) => (
+      {shownIds.map((id) => (
         <span className="spark-audio-pick-item" key={id}>
           <DriveAudio token={token} fileId={id} kind={kind} />
           <button className="icon-btn" aria-label={`Remove ${noun}`} onClick={() => onIds(ids.filter((x) => x !== id))}>
@@ -176,7 +180,7 @@ function SparkAudioPicker({ kind = 'audio', token, ids = [], files, onIds, onFil
           </button>
         </span>
       ))}
-      {files.map((f, i) => (
+      {shownFiles.map((f, i) => (
         <span className="spark-audio-pick-item" key={`${f.name}-${i}`}>
           <LocalAudio file={f} kind={kind} />
           <button className="icon-btn" aria-label={`Remove ${f.name}`} onClick={() => onFiles(files.filter((x) => x !== f))}>
@@ -184,6 +188,12 @@ function SparkAudioPicker({ kind = 'audio', token, ids = [], files, onIds, onFil
           </button>
         </span>
       ))}
+      {total > 0 && (
+        <span className="muted small">
+          {total} {kind === 'video' ? 'video' : 'audio file'}{total === 1 ? '' : 's'}
+          {hidden > 0 && ` · ${hidden} more not shown`}
+        </span>
+      )}
       <input
         ref={inputRef}
         type="file"

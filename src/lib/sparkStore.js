@@ -62,6 +62,8 @@ const SPARK_KIND_TAGS = Object.fromEntries(SPARK_KINDS);
 // The largest picture, clip or video a spark takes, on the site and from
 // the Sparks app (server/src/routes/sparks.js, SparkQueue.kt).
 const SPARK_MAX_FILE_BYTES = 200 * 1024 * 1024;
+// Attachment previews loaded in the capture and edit forms; the rest are only counted.
+const SPARK_PREVIEW_LIMIT = 10;
 
 const FIELD_SEP = '\t';
 const LINE_SEP = '\n';
@@ -628,7 +630,7 @@ function splitInternalVaultData(folders, files) {
   return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
 }
 
-export { SPARK_MAX_FILE_BYTES, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mediaKind, mediaIds, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, mergeCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
+export { SPARK_MAX_FILE_BYTES, SPARK_PREVIEW_LIMIT, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mediaKind, mediaIds, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, mergeCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
   SPARK_FOLDER_NAME,
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_FILE_NAME,

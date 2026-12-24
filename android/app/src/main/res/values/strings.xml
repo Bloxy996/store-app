@@ -67,4 +67,9 @@
     <string name="share_label">New spark</string>
     <string name="media_too_large">Left out: a file over 200 MB</string>
     <string name="panel_stop_first">Stop the recording first</string>
+    <plurals name="panel_file_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="panel_files_hidden">%d more not shown</string>
 </resources>

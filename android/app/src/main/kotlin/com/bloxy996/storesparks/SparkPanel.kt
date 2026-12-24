@@ -49,6 +49,8 @@ private const val TEXT = 0xFFDCDCDC.toInt()
 private const val TEXT_MUTED = 0xFF999999.toInt()
 private const val ACCENT = 0xFF8875E0.toInt()
 private const val MAX_CHIPS = 12
+// Attachments previewed; the rest are only counted.
+private const val MAX_PREVIEWS = 10
 
 // Reports Back to its owner: an overlay window has no activity to do it.
 class SparkPanelView(context: Context, private val onClose: () -> Unit) : LinearLayout(context) {
@@ -323,6 +325,8 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
 
     // The pictures and clips attached to this spark, each with an x.
     val attached = LinearLayout(context)
+    val attachedCount = label("")
+    panel.addView(attachedCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
     val attachedScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         addView(attached)
@@ -340,7 +344,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     fun showAttached() {
         attached.removeAllViews()
         val files = SparkQueue.draftFiles(context)
-        for (i in 0 until files.length()) {
+        for (i in 0 until minOf(files.length(), MAX_PREVIEWS)) {
             val path = files.getJSONObject(i).getString("path")
             val chip = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -363,6 +367,11 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
             })
             attached.addView(chip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
         }
+        val total = files.length()
+        var summary = context.resources.getQuantityString(R.plurals.panel_file_count, total, total)
+        if (total > MAX_PREVIEWS) summary += " · " + context.getString(R.string.panel_files_hidden, total - MAX_PREVIEWS)
+        attachedCount.text = summary
+        attachedCount.visibility = if (total == 0) View.GONE else View.VISIBLE
         attachedScroll.visibility = if (files.length() == 0) View.GONE else View.VISIBLE
         separateMedia.visibility = if (files.length() > 1) View.VISIBLE else View.GONE
         text.hint = context.getString(if (files.length() == 0) R.string.panel_text_hint else R.string.panel_caption_hint)

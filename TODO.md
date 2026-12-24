@@ -77,6 +77,13 @@ _(none)_
 
 ## Verify
 
+- **Full-width spark form, attachment counts.** (Not checked in a browser;
+  Android not compiled locally.)
+  1. On a computer, open Sparks → New spark: the form spans the page.
+  2. Attach 1 file, then 12: the count shows; only 10 are previewed, with
+     "2 more not shown".
+  3. Repeat step 2 in the updated Android app.
+
 - **Sparks page scrolls as a whole.** (Not checked in a browser.)
   1. Open Sparks, press New spark in a short window: the page scrolls and
      nothing is cut off.

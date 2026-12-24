@@ -406,7 +406,6 @@
 .sparks-page .spark-capture-panel {
   border-bottom: 1px solid var(--border);
 }
-.sparks-page .spark-capture-form,
 .sparks-page .spark-import {
   max-width: 640px;
 }
@@ -584,9 +583,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.sparks-page .spark-import {
-  max-width: 640px;
 }
 .spark-import-sections {
   display: flex;

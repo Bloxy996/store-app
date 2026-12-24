@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { IconChevronDown, IconEdit, IconImage, IconLink2, IconLoader, IconTrash, IconX } from '../../components/icons.jsx';
+import { SPARK_PREVIEW_LIMIT } from '../../lib/sparkStore.js';
 import { useDriveImageUrl } from '../../hooks/useDriveImageUrl.js';
 import { canCaptureScreen, takeScreenshot } from '../../lib/screenCapture.js';
 import { SparkTagEditor } from './SparkTags.jsx';
@@ -133,6 +134,10 @@ function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, di
     const more = Array.from(list || []).filter((f) => f.type.startsWith('image/'));
     if (more.length) onFiles([...files, ...more]);
   };
+  const total = ids.length + files.length;
+  const shownIds = ids.slice(0, SPARK_PREVIEW_LIMIT);
+  const shownFiles = files.slice(0, SPARK_PREVIEW_LIMIT - shownIds.length);
+  const hidden = total - shownIds.length - shownFiles.length;
   return (
     <div
       className="spark-image-pick"
@@ -146,7 +151,7 @@ function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, di
             }
       }
     >
-      {ids.map((id) => (
+      {shownIds.map((id) => (
         <span className="spark-image-pick-item" key={id}>
           <DriveImage token={token} fileId={id} className="spark-image-pick-img" />
           <button aria-label="Remove image" onClick={() => onIds(ids.filter((x) => x !== id))}>
@@ -154,7 +159,7 @@ function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, di
           </button>
         </span>
       ))}
-      {files.map((f, i) => (
+      {shownFiles.map((f, i) => (
         <span className="spark-image-pick-item" key={`${f.name}-${i}`}>
           <LocalThumb file={f} />
           <button aria-label={`Remove ${f.name}`} onClick={() => onFiles(files.filter((x) => x !== f))}>
@@ -162,6 +167,12 @@ function SparkImagePicker({ token, ids = [], files, onIds, onFiles, disabled, di
           </button>
         </span>
       ))}
+      {total > 0 && (
+        <span className="muted small">
+          {total} image{total === 1 ? '' : 's'}
+          {hidden > 0 && ` · ${hidden} more not shown`}
+        </span>
+      )}
       <input
         ref={inputRef}
         type="file"
