@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveGetFileContent } from '../lib/driveApi.js';
 import { extractTags } from '../lib/markdownParse.js';
-import { idbClear, idbDeleteMany, idbGetAll, idbPut } from '../lib/indexedDb.js';
+import { idbClear, idbDeleteMany, idbGet, idbGetAll, idbPut } from '../lib/indexedDb.js';
 import { FETCH_CONCURRENCY, STORE_BODIES } from '../lib/vaultConfig.js';
 
 
@@ -34,8 +34,44 @@ const currentIndexEpoch = () => indexEpoch;
 function releaseSearchIndex() {
   indexEpoch += 1;
   noteBodyCache.clear();
+  docCache.clear();
   idbClear(STORE_BODIES).catch(() => {});
   bumpSearchIndexVersion();
+}
+
+
+// Databases, boards and timelines (the kinds lib/fileText.js reads), kept the
+// same way as note bodies but apart from them, so tags and word search over
+// notes never see their JSON.
+const docCache = new Map(); // id -> { modifiedTime, content }
+const cachedDoc = (fileId) => docCache.get(fileId);
+
+// Brings `files` into docCache: from the device, else with `getContent(id)`.
+// Resolves to how many could not be read and how many were downloaded.
+async function loadDocs(files, getContent) {
+  const queue = files.filter((f) => docCache.get(f.id)?.modifiedTime !== f.modifiedTime);
+  const epoch = indexEpoch;
+  let failed = 0;
+  let fetched = 0;
+  const worker = async () => {
+    for (let f = queue.shift(); f; f = queue.shift()) {
+      try {
+        const saved = await idbGet(STORE_BODIES, f.id).catch(() => null);
+        const kept = saved && saved.modifiedTime === f.modifiedTime;
+        const content = kept ? saved.content : await getContent(f.id);
+        if (epoch !== indexEpoch) return;
+        docCache.set(f.id, { modifiedTime: f.modifiedTime, content });
+        if (!kept) {
+          fetched += 1;
+          idbPut(STORE_BODIES, { fileId: f.id, modifiedTime: f.modifiedTime, content }).catch(() => {});
+        }
+      } catch {
+        failed += 1;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
+  return { failed, fetched };
 }
 
 
@@ -188,4 +224,4 @@ function buildTagTree(tagRows) {
     });
 }
 
-export { noteBodyCache, rememberBody, currentIndexEpoch, forgetBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };
+export { cachedDoc, loadDocs, noteBodyCache, rememberBody, currentIndexEpoch, forgetBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };

@@ -5,6 +5,11 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
+- **Faster first load on a new device.** Share a snapshot of note bodies
+  through Drive so a new device doesn't download every note one by one.
+  Trade-off: a second copy of all note text in `.store/`, and changes to
+  the sync engine; it only helps the first load.
+
 - **Upload progress in the Sparks app.** The site's capture form shows a
   progress bar while files upload; the Android app only shows how many
   sparks are waiting.
@@ -70,6 +75,16 @@ _(none)_
   3. Tick Images too: the Images tab of the sort is ordered separately.
   4. Rename the category: the sort still holds its sparks.
   5. In Chat, ask what is in the sort; ask it to make another, Apply, Undo.
+
+- **Search speed synced across devices.** (Checked in Chromium with two
+  profiles, a fake Drive and stand-in models: the second read no pictures.
+  Not run against real Drive or models.)
+  1. On one device, open a sort or run Similar on picture, audio or video
+     sparks. `.store` in Drive gains `media-vectors-*.json`.
+  2. On a second device, do the same: it says nothing about looking at or
+     listening to those files again.
+  3. Reload, then search by Meaning for something on a board or database:
+     results appear without a long "Reading" step.
 
 - **Custom-only accent.** (Settings page checked in Chromium, dark theme.)
   1. Settings → Appearance has one color picker; warnings, highlights and

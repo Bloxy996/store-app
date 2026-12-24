@@ -7,6 +7,10 @@
 //   out: { id, progress: { label, done, total } }*, then { id, result } or { id, error }
 // Ops:
 //   missing { fileIds }                 -> the ids with no saved vector
+//   untaken { fileIds }                 -> the shared files not yet imported
+//   import  { fileId, entries }         -> saves a shared file's [key, vector]s
+//   unshared { fileIds }                -> [key, vector] of those no shared file holds
+//   shared  { keys, fileId }            -> notes that `fileId` now holds them
 //   read    { fileId, input }           -> saves one file's vector. input: Blob (image),
 //                                          [Float32Array] stretches (audio) or [Blob] frames (video)
 //   sort    { sparks }                  -> order (positions), similar ones together
@@ -69,6 +73,30 @@ async function save(key, vector) {
     tx.onerror = resolve;
     tx.onabort = resolve;
   });
+}
+
+// Marks kept beside the vectors: `s:<key>` for a vector some shared file
+// holds, `f:<id>` for a shared file already imported (lib/sharedVectors.js).
+async function marked(mark) {
+  if (session.has(mark)) return true;
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    const req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(mark);
+    req.onsuccess = () => resolve(!!req.result);
+    req.onerror = () => resolve(false);
+  });
+}
+
+async function shared(keys, fileId) {
+  for (const key of keys) await save(`s:${key}`, 1);
+  await save(`f:${fileId}`, 1);
+}
+
+async function filter(list, keep) {
+  const out = [];
+  for (const item of list) if (await keep(item)) out.push(item);
+  return out;
 }
 
 function mean(vectors) {
@@ -159,7 +187,17 @@ self.onmessage = async ({ data }) => {
     if (op === 'missing') {
       await load(kind, data.fileIds);
       result = data.fileIds.filter((f) => !session.has(keyOf(kind, f)));
-    } else if (op === 'read') {
+    } else if (op === 'untaken') result = await filter(data.fileIds, async (f) => !(await marked(`f:${f}`)));
+    else if (op === 'import') {
+      for (const [key, vector] of data.entries) await save(key, vector);
+      await shared(data.entries.map(([key]) => key), data.fileId);
+      result = true;
+    } else if (op === 'unshared') {
+      await load(kind, data.fileIds);
+      const keys = await filter(data.fileIds.map((f) => keyOf(kind, f)), async (k) => session.has(k) && !(await marked(`s:${k}`)));
+      result = keys.map((k) => [k, session.get(k)]);
+    } else if (op === 'shared') result = await shared(data.keys, data.fileId);
+    else if (op === 'read') {
       const parts = kind === 'image' ? [data.input] : data.input;
       const vectors = [];
       for (const part of parts) vectors.push(await readMedia(kind, part));

@@ -261,7 +261,10 @@ for images and video frames, or CLAP (`Xenova/clap-htsat-unfused`) for
 audio through `lib/mediaModel.js`. It averages the frame vectors for a video and
 keeps one vector per file in IndexedDB (`store-media-vectors`, keyed by
 model id and file id). A spark's vector is the mean of its files'.
-Both models are hosted by the build like the text one. `COPY_FLOOR`
+Devices share
+these vectors through write-once `.store/media-vectors-*.json` files
+(`lib/sharedVectors.js`, pulled and pushed by `readFiles`). Both models are
+hosted by the build like the text one. `COPY_FLOOR`
 holds the Dedupe thresholds and what they were measured on. A spark's tags (any number, `spark.tags`)
 live in the line's optional `~meta` field as `t=a,b`, never in its text;
 `features/sparks/SparkTags.jsx` is the one chip editor used by rows, the
@@ -347,7 +350,9 @@ user starts. Devices share those vectors through Drive: write-once
 text; format in `statementsEmbeddings.js`, rules in
 `useEmbeddingWarmup.js`), downloaded by a device that is missing many,
 so only the first device runs the model over the whole store. Not in
-proxy mode.
+proxy mode. The warm job also covers the text of databases, boards and
+timelines, whose files are kept on the device like note bodies
+(`useVaultIndex.js`'s `loadDocs`, shared by it, Search and Chat).
 
 ### 3.10 Import / Export panel
 

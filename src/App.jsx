@@ -129,8 +129,7 @@ export default function App() {
     },
     [sparks.renameCategory, sparkSorts.renameCategory]
   );
-  const noteMetas = useMemo(() => sync.filesMeta.filter((f) => f.kind === 'note'), [sync.filesMeta]);
-  useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && noteMetas.length + sparks.sparks.length > 0, notes: noteMetas, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks, token, storeFolderId: sync.internalFolder?.id, internalFiles: sync.internalFiles });
+  useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && sync.filesMeta.length + sparks.sparks.length > 0, files: sync.filesMeta, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks, token, storeFolderId: sync.internalFolder?.id, internalFiles: sync.internalFiles });
   // General space vs. game projects (lib/workspace.js). The chosen scope is
   // remembered per vault; everything scope-aware reads `scope`.
   const workspaceStore = useWorkspace(token, folder, sync);

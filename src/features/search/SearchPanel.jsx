@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconChevronDown, IconChevronRight, IconInfo, IconLoader, IconSearch, IconSliders, IconX } from '../../components/icons.jsx';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
+import { cachedDoc, loadDocs } from '../../hooks/useVaultIndex.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
 import { buildPassages } from '../../lib/passages.js';
 import { buildFindRegex, findInNotes, findMatches, replaceMatches, runVaultSearch, searchSparks } from '../../lib/search.js';
@@ -28,8 +29,6 @@ const SEARCH_HELP = [
 
 const RESULT_PAGE = 50;
 const MEANING_RESULTS = 40;
-// Downloaded databases, boards and timelines by file id, kept while the tab is open.
-const docCache = new Map();
 
 const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta, linkIndex, getBody, tagsByFileId, onOpenNote, indexing, ensureIndexed, indexVersion, sparks = [], getFileContent, onOpenSpark, onRewriteNote }) {
   const [mode, setMode] = useState('words');
@@ -82,21 +81,12 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
   const hasQuery = !!query.trim();
   useEffect(() => {
     if (!hasQuery || !getFileContent) return undefined;
-    const stale = filesMeta.filter((f) => READABLE_KINDS[f.kind] && docCache.get(f.id)?.modifiedTime !== f.modifiedTime);
+    const stale = filesMeta.filter((f) => READABLE_KINDS[f.kind] && cachedDoc(f.id)?.modifiedTime !== f.modifiedTime);
     if (!stale.length) return undefined;
     let live = true;
     setDocsLoading(true);
-    Promise.all(
-      Array.from({ length: Math.min(6, stale.length) }, async () => {
-        for (let f = stale.shift(); f && live; f = stale.shift()) {
-          try {
-            docCache.set(f.id, { modifiedTime: f.modifiedTime, content: await getFileContent(f.id) });
-          } catch {
-            // Left out of the search; tried again next time.
-          }
-        }
-      })
-    ).then(() => {
+    // A file that fails is left out of the search and tried again next time.
+    loadDocs(stale, getFileContent).then(() => {
       if (!live) return;
       setDocsLoading(false);
       setDocVersion((v) => v + 1);
@@ -112,7 +102,7 @@ const SearchPanel = React.memo(function SearchPanel({ query, setQuery, filesMeta
     const names = new Map(filesMeta.map((f) => [f.id, f.name.replace(/\.md$/i, '')]));
     const out = new Map();
     filesMeta.forEach((f) => {
-      const saved = READABLE_KINDS[f.kind] && docCache.get(f.id);
+      const saved = READABLE_KINDS[f.kind] && cachedDoc(f.id);
       if (!saved) return;
       try {
         out.set(f.id, fileText(f.kind, saved.content, (id) => names.get(id) || ''));

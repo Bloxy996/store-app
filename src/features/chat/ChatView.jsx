@@ -13,6 +13,7 @@ import { ChatSidebar } from './ChatSidebar.jsx';
 import { ClaudeUsage } from './ClaudeUsage.jsx';
 import { foldRepeats, hasRepeats, loadLimits, parseLimits, saveLimits, untilText } from './chatLimits.js';
 import { chatTitleFrom, chatTranscript } from '../../lib/chatStore.js';
+import { cachedDoc, loadDocs } from '../../hooks/useVaultIndex.js';
 import { READABLE_KINDS, fileText } from '../../lib/fileText.js';
 import { editRow, isFileEdit } from '../../lib/fileEdits.js';
 import { BUILT_IN_TIMELINE, emptyTimeline } from '../timeline/timelineState.js';
@@ -380,7 +381,6 @@ function copyText(text) {
 }
 
 // Databases, boards, flowcharts and timelines already downloaded, by file id.
-const docTexts = new Map(); // id -> { modifiedTime, content }
 
 function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, getFileBlob, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
   const [messages, setMessages] = useState(() =>
@@ -580,27 +580,13 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
     walkNames(tree);
     const noteCount = notes.length;
     if (docs.length) {
-      const stale = docs.filter((d) => docTexts.get(d.id)?.modifiedTime !== d.modifiedTime);
-      let failed = 0;
+      const stale = docs.filter((d) => cachedDoc(d.id)?.modifiedTime !== d.modifiedTime);
       let unread = 0;
-      if (stale.length) {
-        step('docs', `Downloading ${stale.length.toLocaleString()} database, board, flowchart and timeline file${stale.length === 1 ? '' : 's'}…`);
-        const queue = stale.slice();
-        await Promise.all(
-          Array.from({ length: Math.min(6, queue.length) }, async () => {
-            for (let d = queue.shift(); d; d = queue.shift()) {
-              try {
-                docTexts.set(d.id, { modifiedTime: d.modifiedTime, content: await getFileContent(d.id) });
-              } catch {
-                failed++;
-              }
-            }
-          })
-        );
-      }
+      if (stale.length) step('docs', `Loading ${stale.length.toLocaleString()} database, board, flowchart and timeline file${stale.length === 1 ? '' : 's'}…`);
+      const { failed, fetched } = await loadDocs(docs, getFileContent);
       docs.forEach((d) => {
         // Turned into text on each question, so a file card on a board shows the file's current name.
-        const saved = docTexts.get(d.id);
+        const saved = cachedDoc(d.id);
         let text = '';
         try {
           text = saved ? fileText(d.doc, saved.content, (id) => names.get(id) || '') : '';
@@ -609,7 +595,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
         }
         if (text) notes.push({ id: d.id, path: `vault/${d.path} (${READABLE_KINDS[d.doc]})`, content: text });
       });
-      step('docs', `Read ${docs.length.toLocaleString()} structured file${docs.length === 1 ? '' : 's'} (${stale.length.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
+      step('docs', `Read ${docs.length.toLocaleString()} structured file${docs.length === 1 ? '' : 's'} (${fetched.toLocaleString()} downloaded)${failed ? `; ${failed} could not be downloaded and ${failed === 1 ? 'was' : 'were'} left out` : ''}${unread ? `; ${unread} could not be read and ${unread === 1 ? 'was' : 'were'} left out` : ''}`, failed || unread ? 'warn' : 'done');
     }
     const pool = sparks.filter((s) => inScope.spark(s) || named.spark(s));
     const pinnedSparks = new Set(named.any ? sparks.filter(named.spark).map((s) => s.id) : []);

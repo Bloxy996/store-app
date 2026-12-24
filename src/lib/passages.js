@@ -32,7 +32,9 @@ function splitNote(content) {
 function buildPassages(notes, sparks) {
   const passages = [];
   notes.forEach((n) => {
-    const name = n.path.slice(n.path.lastIndexOf('/') + 1).replace(/\.md$/i, '');
+    // Chat labels a database, board or the like with its kind; the vector is
+    // of the same text as Search's and the background reading's.
+    const name = n.path.slice(n.path.lastIndexOf('/') + 1).replace(/ \((database|board|flowchart|timeline|vector)\)$/, '').replace(/\.md$/i, '');
     splitNote(n.content || '').forEach((text) => {
       passages.push({ kind: 'note', id: n.id, label: n.path, text, embedText: `${name}: ${text}`.slice(0, 1000) });
     });

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { driveGetFileBlob, driveTrashItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
+import { driveGetFileBlob, driveGetFileContent, driveTrashItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
+import { READABLE_KINDS, fileText } from '../lib/fileText.js';
 import { buildPassages } from '../lib/passages.js';
+import { setSharedStore } from '../lib/sharedVectors.js';
 import { runSimilarityJob } from '../lib/similarity.js';
+import { cachedDoc, loadDocs } from './useVaultIndex.js';
 
-// Reads every note passage and spark with the meaning model in the
+// Reads every note passage, database, board, timeline and spark with the
+// meaning model in the
 // background once the store is loaded, and again as text is added or
 // changed, so Chat and the Sparks tools find them already scored. Quiet:
 // no progress bar, gives way to any job the user starts, and a failure
@@ -114,7 +118,24 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = 
   return null;
 }
 
-function useEmbeddingWarmup({ ready, token, storeFolderId, internalFiles, notes, getBody, bodiesVersion, sparks }) {
+// The text of each database, board and the like, as Search makes it.
+async function docNotes(token, files) {
+  const docs = files.filter((f) => READABLE_KINDS[f.kind]);
+  await loadDocs(docs, (id) => driveGetFileContent(token, id));
+  const names = new Map(files.map((f) => [f.id, f.name.replace(/\.md$/i, '')]));
+  return docs.flatMap((f) => {
+    try {
+      const saved = cachedDoc(f.id);
+      return saved ? [{ id: f.id, path: f.name, content: fileText(f.kind, saved.content, (id) => names.get(id) || '') }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function useEmbeddingWarmup({ ready, token, storeFolderId, internalFiles, files, getBody, bodiesVersion, sparks }) {
+  // Picture, sound and video vectors are shared the same way (lib/sharedVectors.js).
+  useEffect(() => setSharedStore(token, storeFolderId, internalFiles), [token, storeFolderId, internalFiles]);
   const sent = useRef(new Set());
   const running = useRef(false);
   // Set when text changed during a run, so another follows it.
@@ -125,19 +146,20 @@ function useEmbeddingWarmup({ ready, token, storeFolderId, internalFiles, notes,
   filesRef.current = internalFiles;
   useEffect(() => {
     if (!ready || navigator.connection?.saveData) return undefined;
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       if (running.current) {
         stale.current = true;
         return;
       }
-      const passages = buildPassages(
-        notes.map((n) => ({ id: n.id, path: n.name, content: getBody(n.id) })),
-        sparks
-      );
+      running.current = true;
+      const notes = files.filter((f) => f.kind === 'note').map((n) => ({ id: n.id, path: n.name, content: getBody(n.id) }));
+      const passages = buildPassages([...notes, ...(await docNotes(token, files).catch(() => []))], sparks);
       const allTexts = passages.map((p) => p.embedText);
       const texts = allTexts.filter((t) => !sent.current.has(t));
-      if (!texts.length) return;
-      running.current = true;
+      if (!texts.length) {
+        running.current = false;
+        return;
+      }
       const sharedFiles = (filesRef.current || []).filter((f) => f.name.startsWith(SHARED_PREFIX) && f.parents?.[0] === storeFolderId);
       warmStore({ token, storeFolderId, sharedFiles, texts, allTexts })
         .then(() => texts.forEach((t) => sent.current.add(t)))
@@ -149,7 +171,7 @@ function useEmbeddingWarmup({ ready, token, storeFolderId, internalFiles, notes,
         });
     }, 4000);
     return () => clearTimeout(timer);
-  }, [ready, token, storeFolderId, notes, getBody, bodiesVersion, sparks, again]);
+  }, [ready, token, storeFolderId, files, getBody, bodiesVersion, sparks, again]);
 }
 
 export { useEmbeddingWarmup, warmStore };

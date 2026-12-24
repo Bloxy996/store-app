@@ -130,16 +130,25 @@ async function sampleVideoFrames(blob) {
   return frames.length ? frames : null;
 }
 
+// Moves vectors to and from other devices: { pull(), push(kind, fileIds) },
+// set by sharedVectors.js. Neither throws.
+let sharing = null;
+const setMediaSharing = (next) => {
+  sharing = next;
+};
+
 // Makes sure every file has a saved vector, reading the ones that have none.
 // A file that cannot be fetched or decoded is skipped: its spark sorts last.
 // `onProgress({ label, done, total })`.
 async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
-  const missing = await runMediaJob('missing', { kind, fileIds: Array.from(new Set(fileIds)) });
+  const began = stops;
+  const ids = Array.from(new Set(fileIds));
+  await sharing?.pull();
+  const missing = await runMediaJob('missing', { kind, fileIds: ids });
   const label = kind === 'audio' ? 'Listening to clips' : kind === 'video' ? 'Watching videos' : 'Looking at pictures';
   let done = 0;
   let read = 0;
   let failed = 0;
-  const began = stops;
   onProgress({ label: missing.length ? `Loading the ${kind === 'audio' ? 'sound' : 'picture'} model` : label, done: 0, total: 0 });
   // Fetches run a few ahead of the model, which takes one file at a time.
   const fetches = new Map();
@@ -168,6 +177,8 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
     done += 1;
     onProgress({ label, done, total: missing.length });
   }
+  await sharing?.push(kind, ids);
+  if (stops !== began) throw new Error(CANCELLED);
 }
 
 // Scores image, audio or video sparks against typed words, outside the Sparks
@@ -177,4 +188,4 @@ async function rankMedia(kind, sparks, query, fetchBlob) {
   return runMediaJob('search', { kind, sparks, query });
 }
 
-export { rankMedia, COPY_FLOOR, readFiles, runMediaJob, cancelMediaJobs, sampleVideoFrames, videoSampleTimes };
+export { setMediaSharing, rankMedia, COPY_FLOOR, readFiles, runMediaJob, cancelMediaJobs, sampleVideoFrames, videoSampleTimes };
