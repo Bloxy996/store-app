@@ -11,22 +11,28 @@ const CANCELLED = 'Cancelled';
 // Video uses the same picture model, with a vector averaged across frames.
 const COPY_FLOOR = { image: 0.87, audio: 0.995, video: 0.87 };
 
-let worker = null;
+// Lane 0 does every job. The others are extra copies of the model that only
+// read files, started while several wait and ended afterwards.
+const LANES = (() => {
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  const phone = /Android|iPhone|iPad/i.test(nav.userAgent || '') || (nav.deviceMemory || 8) <= 4;
+  return Math.max(1, Math.min(phone ? 2 : 3, (nav.hardwareConcurrency || 2) - 1));
+})();
+const workers = [];
 let nextId = 1;
 const pending = new Map();
 let stops = 0; // counts Cancel presses, so work between worker jobs notices one
 
 function stopAll(message) {
   stops += 1;
-  if (worker) worker.terminate();
-  worker = null;
+  workers.splice(0).forEach((w) => w?.terminate());
   pending.forEach((job) => job.reject(new Error(message)));
   pending.clear();
 }
 
-function runMediaJob(op, args, onProgress = () => {}, transfer = []) {
-  if (!worker) {
-    worker = new Worker(new URL('./mediaWorker.js', import.meta.url), { type: 'module' });
+function runMediaJob(op, args, onProgress = () => {}, transfer = [], lane = 0) {
+  if (!workers[lane]) {
+    const worker = new Worker(new URL('./mediaWorker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       const job = pending.get(data.id);
       if (!job) return;
@@ -36,11 +42,12 @@ function runMediaJob(op, args, onProgress = () => {}, transfer = []) {
       else job.resolve(data.result);
     };
     worker.onerror = (e) => stopAll(e.message || 'The similarity worker failed to start');
+    workers[lane] = worker;
   }
   return new Promise((resolve, reject) => {
     const id = nextId++;
     pending.set(id, { resolve, reject, onProgress });
-    worker.postMessage({ id, op, ...args }, transfer);
+    workers[lane].postMessage({ id, op, ...args }, transfer);
   });
 }
 
@@ -137,48 +144,77 @@ const setMediaSharing = (next) => {
   sharing = next;
 };
 
+// Files being read now, so two jobs wanting one file share the reading.
+const reading = new Map();
+let readers = 0; // readFiles calls in progress
+
+async function readOne(kind, fileId, fetchBlob, lane) {
+  const input = await fetchBlob(fileId)
+    .then((blob) => (kind === 'audio' ? decodeClip(blob) : kind === 'video' ? sampleVideoFrames(blob) : blob))
+    .catch(() => null);
+  if (!input) return false;
+  const vector = await runMediaJob('read', { kind, fileId, input }, undefined, kind === 'audio' ? input.map((a) => a.buffer) : [], lane);
+  // Lane 0 also keeps it, for where it cannot be saved on the device.
+  if (lane) await runMediaJob('keep', { kind, fileId, vector });
+  return true;
+}
+
 // Makes sure every file has a saved vector, reading the ones that have none.
-// A file that cannot be fetched or decoded is skipped: its spark sorts last.
-// `onProgress({ label, done, total })`.
+// A file that cannot be fetched or decoded is skipped; resolves to the ids of
+// those. `onProgress({ label, done, total })`.
 async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
   const began = stops;
   const ids = Array.from(new Set(fileIds));
   await sharing?.pull();
   const missing = await runMediaJob('missing', { kind, fileIds: ids });
   const label = kind === 'audio' ? 'Listening to clips' : kind === 'video' ? 'Watching videos' : 'Looking at pictures';
+  const unread = new Set();
   let done = 0;
   let read = 0;
-  let failed = 0;
+  let next = 0;
+  let broken = null;
   onProgress({ label: missing.length ? `Loading the ${kind === 'audio' ? 'sound' : 'picture'} model` : label, done: 0, total: 0 });
-  // Fetches run a few ahead of the model, which takes one file at a time.
-  const fetches = new Map();
-  const fetchAt = (i) => {
-    if (i < missing.length && !fetches.has(i)) {
-      fetches.set(i, fetchBlob(missing[i]).then((blob) => (kind === 'audio' ? decodeClip(blob) : kind === 'video' ? sampleVideoFrames(blob) : blob)).catch(() => null));
-    }
-    return fetches.get(i);
-  };
-  for (let i = 0; i < missing.length; i++) {
-    for (let k = 1; k <= 3; k++) fetchAt(i + k);
-    const input = await fetchAt(i);
-    fetches.delete(i);
-    // Cancel pressed while a file was being fetched: no job was there to reject.
-    if (stops !== began) throw new Error(CANCELLED);
-    if (input) {
+  const lanes = [];
+  const take = async (lane) => {
+    while (next < missing.length && !broken) {
+      // Cancel pressed while a file was being fetched: no job was there to reject.
+      if (stops !== began) throw new Error(CANCELLED);
+      const fileId = missing[next++];
+      const key = `${kind}:${fileId}`;
       try {
-        await runMediaJob('read', { kind, fileId: missing[i], input }, undefined, kind === 'audio' ? input.map((a) => a.buffer) : []);
-        read += 1;
+        if (!reading.has(key)) reading.set(key, readOne(kind, fileId, fetchBlob, lane).finally(() => reading.delete(key)));
+        if (await reading.get(key)) read += 1;
+        else unread.add(fileId);
       } catch (err) {
         // One bad file is skipped; three failures with nothing read yet is the model not loading.
-        failed += 1;
-        if (err.message === CANCELLED || (!read && failed >= 3) || (!read && i === missing.length - 1)) throw err;
+        unread.add(fileId);
+        if (err.message === CANCELLED || (!read && (unread.size >= 3 || next === missing.length))) broken = err;
       }
+      done += 1;
+      onProgress({ label, done, total: missing.length });
+      // The other lanes wait for one read, so the model is downloaded once.
+      if (read && !lanes.length) for (let l = 1; l < Math.min(LANES, missing.length - next); l++) lanes.push(take(l));
     }
-    done += 1;
-    onProgress({ label, done, total: missing.length });
+  };
+  readers += 1;
+  try {
+    await take(0);
+    await Promise.all(lanes);
+  } finally {
+    readers -= 1;
+    if (!readers) workers.splice(1).forEach((w) => w?.terminate());
   }
+  if (broken) throw broken;
   await sharing?.push(kind, ids);
   if (stops !== began) throw new Error(CANCELLED);
+  return unread;
+}
+
+// Reads files just added, from the copies in hand, so a later sort or search
+// finds them done. Quiet: a failure only means they are read then.
+function readAhead(kind, fileIds, files) {
+  const blobs = new Map(fileIds.map((id, i) => [id, files[i]]));
+  readFiles(kind, fileIds, async (id) => blobs.get(id)).catch(() => {});
 }
 
 // Scores image, audio or video sparks against typed words, outside the Sparks
@@ -188,4 +224,4 @@ async function rankMedia(kind, sparks, query, fetchBlob) {
   return runMediaJob('search', { kind, sparks, query });
 }
 
-export { setMediaSharing, rankMedia, COPY_FLOOR, readFiles, runMediaJob, cancelMediaJobs, sampleVideoFrames, videoSampleTimes };
+export { setMediaSharing, readAhead, rankMedia, COPY_FLOOR, readFiles, runMediaJob, cancelMediaJobs, sampleVideoFrames, videoSampleTimes };

@@ -91,14 +91,30 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = 
     shared = got.filter(Boolean);
     waiting.forEach((f, i) => got[i] && taken.add(f.id));
   }
-  const { fresh, freshCount } = await runSimilarityJob('warm', { texts, shared }, undefined, shared);
+  // With no shared file yet, everything is packed at the end instead. With
+  // some, what the model reads is uploaded as it goes.
+  const first = !sharedFiles.length && !taken.size;
+  let held = [];
+  let heldCount = 0;
+  let uploads = Promise.resolve();
+  const flush = () => {
+    const buffers = held;
+    held = [];
+    heldCount = 0;
+    uploads = uploads.then(async () => (await upload(token, storeFolderId, buffers)).forEach((id) => taken.add(id))).then(() => saveTaken(storeFolderId, taken));
+    uploads.catch(() => {});
+  };
+  await runSimilarityJob('warm', { texts, shared }, ({ part, count }) => {
+    if (!part || first) return;
+    held.push(...part);
+    heldCount += count;
+    if (heldCount >= SHARE_MIN) flush();
+  }, shared);
   // Keep only ids that still exist, plus the ones just taken.
   const live = new Set(sharedFiles.map((f) => f.id));
   [...taken].forEach((id) => live.has(id) || uploadedHere.has(id) || taken.delete(id));
-  let made = [];
-  if (!sharedFiles.length && !taken.size) made = await upload(token, storeFolderId, await runSimilarityJob('pack', { texts: allTexts }));
-  else if (freshCount >= SHARE_MIN) made = await upload(token, storeFolderId, fresh);
-  made.forEach((id) => taken.add(id));
+  await uploads;
+  if (first) (await upload(token, storeFolderId, await runSimilarityJob('pack', { texts: allTexts }))).forEach((id) => taken.add(id));
   saveTaken(storeFolderId, taken);
 
   // Counted beyond the files a fresh copy itself needs, so a large store

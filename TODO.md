@@ -86,6 +86,15 @@ _(none)_
   3. Reload, then search by Meaning for something on a board or database:
      results appear without a long "Reading" step.
 
+- **Faster picture, sound and video reading.** (Build, tests and a stand-in
+  model; not timed, not run with real models.)
+  1. Add several pictures as sparks, wait a moment, then sort or run Similar:
+     there is little or no "Looking at pictures".
+  2. Sort many not-yet-read files on a computer: the count climbs faster
+     than one at a time.
+  3. Turn off the network mid-sort, then on: missed files are placed later,
+     not left in odd spots.
+
 - **Custom-only accent.** (Settings page checked in Chromium, dark theme.)
   1. Settings → Appearance has one color picker; warnings, highlights and
      music lanes follow the accent in both themes.

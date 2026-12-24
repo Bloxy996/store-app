@@ -11,7 +11,8 @@
 //   import  { fileId, entries }         -> saves a shared file's [key, vector]s
 //   unshared { fileIds }                -> [key, vector] of those no shared file holds
 //   shared  { keys, fileId }            -> notes that `fileId` now holds them
-//   read    { fileId, input }           -> saves one file's vector. input: Blob (image),
+//   keep    { fileId, vector }          -> saves a vector another copy read
+//   read    { fileId, input }           -> saves and returns one file's vector. input: Blob (image),
 //                                          [Float32Array] stretches (audio) or [Blob] frames (video)
 //   sort    { sparks }                  -> order (positions), similar ones together
 //   place   { sparks, freshCount }      -> order with the last freshCount placed among the others
@@ -180,6 +181,20 @@ function copies(vecs, floor, sizes) {
   return of;
 }
 
+// One reading at a time: the model cannot run two at once.
+let reading = Promise.resolve();
+function readFile(kind, fileId, input) {
+  const run = reading.then(async () => {
+    const vectors = [];
+    for (const part of kind === 'image' ? [input] : input) vectors.push(await readMedia(kind, part));
+    const vector = mean(vectors);
+    await save(keyOf(kind, fileId), vector);
+    return vector;
+  });
+  reading = run.catch(() => {});
+  return run;
+}
+
 self.onmessage = async ({ data }) => {
   const { id, op, kind } = data;
   try {
@@ -197,13 +212,9 @@ self.onmessage = async ({ data }) => {
       const keys = await filter(data.fileIds.map((f) => keyOf(kind, f)), async (k) => session.has(k) && !(await marked(`s:${k}`)));
       result = keys.map((k) => [k, session.get(k)]);
     } else if (op === 'shared') result = await shared(data.keys, data.fileId);
-    else if (op === 'read') {
-      const parts = kind === 'image' ? [data.input] : data.input;
-      const vectors = [];
-      for (const part of parts) vectors.push(await readMedia(kind, part));
-      await save(keyOf(kind, data.fileId), mean(vectors));
-      result = true;
-    } else if (op === 'sort') result = sortOrder(await sparkVectors(kind, data.sparks));
+    else if (op === 'read') result = await readFile(kind, data.fileId, data.input);
+    else if (op === 'keep') result = await save(keyOf(kind, data.fileId), data.vector);
+    else if (op === 'sort') result = sortOrder(await sparkVectors(kind, data.sparks));
     else if (op === 'place') result = placeOrder(await sparkVectors(kind, data.sparks), data.freshCount);
     else if (op === 'chain') {
       const vecs = await sparkVectors(kind, data.sparks);

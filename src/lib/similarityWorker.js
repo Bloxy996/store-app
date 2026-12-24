@@ -10,6 +10,8 @@ import { chainScores, lookupMatches, placeOrder, semanticScores, similarityScore
 import { spellcheckDocs, spellcheckPhrases } from './spellcheck.js';
 import { embed, helperFailed, notSaved, packShared, unpackShared } from './statementsEmbeddings.js';
 
+const WARM_BATCH = 200;
+
 self.onmessage = async ({ data }) => {
   if (data.helperError) return helperFailed(data.helperError, data.message);
   const { id, op } = data;
@@ -28,11 +30,16 @@ self.onmessage = async ({ data }) => {
     // Reads texts ahead of need, giving way to any other job. `shared` are
     // files of vectors saved by another device; the result's `fresh` are
     // such files for the texts the model had to read here.
+    // Each batch's `part` (what the model read) is posted as it is done, so
+    // it is shared even if the run is cut short.
     else if (op === 'warm') {
-      const fresh = [];
-      await embed(data.texts, (done, total) => onProgress('Reading the store', done, total), { background: true, shared: unpackShared(data.shared), fresh });
-      result = { fresh: await packShared(fresh), freshCount: fresh.length };
-      transfer = result.fresh;
+      const shared = unpackShared(data.shared);
+      for (let at = 0; at < data.texts.length; at += WARM_BATCH) {
+        const fresh = [];
+        await embed(data.texts.slice(at, at + WARM_BATCH), (done, total) => onProgress('Reading the store', done, total), { background: true, shared, fresh });
+        if (fresh.length) self.postMessage({ id, progress: { part: await packShared(fresh), count: fresh.length } });
+      }
+      result = true;
     } else if (op === 'unread') result = (await notSaved(data.texts)).length;
     else if (op === 'pack') {
       result = await packShared(data.texts);

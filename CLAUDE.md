@@ -259,7 +259,9 @@ frames per video) hands them to
 `lib/mediaWorker.js`, which runs CLIP (`Xenova/clip-vit-base-patch32`)
 for images and video frames, or CLAP (`Xenova/clap-htsat-unfused`) for
 audio through `lib/mediaModel.js`. It averages the frame vectors for a video and
-keeps one vector per file in IndexedDB (`store-media-vectors`, keyed by
+reads several files at once in up to
+three copies of the worker, and reads newly added files straight from the
+upload (`readAhead`). It keeps one vector per file in IndexedDB (`store-media-vectors`, keyed by
 model id and file id). A spark's vector is the mean of its files'.
 Devices share
 these vectors through write-once `.store/media-vectors-*.json` files

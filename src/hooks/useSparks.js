@@ -20,6 +20,7 @@ import {
   serializeSparkFile,
   SPARK_MAX_FILE_BYTES
 } from '../lib/sparkStore.js';
+import { readAhead } from '../lib/mediaSimilarity.js';
 
 // ---------------------------------------------------------------------------
 // Sparks — RAM-only, same "content lives in memory for the session, Drive
@@ -274,6 +275,11 @@ function useSparks(token, folder, sync) {
         // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
         const checked = dedupeCapture(sparksRef.current, newSparks);
         if (checked.added.length || checked.report.some((r) => r.action === 'replaced') || checked.updated) await persist([...checked.sparks, ...checked.added]);
+        // Read now, while the files are here, so sorts and searches needn't
+        // download them. Not in the small capture window, which closes.
+        if (!navigator.connection?.saveData && !new URLSearchParams(window.location.search).has('embed')) {
+          [['image', imageFileIds, imageFiles], ['audio', audioFileIds, audioFiles], ['video', videoFileIds, videoFiles]].forEach(([kind, ids, files]) => ids.length && readAhead(kind, ids, files));
+        }
         return { added: checked.added, report: checked.report };
       } catch (err) {
         setError(err.message || 'Failed to save spark');

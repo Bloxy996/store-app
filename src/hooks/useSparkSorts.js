@@ -14,7 +14,7 @@ import { SPARK_SORTS_FILE_NAME, parseSorts, planSort, renameSortCategory, sortIt
 // first and changes only its own sort.
 // `progress` is { id, label, done, total } while a sort is being ordered.
 // ---------------------------------------------------------------------------
-async function orderSort({ keep, fresh }, kind, token, onProgress) {
+async function orderSort({ keep, fresh }, kind, token, onProgress, unread) {
   const input = [...keep, ...fresh];
   const op = keep.length ? 'place' : 'sort';
   let ordered;
@@ -26,8 +26,14 @@ async function orderSort({ keep, fresh }, kind, token, onProgress) {
     if (ordered.length > 1) scores = await runSimilarityJob('chain', { texts: ordered.map((s) => s.text) }, onProgress);
   } else {
     const files = input.map((s) => mediaIds(kind, s));
-    if (input.length) await readFiles(kind, files.flat(), (id) => driveGetFileBlob(token, id), onProgress);
-    ordered = input.length ? (await runMediaJob(op, { kind, sparks: files, freshCount: fresh.length }, onProgress)).map((i) => input[i]) : [];
+    const missed = input.length ? await readFiles(kind, files.flat(), (id) => driveGetFileBlob(token, id), onProgress) : new Set();
+    // A new spark none of whose files could be read is left out, to be placed
+    // once they can, rather than saved in an arbitrary spot.
+    const bad = (s) => mediaIds(kind, s).every((id) => missed.has(id));
+    fresh.filter(bad).forEach((s) => unread.add(s.id));
+    const placed = fresh.filter((s) => !bad(s));
+    input.splice(keep.length, Infinity, ...placed);
+    ordered = input.length ? (await runMediaJob(op, { kind, sparks: input.map((s) => mediaIds(kind, s)), freshCount: placed.length }, onProgress)).map((i) => input[i]) : [];
     if (ordered.length > 1) scores = await runMediaJob('chain', { kind, sparks: ordered.map((s) => mediaIds(kind, s)) }, onProgress);
   }
   return sortItems(ordered, kind, scores);
@@ -45,15 +51,34 @@ function useSparkSorts({ token, sparks, ready, storeId, internalFiles, ensureSto
   const running = useRef(false);
   // Work that failed, so it isn't retried until something changes.
   const failed = useRef(new Set());
+  // Sparks whose files could not be read; tried again when the app comes
+  // back into view or online.
+  const unread = useRef(new Set());
   const store = useRef(storeId);
 
   useEffect(() => {
     store.current = storeId;
     fileId.current = null;
     failed.current = new Set();
+    unread.current = new Set();
     setSorts([]);
     setLoaded(false);
   }, [storeId]);
+
+  useEffect(() => {
+    const retry = () => {
+      if (document.visibilityState !== 'visible' || (!failed.current.size && !unread.current.size)) return;
+      failed.current = new Set();
+      unread.current = new Set();
+      setRound((n) => n + 1);
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      window.removeEventListener('online', retry);
+      document.removeEventListener('visibilitychange', retry);
+    };
+  }, []);
 
   const listed = internalFiles.find((f) => f.name === SPARK_SORTS_FILE_NAME)?.id;
   useEffect(() => {
@@ -97,7 +122,7 @@ function useSparkSorts({ token, sparks, ready, storeId, internalFiles, ensureSto
     let work = null;
     for (const sort of sorts) {
       for (const kind of sort.kinds) {
-        const plan = planSort(sort, kind, sparks);
+        const plan = planSort(sort, kind, unread.current.size ? sparks.filter((s) => !unread.current.has(s.id)) : sparks);
         if (!plan) continue;
         const key = `${sort.id}|${kind}|${[...plan.keep, ...plan.fresh].map((s) => s.id).join()}`;
         if (!failed.current.has(key)) work = { sort, kind, plan, key };
@@ -113,7 +138,7 @@ function useSparkSorts({ token, sparks, ready, storeId, internalFiles, ensureSto
     onProgress({ label: 'Sorting', done: 0, total: 0 });
     (async () => {
       try {
-        const items = await orderSort(plan, kind, token, onProgress);
+        const items = await orderSort(plan, kind, token, onProgress, unread.current);
         await update((list) => list.map((s) => (s.id === sort.id ? { ...s, order: { ...s.order, [kind]: items } } : s)));
       } catch (err) {
         // Cancel on another job stops the shared workers: just go again.
