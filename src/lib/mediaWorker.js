@@ -11,6 +11,7 @@
 //   import  { fileId, entries }         -> saves a shared file's [key, vector]s
 //   unshared { fileIds }                -> [key, vector] of those no shared file holds
 //   shared  { keys, fileId }            -> notes that `fileId` now holds them
+//   gpu                                 -> whether the model runs on the graphics chip
 //   keep    { fileId, vector }          -> saves a vector another copy read
 //   read    { fileId, input }           -> saves and returns one file's vector. input: Blob (image),
 //                                          [Float32Array] stretches (audio) or [Blob] frames (video)
@@ -20,7 +21,7 @@
 //   search  { sparks, query }           -> Float32Array of scores against a typed phrase
 //   copies  { sparks, floor }           -> for each spark, the position of the earlier
 //                                          spark it is a copy of, or -1
-import { modelId, readMedia, readWords } from './mediaModel.js';
+import { modelId, readMedia, readWords, usingGpu } from './mediaModel.js';
 
 const DB_NAME = 'store-media-vectors';
 const DB_STORE = 'vectors';
@@ -212,6 +213,7 @@ self.onmessage = async ({ data }) => {
       const keys = await filter(data.fileIds.map((f) => keyOf(kind, f)), async (k) => session.has(k) && !(await marked(`s:${k}`)));
       result = keys.map((k) => [k, session.get(k)]);
     } else if (op === 'shared') result = await shared(data.keys, data.fileId);
+    else if (op === 'gpu') result = await usingGpu();
     else if (op === 'read') result = await readFile(kind, data.fileId, data.input);
     else if (op === 'keep') result = await save(keyOf(kind, data.fileId), data.vector);
     else if (op === 'sort') result = sortOrder(await sparkVectors(kind, data.sparks));

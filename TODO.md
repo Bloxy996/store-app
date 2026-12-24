@@ -86,6 +86,18 @@ _(none)_
   3. Reload, then search by Meaning for something on a board or database:
      results appear without a long "Reading" step.
 
+- **Graphics chip (WebGPU) for the models.** (Branch `claude/webgpu`.
+  Build and tests; tiny stand-in text and picture models load and run
+  on the CPU path in Chromium, including fallback from a failed graphics
+  chip. No real model and no real graphics chip has run it.)
+  1. In Chrome on a computer, sort some pictures not read before. DevTools
+     Network shows `*_fp16.onnx` downloads and reading is faster.
+  2. Search by Meaning, and Similar on audio and video sparks, give sensible
+     results (compare with the live site).
+  3. On a phone or browser without WebGPU, everything still works.
+  4. Dedupe on pictures still finds copies, including ones first read on a
+     device without WebGPU.
+
 - **Faster picture, sound and video reading.** (Build, tests and a stand-in
   model; not timed, not run with real models.)
   1. Add several pictures as sparks, wait a moment, then sort or run Similar:

@@ -16,7 +16,7 @@
 //     1 = identical" ratios but are NOT numerically identical, so
 //     DEFAULT_WEIGHTS below were adjusted slightly for the new scale (see
 //     this file's README note in server/README.md's replacement).
-//   - Embeddings come from @xenova/transformers running
+//   - Embeddings come from @huggingface/transformers running
 //     snowflake-arctic-embed-s in-browser, with its cosines stretched to
 //     0..1 (phraseCloseness) — see statementsEmbeddings.js.
 //

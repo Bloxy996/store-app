@@ -5,9 +5,9 @@
 // Loaded on first use, in lib/mediaWorker.js only; the words half only when
 // a phrase is searched. Files come from the site when the build published
 // them (scripts/fetch-model.mjs lists the same ids), else huggingface.co.
-import { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, ClapAudioModelWithProjection, ClapTextModelWithProjection, RawImage } from '@xenova/transformers';
+import { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, ClapAudioModelWithProjection, ClapTextModelWithProjection, RawImage } from '@huggingface/transformers';
 
-import { openModel } from './embedModel.js';
+import { numbers, openModel, runOn, usingGpu } from './embedModel.js';
 
 const MODELS = {
   image: { id: 'Xenova/clip-vit-base-patch32', Reader: CLIPVisionModelWithProjection, Words: CLIPTextModelWithProjection, out: 'image_embeds' },
@@ -24,16 +24,18 @@ function once(key, load) {
   return loaded.get(key);
 }
 
+const readerKey = (kind) => `${kind}:reader`;
 const reader = (kind) =>
-  once(`${kind}:reader`, () => {
+  once(readerKey(kind), () => {
     const { id, Reader } = MODELS[kind];
-    return openModel(id, async () => ({ processor: await AutoProcessor.from_pretrained(id), model: await Reader.from_pretrained(id) }));
+    return openModel(id, async (options) => ({ processor: await AutoProcessor.from_pretrained(id), model: await Reader.from_pretrained(id, options) }));
   });
 
+const wordsKey = (kind) => `${kind}:words`;
 const words = (kind) =>
-  once(`${kind}:words`, () => {
+  once(wordsKey(kind), () => {
     const { id, Words } = MODELS[kind];
-    return openModel(id, async () => ({ tokenizer: await AutoTokenizer.from_pretrained(id), model: await Words.from_pretrained(id) }));
+    return openModel(id, async (options) => ({ tokenizer: await AutoTokenizer.from_pretrained(id), model: await Words.from_pretrained(id, options) }));
   });
 
 function unit(data) {
@@ -49,17 +51,21 @@ function unit(data) {
 // Float32Array, mono at AUDIO_RATE, at most 10 seconds).
 async function readMedia(kind, input) {
   const key = modelKind(kind);
-  const { processor, model } = await reader(key);
-  const inputs = await processor(key === 'image' ? await RawImage.fromBlob(input) : input);
-  return unit((await model(inputs))[MODELS[key].out].data);
+  const { value } = await runOn(() => reader(key), () => loaded.delete(readerKey(key)), async ({ processor, model }) => {
+    const inputs = await processor(key === 'image' ? await RawImage.fromBlob(input) : input);
+    return numbers((await model(inputs))[MODELS[key].out]);
+  });
+  return unit(value);
 }
 
 // The vector of a typed phrase, comparable with readMedia's of that kind.
 async function readWords(kind, text) {
-  const { tokenizer, model } = await words(modelKind(kind));
-  return unit((await model(tokenizer([text], { padding: true, truncation: true }))).text_embeds.data);
+  const key = modelKind(kind);
+  const { value } = await runOn(() => words(key), () => loaded.delete(wordsKey(key)), async ({ tokenizer, model }) =>
+    numbers((await model(tokenizer([text], { padding: true, truncation: true }))).text_embeds));
+  return unit(value);
 }
 
 const modelId = (kind) => MODELS[modelKind(kind)].id;
 
-export { AUDIO_RATE, modelId, readMedia, readWords };
+export { AUDIO_RATE, modelId, readMedia, readWords, usingGpu };

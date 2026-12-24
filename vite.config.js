@@ -140,7 +140,7 @@ export default defineConfig({
         // API responses or note bodies.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         // Default is 2 MiB. Every chunk is precached, including the
-        // lazy views and the workers (@xenova/transformers), so the whole
+        // lazy views and the workers (@huggingface/transformers), so the whole
         // app keeps working offline once the shell is cached.
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: `${base}index.html`,

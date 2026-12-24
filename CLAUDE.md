@@ -32,7 +32,7 @@ caching, or anything else that's a better fit there than in the browser.
   similarity/spellcheck (sentence-transformers/torch) — that's gone; the
   Statements spark category (3.9) now runs entirely client-side instead
   (`lib/statementsEngine.js`, `lib/statementsEmbeddings.js`,
-  `lib/similarityWorker.js` — `@xenova/transformers` running
+  `lib/similarityWorker.js` — `@huggingface/transformers` running
   snowflake-arctic-embed-s as an ONNX build in a Web Worker (the one
   meaning model for Sparks and Chat; a retrieval model, so questions get
   a prefix and phrase scores are stretched, see
@@ -47,7 +47,12 @@ caching, or anything else that's a better fit there than in the browser.
   `node_modules/.cache/store-models`) so the site serves them itself;
   `vite.config.js`'s `__HOSTED_MODEL__` tells `lib/embedModel.js` what
   was published. It uses that copy first, and huggingface.co / jsDelivr
-  when the build could not fetch it or it fails to load. `@xenova/transformers` is
+  when the build could not fetch it or it fails to load. Where WebGPU has
+  `shader-f16`, the models run on the graphics chip from fp16 files fetched
+  from huggingface.co (not published: too big for Pages), falling back to
+  the 8-bit CPU files on any failure (`embedModel.js`'s `openModel`/`runOn`);
+  one model copy then, not several. `.npmrc` skips onnxruntime-node's CUDA
+  download (server-side package, unused). The library is
   only in the worker's own chunk, not the main bundle. This backend has no
   compute-heavy route anymore, and no reason to reach for Python again
   unless something genuinely needs a library with no JS/browser

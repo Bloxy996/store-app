@@ -175,6 +175,7 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
   let broken = null;
   onProgress({ label: missing.length ? `Loading the ${kind === 'audio' ? 'sound' : 'picture'} model` : label, done: 0, total: 0 });
   const lanes = [];
+  let spread = false;
   const take = async (lane) => {
     while (next < missing.length && !broken) {
       // Cancel pressed while a file was being fetched: no job was there to reject.
@@ -193,7 +194,12 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
       done += 1;
       onProgress({ label, done, total: missing.length });
       // The other lanes wait for one read, so the model is downloaded once.
-      if (read && !lanes.length) for (let l = 1; l < Math.min(LANES, missing.length - next); l++) lanes.push(take(l));
+      // On the graphics chip one copy is enough: they would only share it.
+      if (read && !lane && !spread && next < missing.length) {
+        spread = true;
+        const count = (await runMediaJob('gpu', { kind })) ? 1 : Math.min(LANES, missing.length - next);
+        for (let l = 1; l < count; l++) lanes.push(take(l));
+      }
     }
   };
   readers += 1;

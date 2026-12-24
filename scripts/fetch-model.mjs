@@ -1,5 +1,5 @@
-// Runs before `vite build`: puts the models' files and the ONNX
-// runtime's .wasm files under public/ so the site serves them itself
+// Runs before `vite build`: puts the models' 8-bit files and the ONNX
+// runtime's files under public/ so the site serves them itself
 // (some networks block huggingface.co). public/models/manifest.json records
 // what is there; vite.config.js hands it to lib/embedModel.js, which otherwise loads from
 // huggingface.co / jsDelivr as before, so this never fails a build.
@@ -20,7 +20,7 @@ const MODELS = [
 ];
 const cacheRoot = join(root, 'node_modules/.cache/store-models');
 const outDir = join(root, 'public/models');
-const ortSrc = join(root, 'node_modules/@xenova/transformers/dist');
+const ortSrc = join(root, 'node_modules/onnxruntime-web/dist');
 const ortOut = join(root, 'public/ort');
 
 const exists = (p) => stat(p).then((s) => s.size > 0, () => false);
@@ -57,7 +57,8 @@ for (const { id, files } of MODELS) {
   }
 }
 try {
-  const wasm = (await readdir(ortSrc)).filter((n) => n.endsWith('.wasm'));
+  // The builds the library asks for (lib/embedModel.js), each with its loader.
+  const wasm = (await readdir(ortSrc)).filter((n) => /^ort-wasm-simd-threaded(\.asyncify)?\.(wasm|mjs)$/.test(n));
   if (!wasm.length) throw new Error('no .wasm files found');
   await copyAll(wasm, ortSrc, ortOut);
   manifest.ort = true;

@@ -2,7 +2,7 @@
 // The one in-browser meaning model behind both Sparks (Sort, Place, Similar,
 // Lookup, similar-while-typing) and Chat's passage search:
 // Snowflake/snowflake-arctic-embed-s, an ONNX build run by
-// @xenova/transformers in the similarity worker. Picked over
+// @huggingface/transformers in the similarity worker. Picked over
 // all-MiniLM-L6-v2 after a test on a real store: it finds the passage that
 // answers a reworded question more often, at the same speed.
 //
@@ -15,7 +15,7 @@
 //     expect unrelated phrases near 0.
 //
 // Model weights are fetched from Hugging Face's CDN on first use and cached
-// by @xenova/transformers in the browser's Cache Storage, so first use
+// by @huggingface/transformers in the browser's Cache Storage, so first use
 // needs network once.
 //
 // The model itself runs in helper workers (lib/embedWorker.js, started by
@@ -108,6 +108,7 @@ let idleTimer = null;
 // Set once one copy has read something, so the model is downloaded: the
 // other copies wait for that instead of each downloading it at once.
 let modelLoaded = false;
+let onGpu = false;
 // Copies of the model: one per spare core, fewer on a device short of memory.
 const MAX_HELPERS = Math.max(1, Math.min(4, (self.navigator?.hardwareConcurrency || 2) - 1, (self.navigator?.deviceMemory || 8) <= 4 ? 2 : 4));
 const GROUP_CHARS = 800;
@@ -167,7 +168,8 @@ function startHelper() {
 
 // Starts as many copies as the waiting work justifies and sets them going.
 function staff() {
-  const wanted = modelLoaded ? Math.min(MAX_HELPERS, Math.max(1, Math.ceil(groups.length / 4))) : 1;
+  // Copies on the graphics chip would only share it, so one is enough.
+  const wanted = modelLoaded && !onGpu ? Math.min(MAX_HELPERS, Math.max(1, Math.ceil(groups.length / 4))) : 1;
   while (helpers.length < wanted) startHelper();
   helpers.forEach((h) => work(h));
 }
@@ -199,6 +201,7 @@ async function work(helper) {
       if (!helpers.length) groups.splice(0).forEach((g) => fail(g, reply.error));
       return;
     }
+    onGpu = !!reply.onGpu;
     const width = reply.data.length / group.texts.length;
     group.texts.forEach((t, k) => embeddingCache.set(t, reply.data.slice(k * width, (k + 1) * width)));
     await writeStored(group.texts);
