@@ -7,6 +7,10 @@ import { isPhone } from './device.js';
 // The library keeps its own browser cache of the downloaded weights.
 env.allowLocalModels = false;
 env.useBrowserCache = true;
+// A dropped connection is only "Failed to fetch"; say what was being fetched.
+const plainFetch = env.fetch;
+env.fetch = (url, options) =>
+  plainFetch(url, options).catch((err) => Promise.reject(new Error(`${err.message}: ${url}`)));
 
 const HUB = { remoteHost: env.remoteHost, remotePathTemplate: env.remotePathTemplate };
 const SITE = new URL(import.meta.env.BASE_URL, self.location.href).href;
@@ -66,16 +70,22 @@ function openModel(model, open, cpuOnly = false) {
       }
     }
     const options = { device: 'wasm', dtype: 'q8' };
+    let siteError = '';
     if ((HOSTED.models || []).includes(model)) {
       try {
         locate(true);
         return { loaded: await open(options), onGpu: false };
-      } catch {
-        // fall through to huggingface.co
+      } catch (err) {
+        siteError = err?.message || String(err); // then try huggingface.co
       }
     }
     locate(false);
-    return { loaded: await open(options), onGpu: false };
+    try {
+      return { loaded: await open(options), onGpu: false };
+    } catch (err) {
+      if (!siteError) throw err;
+      throw new Error(`Could not load the model. From this site: ${siteError}. From huggingface.co: ${err?.message || err}`);
+    }
   };
   const result = opening.then(run, run);
   opening = result.catch(() => {});
