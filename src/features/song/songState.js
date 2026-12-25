@@ -85,7 +85,9 @@ const AUTOMATION = {
 };
 const automationDefault = (key, clip) => clip?.[key] ?? AUTOMATION[key][2];
 
-function parseAutomation(raw) {
+// `keepEmpty`: a clip's empty curve means "no ramp here", overriding one its
+// segment carries.
+function parseAutomation(raw, keepEmpty = false) {
   const curves = {};
   for (const [key, [min, max]] of Object.entries(AUTOMATION)) {
     if (!Array.isArray(raw?.[key])) continue;
@@ -94,7 +96,7 @@ function parseAutomation(raw) {
       if (!Number.isFinite(point?.t) || !Number.isFinite(point.v)) continue;
       points.set(num(point.t, 0, 0, 1), num(point.v, min, min, max));
     }
-    if (points.size) curves[key] = [...points].sort(([a], [b]) => a - b).map(([t, v]) => ({ t, v }));
+    if (points.size || (keepEmpty && !raw[key].length)) curves[key] = [...points].sort(([a], [b]) => a - b).map(([t, v]) => ({ t, v }));
   }
   return curves;
 }
@@ -130,7 +132,8 @@ function parsePattern(p, instrumentIds = INSTRUMENTS) {
       const pitch = p.instrument.startsWith('sample-') ? Math.round(num(n.pitch, DEFAULT_ROOT_PITCH, ...SAMPLE_PITCH_RANGE)) : n.pitch;
       return { step, len: Math.round(num(n.len, 1, 1, steps - step)), pitch, vel: num(n.vel, 0.8, 0.05, 1) };
     });
-  return { id: p.id, name: String(p.name || 'Pattern'), instrument: p.instrument, bars, notes, ...(p.synth && { synth: parseSynth(p.synth) }) };
+  const automation = parseAutomation(p.automation);
+  return { id: p.id, name: String(p.name || 'Pattern'), instrument: p.instrument, bars, notes, ...(p.synth && { synth: parseSynth(p.synth) }), ...(Object.keys(automation).length && { automation }) };
 }
 
 // Always returns a valid document, whatever the text.
@@ -151,7 +154,7 @@ function parseSong(text) {
   const clips = (Array.isArray(raw.clips) ? raw.clips : [])
     .filter((c) => c && typeof c.id === 'string' && (ids.has(c.patternId) || (typeof c.segmentId === 'string' && c.segmentId)))
     .map((c) => {
-      const automation = parseAutomation(c.automation);
+      const automation = parseAutomation(c.automation, true);
       const snapshot = c.segmentId && parsePattern({ ...c.snapshot, id: c.segmentId });
       return {
         id: c.id,
@@ -197,7 +200,10 @@ function speedWarp(points) {
   };
 }
 
-const clipBars = (clip, pattern) => (pattern?.bars ?? 0) * clip.repeat * speedWarp(clip.automation?.speed)(1);
+// The ramps a placement plays: its segment's own, each replaced by the
+// clip's where the clip has one.
+const clipRamps = (clip, pattern) => ({ ...pattern?.automation, ...clip.automation });
+const clipBars = (clip, pattern) => (pattern?.bars ?? 0) * clip.repeat * speedWarp(clipRamps(clip, pattern).speed)(1);
 
 // Length of the arrangement in bars (0 when nothing is placed).
 function songBars(doc, segmentsById) {
@@ -217,7 +223,9 @@ function scheduleSong(doc, segmentsById) {
     if (!p) return;
     const steps = p.bars * STEPS_PER_BAR;
     const total = steps * c.repeat;
-    const warp = speedWarp(c.automation?.speed);
+    const ramps = clipRamps(c, p);
+    const warped = !!ramps.speed?.length;
+    const warp = speedWarp(ramps.speed);
     for (let r = 0; r < c.repeat; r += 1) {
       p.notes.forEach((n) => {
         const from = (r * steps + n.step) / total;
@@ -226,7 +234,7 @@ function scheduleSong(doc, segmentsById) {
         const automation = {};
         const values = {};
         for (const key of ['volume', 'reverb', 'detune', 'cutoff']) {
-          const points = c.automation?.[key];
+          const points = ramps[key];
           if (!points?.length) continue;
           const at = (t) => evaluateCurve(points, t, automationDefault(key, c));
           values[key] = at(from);
@@ -236,8 +244,8 @@ function scheduleSong(doc, segmentsById) {
           ];
         }
         out.push({
-          step: c.bar * STEPS_PER_BAR + (c.automation?.speed ? start * total : r * steps + n.step),
-          len: c.automation?.speed ? (warp(to) - start) * total : n.len,
+          step: c.bar * STEPS_PER_BAR + (warped ? start * total : r * steps + n.step),
+          len: warped ? (warp(to) - start) * total : n.len,
           pitch: p.instrument === 'drums' ? n.pitch : n.pitch + c.transpose,
           vel: n.vel,
           instrument: p.instrument,
@@ -253,12 +261,14 @@ function scheduleSong(doc, segmentsById) {
   return out.sort((a, b) => a.step - b.step);
 }
 
-// One pattern on its own, for auditioning it in the pattern editor.
+// One pattern on its own, for auditioning it, with any ramps it carries.
 function schedulePattern(pattern) {
+  if (pattern.automation) return scheduleSong({ patterns: [pattern], clips: [{ patternId: pattern.id, bar: 0, repeat: 1, volume: 0.8, reverb: 0, transpose: 0 }] });
   return pattern.notes
     .map((n) => ({ step: n.step, len: n.len, pitch: n.pitch, vel: n.vel, instrument: pattern.instrument, volume: 0.8, reverb: 0, ...(pattern.synth && { synth: pattern.synth }) }))
     .sort((a, b) => a.step - b.step);
 }
+const patternSteps = (pattern) => clipBars({ repeat: 1 }, pattern) * STEPS_PER_BAR;
 
 // Standard MIDI file (format 1, 96 ticks per quarter note): one track per
 // built-in instrument, drums on channel 10 and samples on a separate piano track.
@@ -459,4 +469,4 @@ function midiToSong(bytes) {
   return doc;
 }
 
-export { songToMidi, midiToSong, DEFAULT_SYNTH, STEPS_PER_BAR, INSTRUMENTS, INSTRUMENT_LABELS, DRUMS, PITCH_RANGE, SYNTH_WAVES, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, SAMPLE_PITCH_RANGE, DEFAULT_ROOT_PITCH, sampleBytes, pitchName, isBlackKey, emptySong, parseSong, parsePattern, parseSynth, AUTOMATION, automationDefault, parseAutomation, evaluateCurve, resolveClip, clipBars, songBars, stepSeconds, scheduleSong, schedulePattern };
+export { songToMidi, midiToSong, DEFAULT_SYNTH, STEPS_PER_BAR, INSTRUMENTS, INSTRUMENT_LABELS, DRUMS, PITCH_RANGE, SYNTH_WAVES, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, SAMPLE_PITCH_RANGE, DEFAULT_ROOT_PITCH, sampleBytes, pitchName, isBlackKey, emptySong, parseSong, parsePattern, parseSynth, AUTOMATION, automationDefault, parseAutomation, evaluateCurve, resolveClip, clipRamps, clipBars, songBars, stepSeconds, scheduleSong, schedulePattern, patternSteps };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MAX_BARS, emptySong, evaluateCurve, midiToSong, parseAutomation, parseSong, scheduleSong, songBars, songToMidi } from './songState.js';
+import { MAX_BARS, emptySong, evaluateCurve, midiToSong, parseAutomation, parsePattern, parseSong, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 
 test('validates, clamps and interpolates automation with constant end values', () => {
   const { volume, speed, detune, cutoff } = parseAutomation({
@@ -162,4 +162,14 @@ test('rejects truncated files, events, and invalid running status', () => {
   assert.throws(() => midiToSong(midi(0, [[0, 0x90, 60]])), /truncated MIDI/i);
   assert.throws(() => midiToSong(midi(0, [[0, 0x90, 60, 1]])), /missing end-of-track/i);
   assert.throws(() => midiToSong(midi(0, [[0, 60, 1, ...end]])), /invalid MIDI running status/i);
+});
+
+test('a segment\'s ramps play alone and in a clip, unless the clip replaces them', () => {
+  const pattern = parsePattern({ id: 's', instrument: 'piano', bars: 1, notes: [{ step: 0, len: 4, pitch: 60 }], automation: { volume: [{ t: 0, v: 0.2 }, { t: 1, v: 0.2 }] } });
+  assert.equal(schedulePattern(pattern)[0].volume, 0.2);
+  const clip = { id: 'c', segmentId: 's', lane: 0, bar: 0, repeat: 1, volume: 0.8, reverb: 0, transpose: 0 };
+  const play = (automation) => scheduleSong(parseSong(JSON.stringify({ clips: [{ ...clip, automation }] })), new Map([['s', pattern]]))[0].volume;
+  assert.equal(play(undefined), 0.2);
+  assert.equal(play({ volume: [{ t: 0, v: 1 }] }), 1);
+  assert.equal(play({ volume: [] }), 0.8);
 });
