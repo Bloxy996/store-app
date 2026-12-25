@@ -53,11 +53,11 @@ const dropGpu = () => {
 // files run on the processor, from the site's copy first and huggingface.co
 // when there is none or it fails to load. One at a time per worker, since
 // where to load from is a setting of the library. Resolves to
-// { loaded, onGpu }.
+// { loaded, onGpu }. `cpuOnly` keeps it off the graphics chip.
 let opening = Promise.resolve();
-function openModel(model, open) {
+function openModel(model, open, cpuOnly = false) {
   const run = async () => {
-    if (await usingGpu()) {
+    if (!cpuOnly && (await usingGpu())) {
       try {
         locate(false);
         return { loaded: await open({ device: 'webgpu', dtype: 'fp16' }), onGpu: true };

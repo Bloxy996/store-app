@@ -7,6 +7,7 @@
 // them (scripts/fetch-model.mjs lists the same ids), else huggingface.co.
 import { AutoProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, ClapAudioModelWithProjection, ClapTextModelWithProjection, RawImage } from '@huggingface/transformers';
 
+import { isPhone } from './device.js';
 import { numbers, openModel, runOn, usingGpu } from './embedModel.js';
 
 const MODELS = {
@@ -32,11 +33,21 @@ const reader = (kind) =>
   });
 
 const wordsKey = (kind) => `${kind}:words`;
+// A phrase is one quick run, so this half stays on the processor.
 const words = (kind) =>
   once(wordsKey(kind), () => {
     const { id, Words } = MODELS[kind];
-    return openModel(id, async (options) => ({ tokenizer: await AutoTokenizer.from_pretrained(id), model: await Words.from_pretrained(id, options) }));
+    return openModel(id, async (options) => ({ tokenizer: await AutoTokenizer.from_pretrained(id), model: await Words.from_pretrained(id, options) }), true);
   });
+
+// A phone cannot hold both halves: the reader goes before the words load.
+async function freeReaders() {
+  for (const [key, load] of loaded) {
+    if (!key.endsWith(':reader')) continue;
+    loaded.delete(key);
+    await load.then(({ loaded: half }) => half.model.dispose()).catch(() => {});
+  }
+}
 
 function unit(data) {
   const v = Float32Array.from(data);
@@ -61,9 +72,10 @@ async function readMedia(kind, input) {
 // The vector of a typed phrase, comparable with readMedia's of that kind.
 async function readWords(kind, text) {
   const key = modelKind(kind);
-  const { value } = await runOn(() => words(key), () => loaded.delete(wordsKey(key)), async ({ tokenizer, model }) =>
-    numbers((await model(tokenizer([text], { padding: true, truncation: true }))).text_embeds));
-  return unit(value);
+  if (isPhone) await freeReaders();
+  const { loaded: half } = await words(key);
+  const { tokenizer, model } = half;
+  return unit(numbers((await model(tokenizer([text], { padding: true, truncation: true }))).text_embeds));
 }
 
 const modelId = (kind) => MODELS[modelKind(kind)].id;
