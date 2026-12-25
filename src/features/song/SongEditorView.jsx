@@ -8,7 +8,7 @@ import { createSongAudio, decodeSample } from './songAudio.js';
 import { AutomationCurveEditor, AutomationPreview } from './AutomationCurveEditor.jsx';
 import { SegmentPicker } from './SegmentsView.jsx';
 import { copyNotes, isScalePitch, legatoNotes, moveNotes, notesInBox, pasteNotes, removeNotes, resizeNotes, setNoteVelocity, velocityBarSlots } from './songNoteEdits.js';
-import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, isBlackKey, midiToSong, parsePattern, parseSong, pitchName, resolveClip, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
+import { DEFAULT_ROOT_PITCH, DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, MAX_REPEAT, MAX_SAMPLE_BYTES, PITCH_RANGE, SAMPLE_PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, clipBars, clipRamps, isBlackKey, midiToSong, parsePattern, parseSong, pitchName, resolveClip, sampleBytes, schedulePattern, scheduleSong, songBars, songToMidi } from './songState.js';
 import { encodeSample, useSongSamples } from './useSongSamples.js';
 import '../diagram/diagram.css';
 import './song.css';
@@ -856,7 +856,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
                 style={{ left: c.bar * BAR_W, top: c.lane * LANE_H, width: Math.max(12, (p ? clipBars(c, p) : 1) * BAR_W), height: LANE_H, opacity: 0.45 + c.volume * 0.55, backgroundSize: `${clipBars({ ...c, repeat: 1 }, p) * BAR_W}px 100%` }}
                 title={`${p?.name || 'Unavailable segment'} × ${c.repeat}`}
               >
-                <AutomationPreview clip={c} />
+                <AutomationPreview clip={c} ramps={clipRamps(c, p)} />
                 <span>{p?.name || 'Unavailable segment'}{c.repeat > 1 ? ` ×${c.repeat}` : ''}</span>
                 {p && <i data-resize="1" title="Drag to repeat" />}
               </div>
@@ -887,7 +887,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
           </button>
         </div>
       )}
-      {clip && clipPattern && <AutomationCurveEditor key={clip.id} clip={clip} onChange={(automation) => setClip(clip.id, { automation })} />}
+      {clip && clipPattern && <AutomationCurveEditor key={clip.id} clip={clip} ramps={clipRamps(clip, clipPattern)} defaults={clipPattern.automation} onChange={(automation) => setClip(clip.id, { automation })} />}
 
       <div className="song-strip song-patterns" data-song-edit-scope="pattern">
         {doc.patterns.map((p) => (

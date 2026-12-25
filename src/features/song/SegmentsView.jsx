@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { sortSegments } from '../../lib/segmentSound.js';
 import { segmentChanges } from '../../lib/segmentStore.js';
 import { newId } from '../diagram/useDiagram.js';
+import { AutomationCurveEditor } from './AutomationCurveEditor.jsx';
 import { createSongAudio } from './songAudio.js';
-import { DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, pitchName, schedulePattern } from './songState.js';
+import { DEFAULT_SYNTH, DRUMS, INSTRUMENTS, INSTRUMENT_LABELS, MAX_BARS, PITCH_RANGE, STEPS_PER_BAR, SYNTH_WAVES, patternSteps, pitchName, schedulePattern } from './songState.js';
 import './segments.css';
 
 const SORTS = { name: 'Name', recent: 'Recent', sound: 'Sound (similar together)', similar: 'Similar to selected', brightness: 'Brightness (pitch)', energy: 'Energy (density)' };
@@ -134,7 +135,7 @@ function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
       <button className="ui-btn" disabled={!draft.notes.length && !playing} onClick={() => {
         if (playing) audio.stop();
         else {
-          audio.play({ bpm: 110, totalSteps: draft.bars * STEPS_PER_BAR, notes: schedulePattern(draft), synth, onEnd: () => setPlaying(false) });
+          audio.play({ bpm: 110, totalSteps: patternSteps(draft), notes: schedulePattern(draft), synth, onEnd: () => setPlaying(false) });
           setPlaying(true);
         }
       }}>{playing ? 'Stop' : 'Play segment'}</button>
@@ -158,6 +159,8 @@ function SegmentEditor({ item, onSave, onDelete, onDuplicate, busy }) {
     </div>}
     <SegmentGrid item={draft} onNotes={(notes) => update({ notes })} onPitch={(pitch) => audio.preview({ instrument: draft.instrument, pitch }, synth)} />
     <small>Click to add or remove notes. Drag pitched notes to set their length.</small>
+    <AutomationCurveEditor title="Segment ramps" clip={{ volume: 0.8, reverb: 0, automation: draft.automation }}
+      onChange={(next) => update({ automation: Object.keys(next).length || item.automation ? next : undefined })} />
   </div>;
 }
 

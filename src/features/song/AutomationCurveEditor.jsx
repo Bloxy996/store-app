@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { AUTOMATION, automationDefault, evaluateCurve, parseAutomation } from './songState.js';
+import './song.css';
 
 const LABELS = { volume: 'Volume', speed: 'Speed', reverb: 'Reverb', detune: 'Detune', cutoff: 'Cutoff' };
 const PRESETS = { Swell: [0, 1, 0], 'Fade in': [0, 1], 'Fade out': [1, 0], 'Ramp up': [0.25, 0.75], 'Ramp down': [0.75, 0.25] };
@@ -9,24 +10,30 @@ const format = (key, v) => key === 'speed' ? `${Number(v.toFixed(2))}×` : key =
 const path = (points, fallback, min, max, w, h) => [{ t: 0, v: evaluateCurve(points, 0, fallback) }, ...points, { t: 1, v: evaluateCurve(points, 1, fallback) }]
   .map(({ t, v }) => `${t * w},${ordinate(v, min, max) * h}`).join(' ');
 
-function AutomationPreview({ clip }) {
-  const key = Object.keys(LABELS).find((k) => clip.automation?.[k]?.length);
+function AutomationPreview({ clip, ramps }) {
+  const key = Object.keys(LABELS).find((k) => ramps[k]?.length);
   if (!key) return null;
   const [min, max] = AUTOMATION[key];
   return <svg aria-hidden="true" className="song-curve-preview" viewBox="0 0 100 20" preserveAspectRatio="none">
-    <polyline points={path(clip.automation[key], automationDefault(key, clip), min, max, 100, 20)} />
+    <polyline points={path(ramps[key], automationDefault(key, clip), min, max, 100, 20)} />
   </svg>;
 }
 
-function AutomationCurveEditor({ clip, onChange }) {
+// Edits the ramps of a placed clip, or of a segment itself. `ramps` is what
+// plays now; `defaults` are the ramps of the segment a clip places, which the
+// clip follows until a curve is changed here.
+function AutomationCurveEditor({ clip, ramps = clip.automation || {}, defaults, title = 'Clip automation', onChange }) {
   const [key, setKey] = useState('volume');
   const [draft, setDraft] = useState(null);
   const gesture = useRef(null);
   const [min, max] = AUTOMATION[key];
   const fallback = automationDefault(key, clip);
-  const points = clip.automation?.[key] || [];
+  const points = ramps[key] || [];
   const visible = draft || points;
-  const save = (next) => onChange(parseAutomation({ ...clip.automation, [key]: next }));
+  const save = (next) => onChange(parseAutomation({ ...clip.automation, [key]: next.length || defaults?.[key] ? next : undefined }, true));
+  const inherited = !!defaults?.[key] && !clip.automation?.[key];
+  // Back to the segment's curve, or to none where it has none.
+  const reset = () => onChange(parseAutomation({ ...clip.automation, [key]: undefined }, true));
   const w = 600, h = 120, pad = 9;
   const at = (e) => {
     const svg = e.currentTarget;
@@ -35,12 +42,12 @@ function AutomationCurveEditor({ clip, onChange }) {
   };
   const remove = (i) => save(points.filter((_, j) => j !== i));
   return (
-    <section className="song-automation" aria-label="Clip automation">
+    <section className="song-automation" aria-label={title}>
       <div className="song-auto-top">
-        <strong>Clip automation</strong>
+        <strong>{title}</strong>
         <div className="song-auto-tabs">
           {Object.entries(LABELS).map(([id, label]) => <button type="button" key={id} className={id === key ? 'ui-btn primary' : 'ui-btn ghost'} aria-pressed={id === key} onClick={() => setKey(id)}>
-            {label}{clip.automation?.[id]?.length ? <span className="song-auto-dot" aria-label="Automated" /> : null}
+            {label}{ramps[id]?.length ? <span className="song-auto-dot" aria-label="Automated" /> : null}
           </button>)}
         </div>
       </div>
@@ -87,7 +94,9 @@ function AutomationCurveEditor({ clip, onChange }) {
       <div className="song-auto-percent"><span>0%</span><span>50%</span><span>100%</span></div>
       <div className="song-auto-tools">
         {Object.entries(PRESETS).map(([label, values]) => <button key={label} className="ui-btn ghost" type="button" onClick={() => save(values.map((v, i) => ({ t: i / (values.length - 1), v: min + v * (max - min) })))}>{label}</button>)}
-        <button className="ui-btn ghost" type="button" disabled={!points.length} onClick={() => save([])}>Reset</button>
+        <button className="ui-btn ghost" type="button" disabled={!clip.automation?.[key]} onClick={reset}>Reset</button>
+        {!!defaults?.[key] && <button className="ui-btn ghost" type="button" disabled={!points.length} onClick={() => save([])}>Flat here</button>}
+        {inherited && <small>From the segment.</small>}
         <small>Click to add · Drag to shape · Double-click or right-click to remove</small>
       </div>
     </section>

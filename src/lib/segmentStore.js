@@ -46,7 +46,7 @@ function saveSegment(segments, changes, now = new Date().toISOString()) {
 
 function segmentChanges(base, draft) {
   const changes = { id: base.id };
-  for (const key of ['name', 'bars', 'notes', 'tags', 'synth']) {
+  for (const key of ['name', 'bars', 'notes', 'tags', 'synth', 'automation']) {
     if (JSON.stringify(base[key]) !== JSON.stringify(draft[key])) changes[key] = draft[key];
   }
   return changes;

@@ -35,12 +35,6 @@ A task lives in exactly one section; verified tasks are deleted.
   starts — this is a large architecture change touching auth,
   `lib/driveApi.js` and everything keyed to one vault.
 
-- **Music: ramps on standalone segments.** Volume (and other) ramps can
-  be applied to a music segment outside of any song. Inside a song the
-  ramps stay editable, but only for that specific instance of the
-  segment — the standalone segment's own ramps are the default it
-  carries.
-
 - **Open several scopes at once.** You should still be able to open
   things from General, Drafts and game projects at the same time (e.g.
   notes from different scopes side by side in panes) — guard this as
@@ -80,6 +74,13 @@ _(none)_
      listening to those files again.
   3. Reload, then search by Meaning for something on a board or database:
      results appear without a long "Reading" step.
+
+- **Ramps on music segments.**
+  1. Music segments: under a segment's grid, pick a Segment ramps preset
+     (Fade out), Save changes, Play: it fades.
+  2. Place it in a song: the block shows the curve, "From the segment."
+  3. Change the curve on that block, then place the segment again: only the
+     first block differs. Reset returns it; Flat here removes the ramp.
 
 - **Upload percentage in the Sparks app.** Not compiled or run here (no
   Android tools); only the GitHub build checks that it compiles.
