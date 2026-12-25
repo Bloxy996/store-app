@@ -52,7 +52,9 @@ function useSparkSimilarity(sparks, token) {
     setJob({ label, done: 0, total: 0 });
     try {
       const sparks = picked.map((s) => mediaIds(kind, s));
-      await readFiles(kind, sparks.flat(), (id) => driveGetFileBlob(tokenRef.current, id), setJob);
+      // A search still answers from the files already read; Dedupe needs all.
+      const onPartial = op === 'search' ? (n, err) => setError(`${n} file${n === 1 ? ' was' : 's were'} left out, not read on this device: ${err.message}`) : undefined;
+      await readFiles(kind, sparks.flat(), (id) => driveGetFileBlob(tokenRef.current, id), setJob, onPartial);
       setJob({ label, done: 0, total: 0 });
       return await runMediaJob(op, { kind, sparks, ...args }, setJob);
     } catch (err) {
