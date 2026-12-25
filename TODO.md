@@ -56,6 +56,11 @@ _(none)_
 
 ## Verify
 
+- **Image search by description.** (Branch `claude/image-search`. The fault
+  was not reproduced; this removes the two likely causes.)
+  1. Sparks → Images, type a description, press Similar: the pictures rank
+     by it, with no error. Try on the laptop and the phone.
+
 - **Spark sorts.** (Logic tested in Node; screens and Chat command clicked through in
   Chromium with a fake Drive and a stand-in model. Not run against real
   Drive or models, or with picture/audio/video sparks.)

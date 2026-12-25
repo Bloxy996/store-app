@@ -51,7 +51,8 @@ caching, or anything else that's a better fit there than in the browser.
   `shader-f16`, the models run on the graphics chip from fp16 files fetched
   from huggingface.co (not published: too big for Pages), falling back to
   the 8-bit CPU files on any failure (`embedModel.js`'s `openModel`/`runOn`);
-  one model copy then, not several. Phones (`lib/device.js`) get one copy of
+  one model copy then, not several. The half that reads a typed phrase for
+  media search always runs on the processor. Phones (`lib/device.js`) get one copy of
   each model and no graphics chip: more ran out of memory. `.npmrc` skips onnxruntime-node's CUDA
   download (server-side package, unused). The library is
   only in the worker's own chunk, not the main bundle. This backend has no
