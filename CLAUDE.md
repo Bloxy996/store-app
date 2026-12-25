@@ -491,7 +491,8 @@ an existing one); a feature that adds something a person can do gets a
 command (format in `APPLY_FORMAT_PROMPT`, parsing in `parseApplyXml`,
 apply and undo in `App.jsx`, a row in `ChatView.jsx`'s `actionRow`), in
 the same PR as the feature, with the Chat Help entry updated. Not yet
-reachable from Chat (add when touched): uploads and app settings.
+reachable from Chat (add when touched): uploads, app settings, music
+segments and their ramps.
 
 What may be read is `chatScope.js` (no React): a tree of folders/notes
 and spark categories, ticks stored per store and project in
