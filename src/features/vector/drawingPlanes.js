@@ -13,7 +13,27 @@ const number = (raw, fallback, min, max) => Number.isFinite(raw) ? clamp(raw, mi
 const vector = (raw, min, max) => Object.fromEntries(AXES.map((axis) => [axis, number(raw?.[axis], 0, min, max)]));
 
 function makeDrawingPlane(id, name = 'Plane', position = ORIGIN, rotation = ORIGIN) {
-  return { id, name, position, rotation, scale: 1, width: 440, height: 320, visible: true, strokes: [] };
+  return { id, name, position, rotation, scale: 1, width: 440, height: 320, visible: true };
+}
+
+// A plane's artwork is a 2D vector document (`art`) in plane coordinates,
+// origin at the centre. Strokes saved before that become its edges.
+function planeArtOf({ art, strokes }) {
+  if (art && typeof art === 'object') return { art };
+  const vertices = [], edges = [];
+  (Array.isArray(strokes) ? strokes : []).forEach((stroke, i) => {
+    const points = (Array.isArray(stroke?.points) ? stroke.points : []).filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+    if (points.length < 2) return;
+    const style = {
+      color: /^#[\da-f]{6}([\da-f]{2})?$/i.test(stroke.color) ? stroke.color : '#e0e0e0',
+      thickness: number(stroke.width, 3, 0.5, 40)
+    };
+    points.forEach(({ x, y }, j) => {
+      vertices.push({ id: `s${i}v${j}`, x: clamp(x, -WORLD_LIMIT, WORLD_LIMIT), y: clamp(y, -WORLD_LIMIT, WORLD_LIMIT) });
+      if (j) edges.push({ id: `s${i}e${j}`, v1: `s${i}v${j - 1}`, v2: `s${i}v${j}`, style });
+    });
+  });
+  return vertices.length ? { art: { vertices, edges } } : {};
 }
 
 function normalizeDrawingPlanes(raw) {
@@ -30,17 +50,7 @@ function normalizeDrawingPlanes(raw) {
       width: number(plane.width, 440, 32, 2400),
       height: number(plane.height, 320, 32, 2400),
       visible: plane.visible !== false,
-      strokes: Array.isArray(plane.strokes) ? plane.strokes.flatMap((stroke) => {
-        if (!Array.isArray(stroke?.points)) return [];
-        const points = stroke.points.filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))
-          .map((p) => ({ x: clamp(p.x, -WORLD_LIMIT, WORLD_LIMIT), y: clamp(p.y, -WORLD_LIMIT, WORLD_LIMIT) }));
-        if (points.length < 2) return [];
-        return [{
-          points,
-          color: /^#[\da-f]{6}([\da-f]{2})?$/i.test(stroke.color) ? stroke.color : '#e0e0e0',
-          width: number(stroke.width, 3, 0.5, 40)
-        }];
-      }) : []
+      ...planeArtOf(plane)
     }];
   });
 }
@@ -92,6 +102,24 @@ function pointOnPlane(ray, plane, basis = planeBasis(plane)) {
   if (t < 0 && !ray.bidirectional) return null;
   const offset = sub(add(ray.origin, mul(ray.direction, t)), plane.position);
   return { x: dot(offset, basis.u) / plane.scale, y: dot(offset, basis.v) / plane.scale };
+}
+
+// The CSS transform that lays a box of `k` times the plane's size over the
+// plane on screen, or null when part of the plane is behind the camera.
+function planeMatrix(plane, camera, size, k = 1, basis = cameraBasis(camera, size)) {
+  const local = planeBasis(plane);
+  if (!planeCorners(plane).every((p) => projectPoint(planeToWorld(plane, p, local), camera, size, basis))) return null;
+  const u = mul(local.u, plane.scale), v = mul(local.v, plane.scale), o = sub(plane.position, camera.target);
+  const persp = camera.projection === 'perspective';
+  const s = basis.scale * (persp ? basis.distance : 1);
+  // screen = (x row, y row) / w row, each linear in the plane's x, y.
+  const w = persp ? [-dot(u, basis.normal), -dot(v, basis.normal), basis.distance - dot(o, basis.normal)] : [0, 0, 1];
+  const rows = [[basis.right, size.width / 2], [basis.down, size.height / 2]]
+    .map(([axis, half]) => [u, v, o].map((t, i) => half * w[i] + s * dot(t, axis)));
+  // The box starts at the plane's corner and is k times as large.
+  const [x, y, z] = [...rows, w].map(([a, b, c]) => [a / k, b / k, c - a * plane.width / 2 - b * plane.height / 2]);
+  const at = z[2];
+  return `matrix3d(${[x[0], y[0], 0, z[0], x[1], y[1], 0, z[1], 0, 0, at, 0, x[2], y[2], 0, z[2]].map((n) => n / at).join(',')})`;
 }
 
 function panCamera(camera, size, dx, dy) {
@@ -151,6 +179,6 @@ function fitDrawingCamera(camera, planes) {
 
 export {
   AXES, DEFAULT_PLANE_VIEW, WORLD_LIMIT, makeDrawingPlane, normalizeDrawingPlanes,
-  planeBasis, planeToWorld, cameraBasis, projectPoint, screenRay, pointOnPlane, panCamera, orbitPlanes,
+  planeBasis, planeToWorld, planeMatrix, cameraBasis, projectPoint, screenRay, pointOnPlane, panCamera, orbitPlanes,
   planeCorners, pointInPlane, pickDrawingPlane, fitDrawingCamera
 };

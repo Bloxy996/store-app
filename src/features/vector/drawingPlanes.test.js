@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   DEFAULT_PLANE_VIEW, fitDrawingCamera, makeDrawingPlane, normalizeDrawingPlanes, orbitPlanes, panCamera,
-  pickDrawingPlane, planeCorners, planeToWorld, pointOnPlane, projectPoint, screenRay
+  pickDrawingPlane, planeCorners, planeMatrix, planeToWorld, pointOnPlane, projectPoint, screenRay
 } from './drawingPlanes.js';
 import { addFrame, compileVectorSvg, parseVectorContent, serializeVectorState, switchFrame } from './vectorState.js';
 
@@ -60,7 +60,7 @@ test('orthographic hits reach planes in front of the nominal eye and pick the fr
   assert.equal(pickDrawingPlane([front, back], screen, perspective, size), back);
 });
 
-test('plane normalization retains valid strokes and rejects malformed or duplicate entries', () => {
+test('plane normalization turns old strokes into art and rejects malformed or duplicate entries', () => {
   const plane = {
     id: 'p', name: ' Sketch ', scale: -5, rotation: { x: 800 }, visible: false,
     strokes: [{ points: [{ x: 0, y: 0 }, null, { x: 3, y: 4 }], width: 99, color: '#abcdef' }, { points: [{ x: 1, y: 1 }] }]
@@ -71,7 +71,9 @@ test('plane normalization retains valid strokes and rejects malformed or duplica
   assert.equal(normalized.scale, 0.1);
   assert.equal(normalized.rotation.x, 360);
   assert.equal(normalized.visible, false);
-  assert.deepEqual(normalized.strokes, [{ points: [{ x: 0, y: 0 }, { x: 3, y: 4 }], width: 40, color: '#abcdef' }]);
+  assert.equal('strokes' in normalized, false);
+  assert.deepEqual(normalized.art.vertices.map(({ x, y }) => [x, y]), [[0, 0], [3, 4]]);
+  assert.deepEqual(normalized.art.edges.map((e) => e.style), [{ color: '#abcdef', thickness: 40 }]);
 });
 
 test('3D scene and perspective data round-trip outside the 2D frames and do not affect SVG output', () => {
@@ -80,7 +82,7 @@ test('3D scene and perspective data round-trip outside the 2D frames and do not 
   assert.equal('perspective' in legacy, false);
   assert.equal('drawingPlanes' in legacy, false);
   const drawingPlanes = [makeDrawingPlane('1')];
-  drawingPlanes[0].strokes = [{ points: [{ x: 0, y: 0 }, { x: 20, y: 30 }], width: 2, color: '#12ab34' }];
+  drawingPlanes[0].art = { vertices: [{ id: 'v', x: 1, y: 2 }] };
   const perspective = { enabled: true, mode: 3, xs: [5, 15], horizon: 10, third: { x: 1, y: -20 }, opacity: 0.5, density: 9, snap: false };
   const state = { ...original, drawingPlanes, perspective };
   assert.equal(compileVectorSvg(state), compileVectorSvg(original));
@@ -90,4 +92,18 @@ test('3D scene and perspective data round-trip outside the 2D frames and do not 
   const frame = switchFrame(parseVectorContent(json), 1);
   assert.deepEqual(frame.drawingPlanes, drawingPlanes);
   assert.deepEqual(frame.perspective, perspective);
+});
+
+test('the plane transform puts art where the plane projects', () => {
+  const plane = { ...makeDrawingPlane('p', 'Sketch', { x: 50, y: -20, z: 90 }, { x: 37, y: -22, z: 19 }), scale: 1.8 };
+  for (const projection of ['perspective', 'orthographic']) {
+    const camera = { ...DEFAULT_PLANE_VIEW, projection };
+    const m = planeMatrix(plane, camera, size, 2).slice(9, -1).split(',').map(Number);
+    for (const local of [{ x: -220, y: -160 }, { x: 75, y: -30 }, { x: 220, y: 160 }]) {
+      const a = (local.x + 220) * 2, b = (local.y + 160) * 2;
+      const w = m[3] * a + m[7] * b + m[15];
+      const want = projectPoint(planeToWorld(plane, local), camera, size);
+      assert.ok(Math.hypot((m[0] * a + m[4] * b + m[12]) / w - want.x, (m[1] * a + m[5] * b + m[13]) / w - want.y) < 1e-6);
+    }
+  }
 });
