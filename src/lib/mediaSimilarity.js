@@ -162,8 +162,10 @@ async function readOne(kind, fileId, fetchBlob, lane) {
 
 // Makes sure every file has a saved vector, reading the ones that have none.
 // A file that cannot be fetched or decoded is skipped; resolves to the ids of
-// those. `onProgress({ label, done, total })`.
-async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
+// those. `onProgress({ label, done, total })`. If the model cannot load (a
+// phone out of memory) and `onPartial` is given while some files already have
+// vectors, it is told how many are left out and the job goes on with the rest.
+async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}, onPartial) {
   const began = stops;
   const ids = Array.from(new Set(fileIds));
   await sharing?.pull();
@@ -211,7 +213,13 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}) {
     readers -= 1;
     if (!readers) workers.splice(1).forEach((w) => w?.terminate());
   }
-  if (broken) throw broken;
+  if (broken) {
+    if (!onPartial || broken.message === CANCELLED || missing.length === ids.length) throw broken;
+    // Fresh workers, so the failed load's memory is free for what follows.
+    if (!readers) workers.splice(0).forEach((w) => w?.terminate());
+    onPartial(missing.length - read, broken);
+    return new Set(missing);
+  }
   await sharing?.push(kind, ids);
   if (stops !== began) throw new Error(CANCELLED);
   return unread;
@@ -227,7 +235,7 @@ function readAhead(kind, fileIds, files) {
 // Scores image, audio or video sparks against typed words, outside the Sparks
 // list's own job (Chat's `media` lookup). `sparks` is each spark's file ids.
 async function rankMedia(kind, sparks, query, fetchBlob) {
-  await readFiles(kind, sparks.flat(), fetchBlob);
+  await readFiles(kind, sparks.flat(), fetchBlob, undefined, () => {});
   return runMediaJob('search', { kind, sparks, query });
 }
 
