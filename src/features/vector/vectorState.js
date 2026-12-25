@@ -363,6 +363,18 @@ function parseVectorContent(content) {
 }
 
 
+// A 3D plane's art as a document the editor opens, sized to the plane.
+function planeDocText(plane) {
+  const canvas = { background: '#1e1e1e', ...plane.art?.canvas, width: plane.width, height: plane.height };
+  return serializeVectorState(parseVectorContent(JSON.stringify({ ...plane.art, title: plane.name, canvas })));
+}
+// ...and as a picture for the 3D view; the default background shows the plane.
+function planeSvg(plane) {
+  const doc = parseVectorContent(planeDocText(plane));
+  if (doc.canvas.background === '#1e1e1e') doc.canvas.background = 'transparent';
+  return compileVectorSvg(doc, { x: -plane.width / 2, y: -plane.height / 2 });
+}
+
 function serializeVectorState(state) {
   const frames = allFrames(state);
   return JSON.stringify(
@@ -1103,7 +1115,8 @@ function escapeXml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-function compileVectorSvg(state) {
+// `origin` is the top-left of the exported area (a 3D plane's art is centred).
+function compileVectorSvg(state, origin = { x: 0, y: 0 }) {
   const { width, height, background } = state.canvas;
   const vertexById = new Map(state.vertices.map((v) => [v.id, v]));
 
@@ -1185,7 +1198,7 @@ function compileVectorSvg(state) {
     .filter(Boolean)
     .join('\n');
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n  <rect x="0" y="0" width="${width}" height="${height}" fill="${background}" />\n${layerMarkup}\n</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin.x} ${origin.y} ${width} ${height}">\n  <rect x="${origin.x}" y="${origin.y}" width="${width}" height="${height}" fill="${background}" />\n${layerMarkup}\n</svg>\n`;
 }
 
 export {
@@ -1205,6 +1218,7 @@ export {
   AXIS_SNAP_PX,
   SEVER_THRESHOLD_PX,
   makeDefaultVectorState,
+  planeDocText, planeSvg,
   parseVectorContent,
   serializeVectorState,
   addVertex,

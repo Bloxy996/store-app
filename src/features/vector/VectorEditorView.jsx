@@ -37,6 +37,7 @@ import {
   addVertex,
   bindVertexOntoEdge,
   compileVectorSvg,
+  planeDocText,
   frameCount, activeFrameIndex, frameDrawing, switchFrame, addFrame, deleteFrame, moveFrame, setFps,
   contrastDotColor,
   copySelection,
@@ -191,10 +192,14 @@ function PreviewLine({ stroke, strokeWidth, ...at }) {
   );
 }
 
-function VectorEditorView({ file, content, onChange, loading, handlers, linkIndex, allFiles }) {
+// `plane` ({ name, onBack }) is set when this edits the art of a 3D drawing
+// plane: its canvas is the plane's outline, centred on the origin, and there
+// are no frames or further planes.
+function VectorEditorView({ file, content, onChange, loading, handlers, linkIndex, allFiles, plane }) {
   const [doc, setDoc] = useState(() => parseVectorContent(content));
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [planesOpen, setPlanesOpen] = useState(false);
+  const [editingPlaneId, setEditingPlaneId] = useState(null);
   const [perspectiveDraft, setPerspectiveDraft] = useState(null);
   const [guideSize, setGuideSize] = useState(null);
   const guide = perspectiveDraft || doc.perspective;
@@ -454,8 +459,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     (f) => {
       const width = Math.round(doc.canvas.width * 0.5);
       const height = Math.round(doc.canvas.height * 0.5);
-      const x = Math.round((doc.canvas.width - width) / 2);
-      const y = Math.round((doc.canvas.height - height) / 2);
+      const x = Math.round(((plane ? 0 : doc.canvas.width) - width) / 2);
+      const y = Math.round(((plane ? 0 : doc.canvas.height) - height) / 2);
       const next = addReferenceImage(doc, f.id, f.name, x, y, width, height);
       commitState(next);
       setSelectedImageId(next._newReferenceImageId);
@@ -676,11 +681,12 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
 
   const fitToContent = useCallback(() => {
     if (!containerRef.current) return;
-    if (!doc.vertices.length) {
+    const halfW = doc.canvas.width / 2, halfH = doc.canvas.height / 2;
+    if (!doc.vertices.length && !plane) {
       setViewport({ x: 0, y: 0, zoom: 1 });
       return;
     }
-    const b = bboxOf(doc.vertices, new Set(doc.vertices.map((v) => v.id)));
+    const b = plane ? { minX: -halfW, minY: -halfH, maxX: halfW, maxY: halfH } : bboxOf(doc.vertices, new Set(doc.vertices.map((v) => v.id)));
     const rect = containerRef.current.getBoundingClientRect();
     const pad = 60;
     const zoom = clamp(Math.min((rect.width - pad * 2) / Math.max(1, b.maxX - b.minX), (rect.height - pad * 2) / Math.max(1, b.maxY - b.minY)), VECTOR_ZOOM_MIN, 1.5);
@@ -2042,8 +2048,9 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     }
   };
 
+  const exportOrigin = plane && { x: -doc.canvas.width / 2, y: -doc.canvas.height / 2 };
   const exportSvg = () => {
-    const svg = compileVectorSvg(doc);
+    const svg = compileVectorSvg(doc, exportOrigin || undefined);
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2056,7 +2063,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // PNG export rasterizes the same compiled SVG at 2x (capped so the
   // longest side stays within canvas limits on phones).
   const exportPng = () => {
-    const svg = compileVectorSvg(doc);
+    const svg = compileVectorSvg(doc, exportOrigin || undefined);
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     const img = new Image();
     img.onload = () => {
@@ -2152,6 +2159,8 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
   // above during a loading render too — `doc` is always a well-formed
   // (if empty) document even before content loads, via
   // parseVectorContent's makeDefaultVectorState() fallback.
+  const editingPlane = doc.drawingPlanes?.find((p) => p.id === editingPlaneId);
+
   if (loading) {
     return (
       <div className="db-loading">
@@ -2164,13 +2173,23 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
     <>
     {planesOpen && <DrawingPlanesView planes={doc.drawingPlanes} onBack={() => setPlanesOpen(false)}
       onChange={(drawingPlanes) => commitState({ ...doc, drawingPlanes })}
+      onEdit={setEditingPlaneId} hidden={!!editingPlane}
       undo={undo} redo={redo} canUndo={pastRef.current.length > 0} canRedo={futureRef.current.length > 0}
-      readOnly={viewMode} style={activeStyle} smoothing={drawSmoothing} />}
+      readOnly={viewMode} />}
+    {planesOpen && editingPlane && <PlaneEditor key={editingPlane.id} plane={editingPlane} file={file} handlers={handlers} linkIndex={linkIndex} allFiles={allFiles}
+      onBack={() => setEditingPlaneId(null)}
+      onSave={(art) => commitState({ ...doc, drawingPlanes: doc.drawingPlanes.map((p) => (p.id === editingPlane.id ? { ...p, art } : p)) })} />}
     <div className="vector-view" style={planesOpen ? { display: 'none' } : undefined}>
+      {plane && <div className="vector-toolbar">
+        <div className="vector-toolbar-group">
+          <button className="ui-btn primary" onClick={plane.onBack}>Back to 3D</button>
+          <strong>{plane.name}</strong>
+        </div>
+      </div>}
       <VectorToolbar
         perspectiveEnabled={!!doc.perspective?.enabled}
         onTogglePerspective={() => setGuide(doc.perspective ? { ...doc.perspective, enabled: !doc.perspective.enabled } : resetGuide())}
-        onOpenPlanes={() => { setPlaying(false); clearToolInProgress(); setPlanesOpen(true); }}
+        onOpenPlanes={plane ? undefined : () => { setPlaying(false); clearToolInProgress(); setPlanesOpen(true); }}
         tool={tool}
         hasCircleSelection={selectedCircleIds.size > 0}
         hasTextSelection={selectedTextIds.size > 0}
@@ -2321,6 +2340,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         <svg className="vector-svg" width="100%" height="100%">
           <rect className="vector-bg-hit" x="0" y="0" width="100%" height="100%" fill="transparent" />
           <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.zoom})`}>
+            {plane && <rect className="vector-plane-outline" x={-doc.canvas.width / 2} y={-doc.canvas.height / 2} width={doc.canvas.width} height={doc.canvas.height} />}
             {guide?.enabled && !viewMode && (
               <PerspectiveGrid guide={guide}
                 bounds={{ left: -viewport.x / viewport.zoom, top: -viewport.y / viewport.zoom,
@@ -3143,7 +3163,7 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
         </div>
       )}
       </div>
-      <div className="vector-frames" role="toolbar" aria-label="Animation frames">
+      {!plane && <div className="vector-frames" role="toolbar" aria-label="Animation frames">
         <button className="icon-btn" title={playing ? 'Stop' : 'Play'} aria-pressed={playing} disabled={frames < 2} onClick={togglePlay}>
           {playing ? '■' : '▶'}
         </button>
@@ -3180,10 +3200,27 @@ function VectorEditorView({ file, content, onChange, loading, handlers, linkInde
           <input type="checkbox" checked={onionSkin} onChange={(e) => setOnionSkin(e.target.checked)} />
           Onion skin
         </label>
-      </div>
+      </div>}
     </div>
     </>
   );
+}
+
+// The 2D editor on one plane's art. It gets back the text it last sent, so
+// only a change from elsewhere reloads it.
+function PlaneEditor({ plane, onSave, onBack, ...rest }) {
+  const saved = useRef(plane.art);
+  const [text, setText] = useState(() => planeDocText(plane));
+  if (plane.art !== saved.current) {
+    saved.current = plane.art;
+    setText(planeDocText(plane));
+  }
+  const onChange = (next) => {
+    saved.current = JSON.parse(next);
+    setText(next);
+    onSave(saved.current);
+  };
+  return <VectorEditorView {...rest} content={text} onChange={onChange} plane={{ name: plane.name, onBack }} />;
 }
 
 export { VectorEditorView };

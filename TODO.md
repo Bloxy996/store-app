@@ -24,10 +24,6 @@ A task lives in exactly one section; verified tasks are deleted.
   or tagging be removed for sparks, or should both stay? A design
   decision to weigh as sorts and categories settle in.
 
-- **3D vec editor planes use normal 2D editing.** Drawing on a plane in
-  the 3D mode of the vector editor should use the same editing as the
-  normal 2D editor, not a reduced or different toolset.
-
 - **Multi-drive support.** Don't base the app on signing into one Google
   Drive: instead the user can add Google Drives as storage spaces for
   different parts of their store (notes, sparks, attachments, etc.
@@ -192,7 +188,9 @@ _(none)_
   2. Open a song, select that segment and place it on two tracks. Add a volume Swell to one clip and a Speed ramp to the other; play and reopen the song to compare them.
 
 - **Vector editor: 3D mode.** Drawing planes and 2D perspective guides.
-  1. Open a .vec, choose 3D planes, add XY and XZ planes and draw on each.
+  1. Open a .vec, choose 3D planes, add XY and XZ planes. Press Edit plane,
+     use several tools (edges, a circle, a fill, text), Back to 3D: the art
+     sits on the plane. Old strokes still show and are editable.
      Change a plane's position or rotation, then orbit, pan and zoom to
      check that the artwork stays attached.
   2. Back in 2D, turn on Perspective guides, try each point count, and
