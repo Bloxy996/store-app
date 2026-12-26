@@ -6,10 +6,14 @@ Services token-client flow (see `CLAUDE.md` section 2 for why).
 
 ## What this does (and doesn't) change
 
-- The frontend no longer talks to `googleapis.com` directly, and no longer
-  holds any Google token in `localStorage`. It calls this server's
-  `/api/drive/*` routes with `credentials: 'include'`; the session cookie
-  (set by `/auth/callback`) is what authorizes those calls.
+- The refresh token and client secret stay on this server, so sign-in
+  lasts. The frontend holds no token in `localStorage`; it calls
+  `/api/drive/*` with `credentials: 'include'`, and the session cookie
+  (set by `/auth/callback`) authorizes those calls.
+- File bytes are the exception, to save the host's transfer allowance: the
+  frontend takes a short-lived access token from `/auth/picker-token`, keeps
+  it in memory and downloads from Google itself (`/content` and `/blob` are
+  the fallback). Uploads go to one-time Drive URLs from `upload-session`.
 - The Apps Script proxy mode (`isProxy`/`proxy*` in `driveApi.js`) is
   untouched — it's a separate, still-supported way to run store without
   standing up this server at all.
