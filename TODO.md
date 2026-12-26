@@ -5,6 +5,12 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
+- **Saved searches.** Like sorts, but called searches: a saved, named
+  search of the sparks that stays continuously up to date as sparks are
+  added or changed, the way sorts are (`lib/sparkSorts.js`,
+  `hooks/useSparkSorts.js`), and synced between devices. Saved results
+  would let a phone open one without loading a model.
+
 - **Faster first load on a new device.** Share a snapshot of note bodies
   through Drive so a new device doesn't download every note one by one.
   Trade-off: a second copy of all note text in `.store/`, and changes to
