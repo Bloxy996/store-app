@@ -2,6 +2,7 @@
 // video sparks. The worker (and its models) starts on first use. The page
 // fetches each unread file and decodes sound or samples frames as needed.
 import { isPhone } from './device.js';
+import { cancelSimilarityJobs } from './similarity.js';
 
 const AUDIO_RATE = 48000; // mediaModel.js's AUDIO_RATE
 const STRETCH = AUDIO_RATE * 10; // the sound model hears 10 seconds at a time
@@ -32,6 +33,9 @@ function stopAll(message) {
 }
 
 function runMediaJob(op, args, onProgress = () => {}, transfer = [], lane = 0) {
+  // A phone cannot hold the text model and load the model for typed words too:
+  // the text workers go (background reading starts again later).
+  if (isPhone && op === 'search') cancelSimilarityJobs();
   if (!workers[lane]) {
     const worker = new Worker(new URL('./mediaWorker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
