@@ -157,30 +157,6 @@ router.post('/api/drive/file/upload-session', requireAuth, express.json(), async
   }
 });
 
-// Binary bytes go in the raw request body; metadata rides along as
-// headers, since a multipart/form-data parser is more machinery than this
-// one route needs.
-router.post(
-  '/api/drive/file/upload',
-  requireAuth,
-  express.raw({ type: '*/*', limit: '200mb' }),
-  async (req, res) => {
-    try {
-      const folderId = req.get('X-Folder-Id');
-      const name = req.get('X-File-Name');
-      const mimeType = req.get('X-Mime-Type') || req.get('Content-Type');
-      if (!folderId || !name) {
-        res.status(400).json({ error: 'Missing X-Folder-Id or X-File-Name header' });
-        return;
-      }
-      const result = await drive.uploadBinary(req.accessToken, folderId, decodeURIComponent(name), mimeType, req.body);
-      res.json(result);
-    } catch (err) {
-      handleDriveError(res, err, 'Drive upload failed');
-    }
-  }
-);
-
 router.post('/api/drive/folder', requireAuth, express.json(), async (req, res) => {
   try {
     const { parentId, name } = req.body || {};

@@ -172,26 +172,6 @@ async function startUpload(accessToken, folderId, name, mimeType, size, origin) 
   return url;
 }
 
-// bytes: a Buffer/Uint8Array of the raw file contents.
-async function uploadBinary(accessToken, folderId, name, mimeType, bytes) {
-  const metadata = { name, parents: [folderId], mimeType: mimeType || 'application/octet-stream' };
-  const boundary = `vault-${Date.now()}`;
-  const head = Buffer.from(
-    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${
-      metadata.mimeType
-    }\r\n\r\n`
-  );
-  const tail = Buffer.from(`\r\n--${boundary}--`);
-  const body = Buffer.concat([head, Buffer.from(bytes), tail]);
-  const res = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id,name,modifiedTime,parents,mimeType&${DRIVE_ALL_DRIVES}`, {
-    method: 'POST',
-    headers: authHeaders(accessToken, { 'Content-Type': `multipart/related; boundary=${boundary}` }),
-    body
-  });
-  if (!res.ok) throw driveError(res, 'Drive upload failed');
-  return res.json();
-}
-
 async function createFolder(accessToken, parentId, name) {
   const res = await fetch(`${DRIVE_FILES_URL}?fields=id,name,parents&${DRIVE_ALL_DRIVES}`, {
     method: 'POST',
@@ -253,7 +233,6 @@ export {
   getFileRaw,
   updateFileContent,
   createFile,
-  uploadBinary,
   startUpload,
   createFolder,
   ensureChildFolder,
