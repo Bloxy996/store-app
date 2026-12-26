@@ -162,15 +162,21 @@ async function readOne(kind, fileId, fetchBlob, lane) {
 
 // Makes sure every file has a saved vector, reading the ones that have none.
 // A file that cannot be fetched or decoded is skipped; resolves to the ids of
-// those. `onProgress({ label, done, total })`. If the model cannot load (a
-// phone out of memory) and `onPartial` is given while some files already have
-// vectors, it is told how many are left out and the job goes on with the rest.
+// those. `onProgress({ label, done, total })`. With `onPartial` (a search) and
+// some files already having vectors, a phone does not load the reading model
+// (it may not fit), and elsewhere a model that cannot load is not fatal:
+// `onPartial` is told how many are left out and the job goes on with the rest.
 async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}, onPartial) {
   const began = stops;
   const ids = Array.from(new Set(fileIds));
   await sharing?.pull();
   const missing = await runMediaJob('missing', { kind, fileIds: ids });
   const label = kind === 'audio' ? 'Listening to clips' : kind === 'video' ? 'Watching videos' : 'Looking at pictures';
+  const some = missing.length < ids.length;
+  if (isPhone && onPartial && some && missing.length) {
+    onPartial(missing.length);
+    return new Set(missing);
+  }
   const unread = new Set();
   let done = 0;
   let read = 0;
@@ -214,7 +220,7 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}, onPart
     if (!readers) workers.splice(1).forEach((w) => w?.terminate());
   }
   if (broken) {
-    if (!onPartial || broken.message === CANCELLED || missing.length === ids.length) throw broken;
+    if (!onPartial || broken.message === CANCELLED || !some) throw broken;
     // Fresh workers, so the failed load's memory is free for what follows.
     if (!readers) workers.splice(0).forEach((w) => w?.terminate());
     onPartial(missing.length - read, broken);
