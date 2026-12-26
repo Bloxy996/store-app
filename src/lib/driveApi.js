@@ -18,6 +18,42 @@ import { API_KEY, APP_ID, BACKEND_URL, classifyKind } from './vaultConfig.js';
 const BACKEND_DRIVE_URL = `${BACKEND_URL}/api/drive`;
 
 
+// File bytes come straight from Google with a short-lived access token from
+// the backend, so they don't use up the host's transfer allowance. The relay
+// routes are the fallback.
+let access = null; // { token: Promise<string>, at }
+const forgetAccessToken = () => {
+  access = null;
+};
+function accessToken() {
+  if (!access || Date.now() - access.at > 5 * 60 * 1000) {
+    const token = fetch(`${BACKEND_URL}/auth/picker-token`, { credentials: 'include' }).then(async (res) => {
+      if (!res.ok) throw new Error('Not signed in');
+      return (await res.json()).accessToken;
+    });
+    token.catch(forgetAccessToken);
+    access = { token, at: Date.now() };
+  }
+  return access.token;
+}
+
+// The Response for a file's content, or null if Google could not be asked.
+async function downloadDirect(fileId, retry = true) {
+  try {
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, {
+      headers: { Authorization: `Bearer ${await accessToken()}` },
+      cache: 'no-cache'
+    });
+    if (res.ok) return res;
+    if (res.status !== 401 || !retry) return null;
+    forgetAccessToken();
+    return downloadDirect(fileId, false);
+  } catch {
+    return null;
+  }
+}
+
+
 // --- Apps Script proxy support -------------------------------------------
 // token is either a bearer-token string (direct Google OAuth, existing
 // behavior) or an { proxy: true, url, secret } object (Apps Script proxy).
@@ -180,7 +216,7 @@ async function driveGetFileContent(token, fileId) {
     }
     return text;
   }
-  const res = await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/content`, { credentials: 'include' });
+  const res = (await downloadDirect(fileId)) || (await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/content`, { credentials: 'include' }));
   if (!res.ok) throw driveError(res, 'Drive fetch failed');
   return res.text();
 }
@@ -224,6 +260,8 @@ async function driveGetFileBlob(token, fileId) {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return new Blob([bytes], { type: data.mimeType });
   }
+  const direct = await downloadDirect(fileId);
+  if (direct) return direct.blob();
   const blobUrl = `${BACKEND_DRIVE_URL}/file/${fileId}/blob`;
   const res = await fetch(blobUrl, { credentials: 'include' });
   // A large file comes back as 413 with its size (the host refuses big
@@ -302,9 +340,6 @@ async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md
 // Uploads an arbitrary local File/Blob (used by the sidebar's "Upload
 // files" action) preserving its real MIME type and bytes exactly — unlike
 // driveCreateFile above, which always writes UTF-8 markdown text. Direct
-// OAuth only: the Apps Script proxy's createFile action always writes
-// text/markdown, so binary uploads aren't safe to route through it.
-const DIRECT_UPLOAD_MIN_BYTES = 4 * 1024 * 1024;
 
 async function driveUploadBinary(token, folderId, file) {
   if (isProxy(token)) {
@@ -313,39 +348,19 @@ async function driveUploadBinary(token, folderId, file) {
     throw err;
   }
   const mimeType = file.type || 'application/octet-stream';
-  // Large files skip the backend: it hands back a one-time Drive upload
-  // URL and the bytes go straight to Google. The host (Vercel) refuses
-  // request bodies over about 4.5 MB.
-  if (file.size > DIRECT_UPLOAD_MIN_BYTES) {
-    const session = await fetch(`${BACKEND_DRIVE_URL}/file/upload-session`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderId, name: file.name, mimeType, size: file.size })
-    });
-    if (!session.ok) throw driveError(session, 'Drive upload failed');
-    const { url } = await session.json();
-    const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file });
-    if (!put.ok) throw driveError(put, 'Drive upload failed');
-    return put.json();
-  }
-  // Metadata rides in headers (URI-encoded — header values can't carry
-  // arbitrary Unicode directly) rather than a multipart body; the backend
-  // assembles the actual multipart Drive request from these plus the raw
-  // bytes in the body (driveClient.js's uploadBinary).
-  const res = await fetch(`${BACKEND_DRIVE_URL}/file/upload`, {
+  // Bytes go straight to Google through a one-time upload URL: the host
+  // limits both the size of a request and the total that passes through it.
+  const session = await fetch(`${BACKEND_DRIVE_URL}/file/upload-session`, {
     method: 'POST',
     credentials: 'include',
-    headers: {
-      'Content-Type': mimeType,
-      'X-Folder-Id': folderId,
-      'X-File-Name': encodeURIComponent(file.name),
-      'X-Mime-Type': mimeType
-    },
-    body: file
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folderId, name: file.name, mimeType, size: file.size })
   });
-  if (!res.ok) throw driveError(res, 'Drive upload failed');
-  return res.json();
+  if (!session.ok) throw driveError(session, 'Drive upload failed');
+  const { url } = await session.json();
+  const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file });
+  if (!put.ok) throw driveError(put, 'Drive upload failed');
+  return put.json();
 }
 
 
@@ -493,4 +508,4 @@ async function openFolderPicker(token) {
   });
 }
 
-export { isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };
+export { forgetAccessToken, isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };

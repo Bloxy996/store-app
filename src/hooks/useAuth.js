@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { releaseImageUrlCache } from './useDriveImageUrl.js';
 import { releaseSearchIndex } from './useVaultIndex.js';
 import { BACKEND_URL } from '../lib/vaultConfig.js';
+import { forgetAccessToken } from '../lib/driveApi.js';
 
 
 // ---------------------------------------------------------------------------
@@ -86,6 +87,7 @@ function useBackendAuth() {
       // Best-effort — clear local state regardless so the UI reflects
       // "signed out" even if the network call itself failed.
     }
+    forgetAccessToken();
     releaseImageUrlCache();
     releaseSearchIndex();
     setAuthenticated(false);

@@ -125,6 +125,12 @@ centralized in those two files (rather than scattered `fetch`s) makes it
 easy to see everywhere Drive is touched — worth keeping as a pattern,
 not a rule to route around.
 
+File bytes do not pass through the server: `driveApi.js` downloads from
+Google with a short-lived token from `/auth/picker-token` (the relay routes
+are the fallback) and uploads through `upload-session` URLs. Vercel's free
+plan allows 10 GB a month between its functions and the network, so keep it
+that way.
+
 ### 3.3 MVC-ish separation
 
 - **Model** = `lib/` (pure functions + `driveApi.js`) and the
