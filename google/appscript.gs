@@ -12,7 +12,7 @@
  */
 
 function setSecret() {
-  PropertiesService.getScriptProperties().setProperty('STORE_SECRET', 'ab3ed64d-99f5-4c3a-9f00-97516f8a1285');
+  PropertiesService.getScriptProperties().setProperty('STORE_SECRET', 'YOUR_SECRET_HERE');
 }
 
 // Run this once manually (select it in the function dropdown → Run) the
