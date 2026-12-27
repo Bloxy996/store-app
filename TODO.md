@@ -5,6 +5,15 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
+- **Apps Script mode with every feature.** Using the Apps Script proxy
+  should lose nothing compared with Google sign-in. Missing today: uploads
+  (pictures, audio, video, files), moving items, showing and correctly
+  saving databases, boards, drawings, songs, chats and projects
+  (`google/appscript.gs` only lists notes and images and writes everything
+  as Markdown), and the phone link. A script that hands the browser a Google
+  token would give most of this, but whoever held its address and secret
+  would have the whole Drive; weigh that first.
+
 - **Saved searches.** Like sorts, but called searches: a saved, named
   search of the sparks that stays continuously up to date as sparks are
   added or changed, the way sorts are (`lib/sparkSorts.js`,
@@ -51,6 +60,17 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Stand-in server while Vercel is paused.** (The server was started locally
+  with the README's commands. The Android change is compiled by CI only, never
+  run; nothing was tried against Render.)
+  1. Set up the stand-in as in `server/README.md`, change the
+     `VITE_BACKEND_URL` secret to its address and run the deploy workflow.
+  2. On the GitHub Pages site, sign in and open a note.
+  3. Install the new APK over the old one (never uninstall: queued sparks are
+     kept in the app). Save a spark from the panel and see it arrive.
+  4. Tap Open app and More: both open the GitHub Pages copy.
+  5. Once Vercel is back, both open the Vercel site again.
 
 - **Image search by description.** (Branch `claude/image-search`. The fault
   was not reproduced; this removes the two likely causes.)

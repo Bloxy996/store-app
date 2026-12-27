@@ -11,7 +11,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 // ---------------------------------------------------------------------------
 // The web capture sheet (Find, edit, screenshots), reached from the
 // floating panel's More button. Invisible itself: it opens the PWA's
-// capture form (SPARK_CAPTURE_URL) as a *partial Custom Tab* — a Chrome
+// capture form (`?embed=spark`) as a *partial Custom Tab* — a Chrome
 // bottom sheet drawn over whatever app you're in. A Custom Tab shares
 // Chrome's cookies and storage, so it's already signed in with your vault
 // chosen, and it's the real form (a WebView couldn't sign in: Google blocks
@@ -57,8 +57,10 @@ class SparkCaptureActivity : Activity() {
         when (intent.data?.host) {
             "done" -> finish()
             "open" -> {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SPARK_APP_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                finish()
+                withAppUrl { site ->
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(site)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    finish()
+                }
             }
             "link" -> {
                 val linked = SparkQueue.link(this, intent.data?.getQueryParameter("key"), intent.data?.getQueryParameter("api"), intent.data?.getQueryParameter("state"))
@@ -66,11 +68,11 @@ class SparkCaptureActivity : Activity() {
                 if (linked) startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 finish()
             }
-            else -> launchSheet()
+            else -> withAppUrl { site -> if (!isFinishing) launchSheet(site) }
         }
     }
 
-    private fun launchSheet() {
+    private fun launchSheet(site: String) {
         val openApp = PendingIntent.getActivity(
             this,
             1,
@@ -90,6 +92,6 @@ class SparkCaptureActivity : Activity() {
         // startActivityForResult (or a bound session); launchUrl() would open
         // it full-screen. Results are unused — closing is handled in onResume.
         @Suppress("DEPRECATION")
-        startActivityForResult(tab.intent.setData(Uri.parse(SPARK_CAPTURE_URL)), 0)
+        startActivityForResult(tab.intent.setData(Uri.parse("$site?embed=spark")), 0)
     }
 }

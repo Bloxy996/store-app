@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -54,12 +55,12 @@ object SparkQueue {
 
     // The link only lands if this app asked for it moments ago, so another
     // app or page can't point the queue at a server of its own.
-    // Returns the page to open: it carries a one-time code that the link
-    // must bring back.
-    fun expectLink(context: Context): String {
+    // Returns the page of `site` to open: it carries a one-time code that the
+    // link must bring back.
+    fun expectLink(context: Context, site: String): String {
         val state = java.util.UUID.randomUUID().toString()
         prefs(context).edit().putLong("linkAskedAt", System.currentTimeMillis()).putString("linkState", state).apply()
-        return "$SPARK_LINK_URL&state=$state"
+        return "$site?link=phone&state=$state"
     }
 
     fun link(context: Context, key: String?, api: String?, state: String?): Boolean {
@@ -449,12 +450,37 @@ object SparkQueue {
         }
     }
 
+    // Asks the usual server, then the stand-in, then the one the phone was
+    // linked to, until one answers. A key works on any that share
+    // SESSION_SECRET; "not linked" only counts once all of them were reached.
     private fun request(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {
+        val servers = listOf(SPARK_APP_URL, BuildConfig.FALLBACK_API, api)
+            .map { it.trimEnd('/') }.filter { it.startsWith(SPARK_API_SCHEME) }.distinct()
+        var refused: Pair<Int, String>? = null
+        var down: Pair<Int, String>? = null
+        var error: IOException? = null
+        for (server in servers) {
+            try {
+                val result = call(server, key, method, path, body)
+                when {
+                    result.first == 401 -> refused = result
+                    result.first == 402 || result.first >= 500 -> down = result
+                    else -> return result
+                }
+            } catch (e: IOException) {
+                error = e
+            }
+        }
+        error?.let { throw it }
+        return refused ?: down!!
+    }
+
+    private fun call(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {
         val conn = URL(api + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15000
-            conn.readTimeout = 30000
+            conn.readTimeout = 90000 // a sleeping free server takes a minute to wake
             conn.setRequestProperty("Authorization", "Bearer $key")
             if (body != null) {
                 conn.doOutput = true

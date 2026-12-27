@@ -92,12 +92,12 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         })
         button(R.string.main_link) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SparkQueue.expectLink(this))))
+            withAppUrl { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SparkQueue.expectLink(this, it)))) }
         }
         button(R.string.main_accessibility) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button(R.string.main_add_now) { startActivity(panelIntent()) }
         button(R.string.main_web_sheet) { startActivity(captureIntent()) }
-        button(R.string.main_open_app) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SPARK_APP_URL))) }
+        button(R.string.main_open_app) { withAppUrl { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
         root.addView(CheckBox(this).apply {
             setText(R.string.main_show_bubble)
             isChecked = SparkQueue.prefs(this@MainActivity).getBoolean("showBubble", true)

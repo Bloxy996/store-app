@@ -2,16 +2,36 @@ package com.bloxy996.storesparks
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
-// EDIT ME if you move hosts. Must match where the PWA is deployed.
+// EDIT ME if you move hosts. SPARK_APP_URL is the usual site (with its server
+// on the same address); SPARK_PAGES_URL is the GitHub Pages copy, used while
+// the usual one is down. The stand-in server is BuildConfig.FALLBACK_API
+// (build.gradle.kts).
 const val SPARK_APP_URL = "https://store-app-blxy.vercel.app/"
+const val SPARK_PAGES_URL = "https://bloxy996.github.io/store-app/"
 
-// `?embed=spark` renders only the web capture form (src/features/sparks/
-// SparkQuickCapture.jsx): Find, edit and screenshots, in a Chrome sheet.
-const val SPARK_CAPTURE_URL = "${SPARK_APP_URL}?embed=spark"
-
-// `?link=phone` shows the one button that hands this app its key.
-const val SPARK_LINK_URL = "${SPARK_APP_URL}?link=phone"
+// Calls `open` on the main thread with the site to show. Only an answer that
+// says the usual one is down (402: paused) moves away from it, not being offline.
+fun withAppUrl(open: (String) -> Unit) {
+    thread {
+        val down = try {
+            val conn = URL(SPARK_APP_URL).openConnection() as HttpURLConnection
+            conn.requestMethod = "HEAD"
+            conn.connectTimeout = 4000
+            conn.readTimeout = 4000
+            conn.responseCode.also { conn.disconnect() }.let { it == 402 || it >= 500 }
+        } catch (e: IOException) {
+            false
+        }
+        Handler(Looper.getMainLooper()).post { open(if (down) SPARK_PAGES_URL else SPARK_APP_URL) }
+    }
+}
 
 // The server a link may point the queue at must be reached over this.
 const val SPARK_API_SCHEME = "https://"

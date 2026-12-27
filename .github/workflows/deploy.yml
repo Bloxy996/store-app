@@ -94,6 +94,7 @@ jobs:
         working-directory: android
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/sparks.jks
+          SPARK_FALLBACK_API: ${{ secrets.VITE_BACKEND_URL }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew

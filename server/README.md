@@ -53,6 +53,17 @@ Set `VITE_BACKEND_URL` in the frontend's `.env` (e.g.
 
 ## Deploying
 
+**Stand-in host (e.g. Render, while Vercel is paused).** Make a Node web
+service from the repo with the root directory left empty (the server imports
+`src/lib/sparkStore.js`), build command `cd server && npm install`, start
+command `cd server && npm start`. Set `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `SESSION_SECRET` (the same as on Vercel, to keep the
+phone linked), `GOOGLE_REDIRECT_URI` (`https://<service>/auth/callback`, also
+added to the Google OAuth client), `FRONTEND_URL`
+(`https://<user>.github.io`) and `NODE_ENV=production`. Then set the repo's
+`VITE_BACKEND_URL` secret to the service's address and run the deploy
+workflow.
+
 The backend runs on Vercel. `src/index.js` (local dev) and
 `api/index.js` (Vercel) are two thin entrypoints onto the same
 route/middleware code (`src/app.js`), so behavior can't drift between

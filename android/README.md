@@ -149,6 +149,13 @@ under the category you picked. Exact duplicates are dropped at that point.
 Check `SPARK_APP_URL` in `SparkConfig.kt` matches where the PWA is
 deployed (currently the Vercel site). All entry points read it.
 
+While that site answers that it is down (HTTP 402 or 5xx), the app opens the
+GitHub Pages copy (`SPARK_PAGES_URL`) instead. Sparks are sent to the Vercel
+server first, then to the address in the repo's `VITE_BACKEND_URL` secret as
+it was when the APK was built (run the deploy workflow by hand after changing
+it), then to the server the phone was linked to. One link works on both if
+they share `SESSION_SECRET`.
+
 ## Building
 
 This is a normal, standalone Gradle project — it does not touch the Vite
