@@ -13,6 +13,9 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        // The server to try when the usual one is down (SparkQueue.request);
+        // CI passes the same address the GitHub Pages site is built with.
+        buildConfigField("String", "FALLBACK_API", "\"${System.getenv("SPARK_FALLBACK_API")?.trim() ?: ""}\"")
     }
 
     // CI signs every build with one fixed key (repo secrets, see deploy.yml) so a
@@ -28,6 +31,10 @@ android {
                 keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             }
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

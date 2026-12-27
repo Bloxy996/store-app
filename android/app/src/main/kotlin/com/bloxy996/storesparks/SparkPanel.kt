@@ -498,7 +498,9 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     if (SparkQueue.needsLink(context)) {
         actions.addView(pill(context.getString(R.string.main_link), false) {
             onClose()
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SparkQueue.expectLink(context))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            withAppUrl {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SparkQueue.expectLink(context, it))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
     }
     actions.addView(pill(context.getString(R.string.panel_save_new), false) { if (save()) text.requestFocus() },
