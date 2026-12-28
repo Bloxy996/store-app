@@ -93,12 +93,14 @@ class SparkScreenshotCropView(
         invalidate()
     }
 
-    private fun endDrag(x: Float, y: Float) {
+    private fun endDrag(x: Float, y: Float, cancelWhenSmall: Boolean = false) {
         if (!dragging) return
         dragging = false
         val drag = normalizeDragRect(downX, downY, x, y)
         if (drag.width >= touchSlop() && drag.height >= touchSlop()) {
             finish(viewportToSourceCrop(drag, width.toFloat(), height.toFloat(), picture.width.toFloat(), picture.height.toFloat()))
+        } else if (cancelWhenSmall) {
+            finish(null)
         } else {
             dragSelection = null
             invalidate()
@@ -129,7 +131,7 @@ class SparkScreenshotCropView(
 
     fun dragTo(rawX: Float, rawY: Float) = moveDrag(localX(rawX), localY(rawY))
 
-    fun endDragAt(rawX: Float, rawY: Float) = endDrag(localX(rawX), localY(rawY))
+    fun endDragAt(rawX: Float, rawY: Float) = endDrag(localX(rawX), localY(rawY), cancelWhenSmall = true)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
