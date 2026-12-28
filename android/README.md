@@ -66,10 +66,12 @@ than one file attached, **Save each file as its own spark** keeps them
 separate instead:
 
 - **Photo** opens the camera app.
-- **Screenshot** takes a picture of the app underneath, without the panel
-  and the bubble. Android 11 or newer, and the bubble's accessibility
-  service must be on; after updating from a version without it, turn the
-  service off and on once.
+- **Screenshot** freezes a picture of the app underneath, without the panel
+  and the bubble, so you can drag the rectangular part to keep; only that
+  crop is attached. **Cancel**, Escape or Back attaches nothing; keyboard
+  arrows move a box, Shift+arrows resize it and Enter keeps it. Android 11
+  or newer, and the bubble's accessibility service must be on; after
+  updating from a version without it, turn the service off and on once.
 - **File** picks pictures, audio files and videos.
 - **Record** records the microphone (asks for the permission the first
   time). It keeps going with the panel closed; **Stop** is in the panel

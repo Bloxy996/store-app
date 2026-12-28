@@ -60,6 +60,8 @@
     <string name="panel_clip">Clip</string>
     <string name="panel_recording">Recording %1$s</string>
     <string name="panel_screenshot_needs_bubble">Turn on the floating bubble in Accessibility to take screenshots (turn it off and on again after an update).</string>
+    <string name="screenshot_select_hint">Drag the part to keep</string>
+    <string name="screenshot_cancel">Cancel</string>
     <string name="media_no_camera">No camera app found</string>
     <string name="media_no_mic">Recording needs the microphone permission</string>
     <string name="media_recording_phone">Recording the phone\'s sound. Open the spark panel to stop.</string>
