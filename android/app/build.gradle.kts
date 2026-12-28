@@ -60,4 +60,5 @@ dependencies {
     // Custom Tabs: the floating capture sheet (SparkCaptureActivity). Small,
     // and the only dependency — no AppCompat/Material/WebView wrapper.
     implementation("androidx.browser:browser:1.8.0")
+    testImplementation("junit:junit:4.13.2")
 }

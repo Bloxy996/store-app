@@ -175,8 +175,12 @@ _(none)_
 - **Spark screenshots by square selection.** Checked in Chromium with the
   demo's generated screen in place of the browser picker: the stream is frozen,
   dragging a rectangle crops that part, and the resulting image spark file has
-  the selection's dimensions. Not machine-checked: the browser's real screen
-  picker or a real second monitor.
+  the selection's dimensions. On Android, checked in an API 34 emulator with
+  the debug APK: Screenshot freezes the app underneath without the panel,
+  dragging crops that part into the attachment, Cancel adds nothing, and the
+  panel reopens with the crop. Not machine-checked: the browser's real screen
+  picker, a real second monitor, a real Android phone, or Android versions
+  besides 34.
   1. On a computer, open Sparks → New spark → Screenshot and pick a screen,
      window or tab in the browser's prompt.
   2. When the frozen picture appears, drag a rectangle around only the part to
@@ -184,6 +188,9 @@ _(none)_
      without attaching anything.
   3. Release the drag: only that rectangle is attached as the screenshot image,
      not the whole screen.
+  4. In the Android app, open the panel and tap Screenshot. Drag one part of
+     the frozen app underneath: only that crop is attached. Repeat and use
+     Cancel: nothing is attached.
 
 - **Sparks: ungrouped bulk media, splitting and combining; Android queue details.** Machine-checked with unit tests for grouped/ungrouped capture, splitting and combining; production frontend build; Android debug APK build; a browser component demo; and an API 34 emulator check of the queue details, failure state and Show more control. Not run on a real phone, and real Drive upload is unchecked.
   1. Sparks → New spark → attach several images, audio clips or videos: "Save each file as its own spark" appears. Leave it off for one grouped spark; tick it for one spark per file.

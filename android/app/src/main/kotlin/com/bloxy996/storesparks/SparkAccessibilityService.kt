@@ -15,7 +15,10 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 
 // ---------------------------------------------------------------------------
@@ -42,44 +45,146 @@ class SparkAccessibilityService : AccessibilityService() {
             private set
     }
 
-    // A picture of the screen without the panel and the bubble, attached
-    // to the draft; then the panel opens again.
+    // A picture of the screen without the panel and the bubble, frozen for a
+    // rectangular selection; only that part is attached to the draft, then the
+    // panel opens again.
     fun screenshot() {
         if (Build.VERSION.SDK_INT < 30) return
         closePanel()
         bubble?.visibility = View.INVISIBLE
         // Long enough for the panel (or its activity) to be off the screen.
         Handler(mainLooper).postDelayed({
-            fun back() {
-                bubble?.visibility = View.VISIBLE
-                openPanel()
-            }
-            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            val callback = object : TakeScreenshotCallback {
                 override fun onSuccess(shot: ScreenshotResult) {
                     Thread {
-                        try {
-                            val picture = Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
+                        val picture = try {
+                            val hardware = Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)
                             shot.hardwareBuffer.close()
-                            if (picture != null) {
-                                val file = File(SparkQueue.pendingDir(this@SparkAccessibilityService), "screenshot-${System.currentTimeMillis()}.jpg")
-                                file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                                SparkQueue.addDraftFile(this@SparkAccessibilityService, file, "image", "image/jpeg")
-                            }
+                            hardware?.copy(Bitmap.Config.ARGB_8888, false).also { hardware?.recycle() }
                         } catch (e: Throwable) {
-                            // No picture this time; the panel still comes back.
+                            null
                         }
-                        Handler(mainLooper).post { back() }
+                        Handler(mainLooper).post {
+                            if (picture != null) showScreenshotCrop(picture) else finishScreenshotCapture()
+                        }
                     }.start()
                 }
 
-                override fun onFailure(errorCode: Int) = back()
-            })
+                override fun onFailure(errorCode: Int) = finishScreenshotCapture()
+            }
+            fun takeWhenPanelGone(tries: Int) {
+                if (SparkPanelActivity.openCount == 0 || tries <= 0) {
+                    takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, callback)
+                } else {
+                    Handler(mainLooper).postDelayed({ takeWhenPanelGone(tries - 1) }, 50)
+                }
+            }
+            takeWhenPanelGone(20)
         }, 450)
+    }
+
+    private fun showScreenshotCrop(picture: Bitmap) {
+        discardScreenshotCrop()
+        cropPicture = picture
+        val root = FrameLayout(this)
+        val cropView = SparkScreenshotCropView(this, picture) { crop -> finishScreenshotCrop(crop) }
+        cropView.contentDescription = getString(R.string.screenshot_select_hint)
+        root.addView(cropView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        val dp = resources.displayMetrics.density
+        fun pad(v: Int) = (v * dp).toInt()
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0xF2262626.toInt())
+                cornerRadius = 8 * dp
+                setStroke(pad(1), 0xFF3A3A3A.toInt())
+            }
+            setPadding(pad(10), pad(7), pad(8), pad(7))
+            elevation = 8 * dp
+        }
+        bar.addView(TextView(this).apply {
+            text = getString(R.string.screenshot_select_hint)
+            setTextColor(0xFFDCDCDC.toInt())
+            textSize = 12.5f
+        })
+        bar.addView(TextView(this).apply {
+            text = getString(R.string.screenshot_cancel)
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            minHeight = pad(30)
+            setPadding(pad(10), 0, pad(10), 0)
+            background = GradientDrawable().apply {
+                setColor(0xFF8875E0.toInt())
+                cornerRadius = 5 * dp
+            }
+            isClickable = true
+            setOnClickListener { cropView.cancel() }
+        }, LinearLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = pad(10) })
+        root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = pad(12) })
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        windows.addView(root, params)
+        cropOverlay = root
+    }
+
+    private fun finishScreenshotCrop(crop: SourceCrop?) {
+        val overlay = cropOverlay ?: return
+        windows.removeView(overlay)
+        cropOverlay = null
+        val picture = cropPicture
+        cropPicture = null
+        if (picture == null) return finishScreenshotCapture()
+        if (crop == null) {
+            picture.recycle()
+            return finishScreenshotCapture()
+        }
+        Thread {
+            try {
+                val selected = Bitmap.createBitmap(picture, crop.x, crop.y, crop.width, crop.height)
+                val file = File(SparkQueue.pendingDir(this@SparkAccessibilityService), "screenshot-${System.currentTimeMillis()}.jpg")
+                file.outputStream().use { selected.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                selected.recycle()
+                SparkQueue.addDraftFile(this@SparkAccessibilityService, file, "image", "image/jpeg")
+            } catch (e: Throwable) {
+                // No picture this time; the panel still comes back.
+            }
+            picture.recycle()
+            Handler(mainLooper).post { finishScreenshotCapture() }
+        }.start()
+    }
+
+    private fun discardScreenshotCrop() {
+        cropOverlay?.let {
+            try {
+                windows.removeView(it)
+            } catch (e: Throwable) {
+                // Already gone.
+            }
+        }
+        cropOverlay = null
+        cropPicture?.recycle()
+        cropPicture = null
+    }
+
+    private fun finishScreenshotCapture() {
+        bubble?.visibility = View.VISIBLE
+        openPanel()
     }
 
     private val windows by lazy { getSystemService(WindowManager::class.java) }
     private var bubble: View? = null
     private var panel: SparkPanelView? = null
+    private var cropOverlay: View? = null
+    private var cropPicture: Bitmap? = null
     private var closedAt = 0L
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == "showBubble") syncBubble() }
 
@@ -97,6 +202,7 @@ class SparkAccessibilityService : AccessibilityService() {
         SparkQueue.prefs(this).unregisterOnSharedPreferenceChangeListener(prefListener)
         instance = null
         closePanel()
+        discardScreenshotCrop()
         removeBubble()
         return super.onUnbind(intent)
     }

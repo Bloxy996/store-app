@@ -12,9 +12,23 @@ import android.widget.ScrollView
 // points that can only start an activity (widget, tile, launcher screen).
 // A tap outside the panel closes it; the draft is kept.
 class SparkPanelActivity : Activity() {
+    companion object {
+        // The service waits for this to reach zero before a screenshot: an
+        // activity panel finishes with an animation, unlike the overlay panel.
+        @Volatile
+        var openCount = 0
+            private set
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        openCount++
         super.onCreate(savedInstanceState)
         mountSparkPanel()
+    }
+
+    override fun onDestroy() {
+        openCount = maxOf(0, openCount - 1)
+        super.onDestroy()
     }
 }
 
