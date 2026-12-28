@@ -177,10 +177,10 @@ _(none)_
   dragging a rectangle crops that part, and the resulting image spark file has
   the selection's dimensions. On Android, checked in an API 34 emulator with
   the debug APK: Screenshot freezes the app underneath without the panel,
-  dragging crops that part into the attachment, Cancel adds nothing, and the
-  panel reopens with the crop. Not machine-checked: the browser's real screen
-  picker, a real second monitor, a real Android phone, or Android versions
-  besides 34.
+  dragging crops that part into the attachment, keyboard arrows and Enter
+  make a crop, Cancel or Back adds nothing, and the panel reopens with the
+  crop. Not machine-checked: the browser's real screen picker, a real
+  second monitor, a real Android phone, or Android versions besides 34.
   1. On a computer, open Sparks → New spark → Screenshot and pick a screen,
      window or tab in the browser's prompt.
   2. When the frozen picture appears, drag a rectangle around only the part to

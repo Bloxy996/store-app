@@ -121,6 +121,36 @@ class SparkAccessibilityService : AccessibilityService() {
                 cornerRadius = 5 * dp
             }
             isClickable = true
+            var forwarding = false
+            var downRawX = 0f
+            var downRawY = 0f
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        forwarding = false
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val slop = 4f * resources.displayMetrics.density
+                        if (!forwarding && (abs(event.rawX - downRawX) >= slop || abs(event.rawY - downRawY) >= slop)) {
+                            forwarding = true
+                            cropView.beginDragAt(downRawX, downRawY)
+                            v.isPressed = false
+                        }
+                        if (forwarding) cropView.dragTo(event.rawX, event.rawY)
+                    }
+                    MotionEvent.ACTION_UP -> if (forwarding) {
+                        cropView.endDragAt(event.rawX, event.rawY)
+                        return@setOnTouchListener true
+                    }
+                    MotionEvent.ACTION_CANCEL -> if (forwarding) {
+                        cropView.cancelDrag()
+                        return@setOnTouchListener true
+                    }
+                }
+                forwarding
+            }
             setOnClickListener { cropView.cancel() }
         }, LinearLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = pad(10) })
         root.addView(bar, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = pad(12) })
@@ -129,7 +159,7 @@ class SparkAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         )
         windows.addView(root, params)
