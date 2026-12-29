@@ -61,6 +61,16 @@ _(none)_
 
 ## Verify
 
+- **No background model loading on phones.** (Build and tests only; not run
+  on a phone.) Small edits (under 25 new passages) are still not shared, and
+  similar-while-typing still loads the text model.
+  1. On the phone, reload twice, then open the app: no model error appears.
+  2. Add a picture spark on the phone with a saved sort over its category:
+     the sort does not run on the phone.
+  3. Open the app on a computer, let the sort finish, reload the phone: the
+     new spark is placed.
+  4. Search pictures by description on the phone: it still works as before.
+
 - **Stand-in server while Vercel is paused.** (The server was started locally
   with the README's commands. The Android change is compiled by CI only, never
   run; nothing was tried against Render.)

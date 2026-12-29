@@ -365,7 +365,9 @@ user starts. Devices share those vectors through Drive: write-once
 text; format in `statementsEmbeddings.js`, rules in
 `useEmbeddingWarmup.js`), downloaded by a device that is missing many,
 so only the first device runs the model over the whole store. Not in
-proxy mode. The warm job also covers the text of databases, boards and
+proxy mode. Phones (`lib/device.js`) load no model unasked: warm only
+takes shared vectors, sorts aren't updated (`useSparkSorts.js`) and added
+files aren't read ahead. The warm job also covers the text of databases, boards and
 timelines, whose files are kept on the device like note bodies
 (`useVaultIndex.js`'s `loadDocs`, shared by it, Search and Chat).
 

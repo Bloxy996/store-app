@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { driveGetFileBlob, driveGetFileContent, driveTrashItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
+import { isPhone } from '../lib/device.js';
 import { READABLE_KINDS, fileText } from '../lib/fileText.js';
 import { buildPassages } from '../lib/passages.js';
 import { setSharedStore } from '../lib/sharedVectors.js';
@@ -13,7 +14,8 @@ import { cachedDoc, loadDocs } from './useVaultIndex.js';
 // changed, so Chat and the Sparks tools find them already scored. Quiet:
 // no progress bar, gives way to any job the user starts, and a failure
 // only means the text is read when it is first needed. Not started when
-// the browser asks to save data (the model is a 33 MB download).
+// the browser asks to save data (the model is a 33 MB download). A phone
+// only downloads what other devices read; it runs no model here.
 //
 // Devices share the result through Drive, so only the first one runs the
 // model over the whole store. Files named SHARED_PREFIX... in `.store`
@@ -80,7 +82,7 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = 
   const taken = loadTaken(storeFolderId);
   const waiting = sharedFiles.filter((f) => !taken.has(f.id));
   let shared = [];
-  if (waiting.length && (await runSimilarityJob('unread', { texts })) >= SHARE_MIN) {
+  if (waiting.length && (await runSimilarityJob('unread', { texts })) >= (isPhone ? 1 : SHARE_MIN)) {
     const got = await Promise.all(
       waiting.map((f) =>
         driveGetFileBlob(token, f.id)
@@ -119,7 +121,7 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = 
 
   // Counted beyond the files a fresh copy itself needs, so a large store
   // is not tidied again on every run.
-  if (sharedFiles.length > TIDY_ABOVE + Math.ceil(allTexts.length / PER_FILE) && sharedFiles.every((f) => taken.has(f.id))) {
+  if (!isPhone && sharedFiles.length > TIDY_ABOVE + Math.ceil(allTexts.length / PER_FILE) && sharedFiles.every((f) => taken.has(f.id))) {
     const all = await runSimilarityJob('pack', { texts: allTexts });
     (await upload(token, storeFolderId, all)).forEach((id) => taken.add(id));
     saveTaken(storeFolderId, taken);
