@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { isPhone } from '../lib/device.js';
 import { driveCreateFile, driveGetFileBlob, driveGetFileContent, driveUpdateFileContent } from '../lib/driveApi.js';
 import { readFiles, runMediaJob } from '../lib/mediaSimilarity.js';
 import { CANCELLED, runSimilarityJob } from '../lib/similarity.js';
@@ -118,7 +119,9 @@ function useSparkSorts({ token, sparks, ready, storeId, internalFiles, ensureSto
   );
 
   useEffect(() => {
-    if (!loaded || !ready || running.current) return;
+    // Not on a phone, where the models may not fit: it shows the order a
+    // computer saved.
+    if (isPhone || !loaded || !ready || running.current) return;
     let work = null;
     for (const sort of sorts) {
       for (const kind of sort.kinds) {

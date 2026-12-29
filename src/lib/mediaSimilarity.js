@@ -236,8 +236,10 @@ async function readFiles(kind, fileIds, fetchBlob, onProgress = () => {}, onPart
 }
 
 // Reads files just added, from the copies in hand, so a later sort or search
-// finds them done. Quiet: a failure only means they are read then.
+// finds them done. Quiet: a failure only means they are read then. Not on a
+// phone, where the model may not fit.
 function readAhead(kind, fileIds, files) {
+  if (isPhone) return;
   const blobs = new Map(fileIds.map((id, i) => [id, files[i]]));
   readFiles(kind, fileIds, async (id) => blobs.get(id)).catch(() => {});
 }

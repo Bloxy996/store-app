@@ -281,6 +281,9 @@ async function embedNow(phrases, onProgress, { background, shared, fresh }) {
     await writeStored(found);
     missing = missing.filter((p) => !embeddingCache.has(p));
   }
+  // A phone never loads the model for reading ahead (it may not fit): it
+  // takes what other devices saved, and reads the rest when asked for it.
+  if (background && isPhone) missing = [];
   if (missing.length) {
     fresh?.push(...missing);
     const total = missing.length;
