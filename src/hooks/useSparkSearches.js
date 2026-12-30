@@ -52,12 +52,14 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
   // comes back into view or online.
   const unread = useRef(new Set());
   const store = useRef(storeId);
+  const readModified = useRef('');
 
   useEffect(() => {
     store.current = storeId;
     fileId.current = null;
     failed.current = new Set();
     unread.current = new Set();
+    readModified.current = '';
     setSearches([]);
     setLoaded(false);
   }, [storeId]);
@@ -77,7 +79,8 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
     };
   }, []);
 
-  const listed = internalFiles.find((f) => f.name === SPARK_SEARCHES_FILE_NAME)?.id;
+  const listedFile = internalFiles.find((f) => f.name === SPARK_SEARCHES_FILE_NAME);
+  const listed = listedFile?.id;
   useEffect(() => {
     if (!token || !ready || loaded) return undefined;
     fileId.current = fileId.current || listed || null;
@@ -85,6 +88,7 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
     (fileId.current ? driveGetFileContent(token, fileId.current) : Promise.resolve(''))
       .then((raw) => {
         if (stale) return;
+        readModified.current = listedFile?.modifiedTime || '';
         setSearches(parseSearches(raw));
         setLoaded(true);
       })
@@ -92,7 +96,28 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
     return () => {
       stale = true;
     };
-  }, [token, ready, loaded, listed]);
+  }, [token, ready, loaded, listed, listedFile?.modifiedTime]);
+
+  useEffect(() => {
+    if (!token || !ready || !loaded || !listed) return undefined;
+    const modified = listedFile?.modifiedTime || '';
+    // The file may first appear, or change on another device, after this
+    // tab's initial read. Sync only refreshes its metadata, so read the
+    // content again here; a phone depends on these saved rankings.
+    if (fileId.current === listed && (!modified || modified === readModified.current)) return undefined;
+    fileId.current = listed;
+    let stale = false;
+    driveGetFileContent(token, listed)
+      .then((raw) => {
+        if (stale) return;
+        readModified.current = modified;
+        setSearches(parseSearches(raw));
+      })
+      .catch((err) => !stale && setError(err.message || 'Could not read the searches'));
+    return () => {
+      stale = true;
+    };
+  }, [token, ready, loaded, listed, listedFile?.modifiedTime]);
 
   const update = useCallback(
     (change) => {
