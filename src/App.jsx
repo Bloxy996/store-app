@@ -213,14 +213,12 @@ export default function App() {
   // (see android/README.md): opening `#/spark-quick-add` jumps straight to
   // the Sparks page with the capture form already open and focused. Runs
   // once folder/sync are ready so the page it's opening actually exists
-  // (see the effect below `openSparksPage`); clears the hash so a later
-  // in-app reload doesn't re-trigger it.
+  // (see the effects below `openSparksPage`). The hash stays until then:
+  // clearing it before a Google sign-in redirect would lose the link.
   useEffect(() => {
     if (!folder || folderRestoring) return;
     if (window.location.hash === '#/spark-quick-add') setQuickSparkRequested(true);
     else if (window.location.hash === '#/image-utility') setImageUtilityRequested(true);
-    else return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }, [folder, folderRestoring]);
   const [sideDockWidth, setSideDockWidth] = useState(280);
   const [searchQuery, setSearchQuery] = useState('');
@@ -2425,26 +2423,30 @@ export default function App() {
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
   // replace the tab it just opened.
+  const signinBlocking = !folderRestoring && !token && (offline.isOnline || !hasEverSignedIn || !cachedFolderExists);
+  const clearDeepLinkHash = () => window.history.replaceState(null, '', window.location.pathname + window.location.search);
   const quickSparkOpenedRef = useRef(false);
   useEffect(() => {
-    if (!quickSparkRequested || quickSparkOpenedRef.current) return;
+    if (!quickSparkRequested || quickSparkOpenedRef.current || signinBlocking) return;
     // A vault with no files has no layout to restore; a finished sync says so.
     const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
     if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
     quickSparkOpenedRef.current = true;
     openFileInPane(activePaneId, SPARKS_FILE_ID);
-  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
+    clearDeepLinkHash();
+  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length, signinBlocking]);
 
   // The `#/image-utility` deep link (above) lands on the image utility,
   // after the saved layout just like the spark quick-add link.
   const imageUtilityOpenedRef = useRef(false);
   useEffect(() => {
-    if (!imageUtilityRequested || imageUtilityOpenedRef.current) return;
+    if (!imageUtilityRequested || imageUtilityOpenedRef.current || signinBlocking) return;
     const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
     if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
     imageUtilityOpenedRef.current = true;
     openFileInPane(activePaneId, IMAGE_UTILITY_FILE_ID);
-  }, [imageUtilityRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
+    clearDeepLinkHash();
+  }, [imageUtilityRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length, signinBlocking]);
 
   // Content of a vector file that is open in a tab, unsaved edits included,
   // so an embed of it (LinkEmbeds.jsx's VectorEmbed) shows what the editor
