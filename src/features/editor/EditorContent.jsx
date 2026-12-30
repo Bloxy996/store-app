@@ -25,6 +25,7 @@ const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ def
 const ChatView = lazy(() => import('../chat/ChatView.jsx').then((m) => ({ default: m.ChatView })));
 const SettingsView = lazy(() => import('../settings/SettingsView.jsx').then((m) => ({ default: m.SettingsView })));
 const SparksPanel = lazy(() => import('../sparks/SparksPanel.jsx').then((m) => ({ default: m.SparksPanel })));
+const ImageUtilityView = lazy(() => import('../imageutil/ImageUtilityView.jsx').then((m) => ({ default: m.ImageUtilityView })));
 const AssetLibraryView = lazy(() => import('../assetlib/AssetLibraryView.jsx').then((m) => ({ default: m.AssetLibraryView })));
 const CanvasView = lazy(() => import('../canvas/CanvasView.jsx').then((m) => ({ default: m.CanvasView })));
 const GraphView = lazy(() => import('../graph/GraphView.jsx').then((m) => ({ default: m.GraphView })));
@@ -233,6 +234,14 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
         <SparksPanel page {...handlers.sparksPage} />
+      </Suspense>
+    );
+  }
+
+  if (file.kind === 'imageutility') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <ImageUtilityView {...handlers.imageUtility} />
       </Suspense>
     );
   }

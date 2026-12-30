@@ -98,6 +98,9 @@ class MainActivity : Activity() {
         button(R.string.main_add_now) { startActivity(panelIntent()) }
         button(R.string.main_web_sheet) { startActivity(captureIntent()) }
         button(R.string.main_open_app) { withAppUrl { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) } }
+        button(R.string.main_image_utility) {
+            withAppUrl { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$it#/image-utility"))) }
+        }
         root.addView(CheckBox(this).apply {
             setText(R.string.main_show_bubble)
             isChecked = SparkQueue.prefs(this@MainActivity).getBoolean("showBubble", true)

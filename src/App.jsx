@@ -6,7 +6,7 @@ import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
 import { useClaudeUsageAlerts } from './hooks/useClaudeUsageAlerts.js';
-import { IconAudio, IconBook, IconHome, IconTimeline, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconImage, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
 import { BookmarksPanel } from './features/bookmarks/BookmarksPanel.jsx';
@@ -17,7 +17,7 @@ import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneF
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
 import { newId } from './features/diagram/useDiagram.js';
 import { BUILT_IN_TIMELINE, emptyTimeline, mergeTimelines, parseTimeline } from './features/timeline/timelineState.js';
-import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, SEGMENTS_FILE, SEGMENTS_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, IMAGE_UTILITY_FILE, IMAGE_UTILITY_FILE_ID, SEGMENTS_FILE, SEGMENTS_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, cleanWords, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -39,6 +39,7 @@ import { useSegments } from './hooks/useSegments.js';
 import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
 import { useSparkSorts } from './hooks/useSparkSorts.js';
+import { useSparkSearches } from './hooks/useSparkSearches.js';
 import { useEmbeddingWarmup } from './hooks/useEmbeddingWarmup.js';
 import { TagsPanel } from './features/tags/TagsPanel.jsx';
 import { useBackendAuth, useProxyAuth } from './hooks/useAuth.js';
@@ -87,7 +88,7 @@ const SCOPE_STORAGE_PREFIX = 'store_scope_';
 const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID, SEGMENTS_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID, SEGMENTS_FILE_ID, IMAGE_UTILITY_FILE_ID]);
 const LocalSegmentsView = lazy(() => import('./features/song/SegmentsView.jsx').then((m) => ({ default: m.SegmentsView })));
 const DIAGRAM_SKELETONS = {
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
@@ -122,12 +123,14 @@ export default function App() {
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
   const sparkSimilarity = useSparkSimilarity(sparks.sparks, token);
   const sparkSorts = useSparkSorts({ token, sparks: sparks.sparks, ready: sparks.loaded && !sparks.busy, storeId: folder?.id, internalFiles: sync.internalFiles, ensureStoreFolder: sparks.ensureStoreFolder });
+  const sparkSearches = useSparkSearches({ token, sparks: sparks.sparks, ready: sparks.loaded && !sparks.busy, storeId: folder?.id, internalFiles: sync.internalFiles, ensureStoreFolder: sparks.ensureStoreFolder });
   const renameSparkCategoryPath = useCallback(
     async (from, to) => {
       await sparks.renameCategory(from, to);
       await sparkSorts.renameCategory(from, to);
+      await sparkSearches.renameCategory(from, to);
     },
-    [sparks.renameCategory, sparkSorts.renameCategory]
+    [sparks.renameCategory, sparkSorts.renameCategory, sparkSearches.renameCategory]
   );
   useEmbeddingWarmup({ ready: !!token && sparks.loaded && vaultIndex.ready && sync.filesMeta.length + sparks.sparks.length > 0, files: sync.filesMeta, getBody: vaultIndex.getBody, bodiesVersion: vaultIndex.version, sparks: sparks.sparks, token, storeFolderId: sync.internalFolder?.id, internalFiles: sync.internalFiles });
   // General space vs. game projects (lib/workspace.js). The chosen scope is
@@ -204,18 +207,18 @@ export default function App() {
   const [activeSideView, setActiveSideView] = useState('explorer'); // one of SIDE_TABS, or 'tools'
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
   const [quickSparkRequested, setQuickSparkRequested] = useState(false);
+  const [imageUtilityRequested, setImageUtilityRequested] = useState(false);
 
   // Deep link for the Android home-screen widget's quick-capture button
   // (see android/README.md): opening `#/spark-quick-add` jumps straight to
   // the Sparks page with the capture form already open and focused. Runs
   // once folder/sync are ready so the page it's opening actually exists
-  // (see the effect below `openSparksPage`); clears the hash so a later
-  // in-app reload doesn't re-trigger it.
+  // (see the effects below `openSparksPage`). The hash stays until then:
+  // clearing it before a Google sign-in redirect would lose the link.
   useEffect(() => {
     if (!folder || folderRestoring) return;
-    if (window.location.hash !== '#/spark-quick-add') return;
-    setQuickSparkRequested(true);
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    if (window.location.hash === '#/spark-quick-add') setQuickSparkRequested(true);
+    else if (window.location.hash === '#/image-utility') setImageUtilityRequested(true);
   }, [folder, folderRestoring]);
   const [sideDockWidth, setSideDockWidth] = useState(280);
   const [searchQuery, setSearchQuery] = useState('');
@@ -378,6 +381,7 @@ export default function App() {
     map.set(SETTINGS_FILE_ID, SETTINGS_FILE);
     map.set(TIMELINE_FILE_ID, TIMELINE_FILE);
     map.set(SEGMENTS_FILE_ID, SEGMENTS_FILE);
+    map.set(IMAGE_UTILITY_FILE_ID, IMAGE_UTILITY_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -2281,6 +2285,7 @@ export default function App() {
       triage: sparkTriage,
       similarity: sparkSimilarity,
       sorts: sparkSorts,
+      searches: sparkSearches,
       dictionary: workspaceStore.workspace.dictionary,
       token,
       sparks: sparks.sparks,
@@ -2302,7 +2307,20 @@ export default function App() {
       onTagRequestHandled: () => setSparkTagRequest(null),
       autoOpenCapture: quickSparkRequested
     }),
-    [sparkTriage, sparkSimilarity, sparkSorts, token, sparks.sparks, sparks.loaded, sparks.categoryTree, renameSparkCategoryPath, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, sparkTagRequest, quickSparkRequested]
+    [sparkTriage, sparkSimilarity, sparkSorts, sparkSearches, token, sparks.sparks, sparks.loaded, sparks.categoryTree, renameSparkCategoryPath, sparks.saveCategoryOrder, sparks.busy, sparks.addSparkCapture, sparks.uploadSparkImages, sparks.deleteSpark, sparks.saveSparks, sync.filesMeta, vaultIndex.getBody, openFileInPane, activePaneId, sparkFocusFileId, sparkTagRequest, quickSparkRequested]
+  );
+  const imageUtility = useMemo(
+    () => ({
+      token,
+      storeImages: [
+        ...sync.linkIndex.records.filter((r) => r.isImage || r.kind === 'image'),
+        ...sparks.sparks.flatMap((s) => (s.imageFileIds || []).map((id) => ({ id, name: `${s.text || 'Image spark'}.png`, caption: s.text, source: 'spark' })))
+      ],
+      sparks: sparks.sparks,
+      addSparkCapture: sparks.addSparkCapture,
+      busy: sparks.busy
+    }),
+    [token, sync.linkIndex, sparks.sparks, sparks.addSparkCapture, sparks.busy]
   );
   // Props for the Chat page (a pseudo-file tab, CLAUDE.md 3.6).
   // What the chat needs to draw an answer as Markdown, with working [[links]].
@@ -2366,6 +2384,7 @@ export default function App() {
       backlinkIndex: sync.backlinkIndex,
       dictionary: workspaceStore.workspace.dictionary || [],
       sorts: sparkSorts.sorts,
+      searches: sparkSearches.searches,
       timeline: workspaceStore.workspace.timelines[scope.id] || null,
       spaceId: scope.id,
       spaceName: scope.name,
@@ -2374,7 +2393,7 @@ export default function App() {
       byMedia: (kind, list, query) => rankMedia(kind, list.map((s) => mediaIds(kind, s)), query, (id) => driveGetFileBlob(token, id)),
       spaces: allSpaceNames.map((s) => ({ ...s, current: s.id === scope.id }))
     }),
-    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.name, scope.id, allSpaceNames, getSpaceData, token, sparkSorts.sorts]
+    [sync.linksByFileId, scopedLinkIndex, sync.backlinkIndex, workspaceStore.workspace.dictionary, workspaceStore.workspace.timelines, scope.name, scope.id, allSpaceNames, getSpaceData, token, sparkSorts.sorts, sparkSearches.searches]
   );
   const chatPage = useMemo(
     () => ({
@@ -2404,15 +2423,30 @@ export default function App() {
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
   // replace the tab it just opened.
+  const signinBlocking = !folderRestoring && !token && (offline.isOnline || !hasEverSignedIn || !cachedFolderExists);
+  const clearDeepLinkHash = () => window.history.replaceState(null, '', window.location.pathname + window.location.search);
   const quickSparkOpenedRef = useRef(false);
   useEffect(() => {
-    if (!quickSparkRequested || quickSparkOpenedRef.current) return;
+    if (!quickSparkRequested || quickSparkOpenedRef.current || signinBlocking) return;
     // A vault with no files has no layout to restore; a finished sync says so.
     const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
     if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
     quickSparkOpenedRef.current = true;
     openFileInPane(activePaneId, SPARKS_FILE_ID);
-  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
+    clearDeepLinkHash();
+  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length, signinBlocking]);
+
+  // The `#/image-utility` deep link (above) lands on the image utility,
+  // after the saved layout just like the spark quick-add link.
+  const imageUtilityOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!imageUtilityRequested || imageUtilityOpenedRef.current || signinBlocking) return;
+    const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
+    if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
+    imageUtilityOpenedRef.current = true;
+    openFileInPane(activePaneId, IMAGE_UTILITY_FILE_ID);
+    clearDeepLinkHash();
+  }, [imageUtilityRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length, signinBlocking]);
 
   // Content of a vector file that is open in a tab, unsaved edits included,
   // so an embed of it (LinkEmbeds.jsx's VectorEmbed) shows what the editor
@@ -2494,6 +2528,7 @@ export default function App() {
         openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
       sparksPage,
+      imageUtility,
       chatPage,
       settingsPage,
       timelinePage,
@@ -2525,6 +2560,7 @@ export default function App() {
       getOpenContent,
       sparks.sparksByFileId,
       sparksPage,
+      imageUtility,
       chatPage,
       settingsPage,
       timelinePage,
@@ -2558,6 +2594,7 @@ export default function App() {
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
       { id: 'open-chat', label: 'Open Chat (ask your store)', icon: <IconMessage size={15} />, run: () => openFileInPane(activePaneId, CHAT_FILE_ID) },
       { id: 'open-sparks', label: 'Open Sparks', icon: <IconZap size={15} />, run: () => openFileInPane(activePaneId, SPARKS_FILE_ID) },
+      { id: 'open-image-utility', label: 'Open image utility', icon: <IconImage size={15} />, run: () => openFileInPane(activePaneId, IMAGE_UTILITY_FILE_ID) },
       { id: 'open-codex', label: 'Open Codex', icon: <IconBook size={15} />, run: () => openFileInPane(activePaneId, CODEX_FILE_ID) },
       { id: 'asset-library', label: 'Open asset library', icon: <IconLibrary size={15} />, run: () => openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID) },
       { id: 'new-vector', label: 'Create new vector art', icon: <IconVectorKind size={15} />, run: () => handleCreateVectorIn(scope.rootId) },
@@ -2699,6 +2736,10 @@ export default function App() {
           }}
           onOpenSparks={() => {
             openFileInPane(activePaneId, SPARKS_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenImageUtility={() => {
+            openFileInPane(activePaneId, IMAGE_UTILITY_FILE_ID);
             setMobileDockOpen(false);
           }}
           onOpenTimeline={() => {

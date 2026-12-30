@@ -9,6 +9,7 @@
     <string name="main_add_now">Add a spark now</string>
     <string name="main_accessibility">Turn on the floating bubble</string>
     <string name="main_open_app">Open the full app</string>
+    <string name="main_image_utility">Open image utility</string>
     <string name="accessibility_service_description">Draws a floating bubble over other apps that opens the Store quick spark panel. Reads no screen content; takes a screenshot only when you press Screenshot in the panel.</string>
     <string name="main_link">Link phone</string>
     <string name="main_web_sheet">Find, edit or add a screenshot</string>

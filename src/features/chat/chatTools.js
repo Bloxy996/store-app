@@ -249,6 +249,22 @@ const LOOKUPS = [
     }
   },
   {
+    name: 'searches',
+    args: 'name (optional), from (optional row to start at)',
+    about: 'Saved spark searches (saved meaning rankings). Without a name, lists them; with one, its sparks in saved score order.',
+    run: (store, { name, from }) => {
+      const searches = store.searches || [];
+      if (!name) return lines(searches.map((s) => `${s.name}: ${s.query} — ${s.kinds.join(', ')} sparks in ${s.categories.join(', ')}`), 'No saved searches.');
+      const search = searches.find((s) => s.name.toLowerCase() === String(name).toLowerCase());
+      if (!search) return `No saved search called "${name}".`;
+      const byId = new Map(store.sparks.map((s) => [s.id, s]));
+      const rows = search.kinds.flatMap((k) => (search.results?.[k] || []).filter(([id]) => byId.has(id)).map(([id, , score]) => `${sparkLine(byId.get(id))} | ${Math.round(score * 100)}% match`));
+      const start = Math.max(0, parseInt(from, 10) || 0);
+      const shown = rows.slice(start, start + 80);
+      return `${rows.length} sparks${rows.length > start + shown.length ? ` (from="${start + shown.length}" for more)` : ''}. Each line: id | category | tags | text\n${shown.join('\n')}`;
+    }
+  },
+  {
     name: 'media',
     args: 'kind ("image", "audio" or "video"), query',
     about: 'The image, audio or video sparks whose pictures, sound or video frames (not their captions) best fit a description.',
