@@ -165,6 +165,7 @@ that way.
 | Three-way text merge for sync conflicts | `lib/merge3.js` (used by `lib/conflict.js`) |
 | Projects / General / Drafts scope (Drafts: unfinished write-ups in an app-managed `.drafts/` folder at the vault root, made on first use; its scope id is `drafts`) | `lib/workspace.js` + `hooks/useWorkspace.js` |
 | Spark line format, categories | `lib/sparkStore.js` |
+| Saved spark-search membership/result data | `lib/sparkSearches.js` |
 | Graph layout | `features/graph/useForceGraph.js` (d3-force) |
 
 New cross-cutting calculations: one file in `lib/`, imported where
@@ -335,7 +336,12 @@ touch devices.
 the sparks in some categories, one order per kind. The hook watches the
 sparks and places new or changed ones (`plan`: keep, fresh), then stores
 each neighbour pair's likeness (the workers' `chain` op); every write
-re-reads the file and changes one sort. Outside a sort the list is newest
+re-reads the file and changes one sort. **Saved searches**
+(`lib/sparkSearches.js`, `hooks/useSparkSearches.js`,
+`.store/spark-searches.json`) are the same kind of synced, continuously
+updated list, but rank their whole membership against one saved phrase and
+store each result's score; phones read those results instead of loading a
+model. Chat reads them with its `searches` lookup. Outside a sort the list is newest
 first. On the list toolbar, acting on the ticked sparks or else the whole
 filtered list: **Similar** ranks against the typed phrase (view only,
 nothing saved), **Lookup** opens `SparkLookupPanel.jsx` (several phrases
@@ -384,6 +390,12 @@ compileVault.js`'s XML format rather than having its own), images→PDF
 (`lib/imagesToPdf.js`, client-side via jsPDF), and extracting embedded
 base64 images out of the open note (`lib/embeddedImages.js`). (A fourth,
 a YouTube-audio-to-vault downloader via yt-dlp/ffmpeg, was removed.)
+`features/imageutil/ImageUtilityView.jsx` is a separate full-page utility
+(pseudo-file `__image_utility__`, kind `imageutility`, opened by the
+activity bar/command palette or `#/image-utility`): images come from the
+store/image sparks, the device, a screenshot or the camera, and canvas
+editing (`lib/imageEdit.js`) crops, cleans, draws/erases and writes text;
+`tesseract.js` OCR is dynamically imported on first use.
 
 ### 3.11 Chat (store-scoped assistant)
 
@@ -601,7 +613,7 @@ src/
     markdownParse.js, markdownRender.jsx, queryEngine.js, linkGraph.js,
     search.js, paneTree.js, zipExport.js, frontmatterSchema.js, offlineRules.js,
     workspace.js, conflict.js, merge3.js, sparkSorts.js,
-    sparkStore.js, docxImport.js, mathUtils.js, localFs.js,
+    sparkStore.js, sparkSearches.js, imageEdit.js, docxImport.js, mathUtils.js, localFs.js,
     imagesToPdf.js, embeddedImages.js, similarity.js, similarityWorker.js,
     statementsEngine.js, statementsEmbeddings.js, embedWorker.js, embedModel.js,
     passages.js, spellcheck.js, phraseText.js
@@ -609,7 +621,7 @@ src/
   hooks/
     useAuth.js, useVaultSync.js, useVaultIndex.js, useDriveImageUrl.js,
     useClickOutside.js, useOutsideContent.js, useFrontmatterSchema.js, useAppUpdate.js,
-    useOfflineSync.js, useSparks.js, useSparkSimilarity.js, useSparkSorts.js, useWorkspace.js
+    useOfflineSync.js, useSparks.js, useSparkSimilarity.js, useSparkSorts.js, useSparkSearches.js, useWorkspace.js
 
   components/                       — generic View pieces: icons.jsx, DropdownMenu.css,
     ActivityBar, StatusBar, PropertiesPanel, InlineMentions, LinkEmbeds,

@@ -4,6 +4,7 @@ import { IconAudio, IconVideo, IconChevronDown, IconEraser, IconCheck, IconDownl
 import { isProxy } from '../../lib/driveApi.js';
 import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks } from '../../lib/sparkStore.js';
 import { NEAR_TITLE, likenessLabel, sortMembers, sortPositions } from '../../lib/sparkSorts.js';
+import { searchMembers, searchPositions } from '../../lib/sparkSearches.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
 import { SparkEditRow } from './SparkEditRow.jsx';
 import { SparkAudioCard } from './SparkAudio.jsx';
@@ -11,6 +12,7 @@ import { SparkImageCard, SparkLightbox } from './SparkImages.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 const SparkSortForm = lazy(() => import('./SparkSortForm.jsx').then((m) => ({ default: m.SparkSortForm })));
+const SparkSearchForm = lazy(() => import('./SparkSearchForm.jsx').then((m) => ({ default: m.SparkSearchForm })));
 const SparkSelectionBar = lazy(() => import('./SparkTriage.jsx').then((m) => ({ default: m.SparkSelectionBar })));
 const SparkLookupPanel = lazy(() => import('./SparkLookupPanel.jsx').then((m) => ({ default: m.SparkLookupPanel })));
 const SparkSpellPanel = lazy(() => import('./SparkSpellPanel.jsx').then((m) => ({ default: m.SparkSpellPanel })));
@@ -20,8 +22,9 @@ const SparkImportPanel = lazy(() => import('./SparkTriage.jsx').then((m) => ({ d
 const INBOX = '\u0000inbox';
 // Pseudo-category for every spark at once.
 const ALL = '\u0000all';
-// Prefix of a saved sort picked in the same list.
+// Prefixes of a saved sort or search picked in the same list.
 const SORT = '\u0000sort:';
+const SEARCH = '\u0000search:';
 const VIEW_OF = { text: 'text', image: 'images', audio: 'audio', video: 'video' };
 // Rows are mounted a page at a time (more as the list is scrolled), so a
 // category with thousands of sparks opens as fast as one with ten.
@@ -103,7 +106,7 @@ const SparkRow = React.memo(function SparkRow({ spark: s, index, selectable, sel
 // `focusFileId`, when set (via a note's "N sparks" indicator — see
 // SparkFileMentions.jsx), pre-filters the list to sparks linked to that
 // file instead of by category, and shows a "clear filter" chip.
-const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, onTagRequestHandled, autoOpenCapture, page, triage, similarity, dictionary = [], renameCategory, saveCategoryOrder, sorts }) {
+const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = true, categoryTree, busy, addSparkCapture, uploadSparkImages, deleteSpark, saveSparks, filesMeta, getBody, onOpenNote, focusFileId, onClearFocusFile, tagRequest, onTagRequestHandled, autoOpenCapture, page, triage, similarity, dictionary = [], renameCategory, saveCategoryOrder, sorts, searches }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [captureError, setCaptureError] = useState('');
@@ -146,14 +149,24 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const media = images || audio || video;
   const clips = audio || video;
   const activeSort = activeCategory?.startsWith(SORT) ? sorts?.sorts.find((s) => s.id === activeCategory.slice(SORT.length)) : null;
-  // The sort being made ('new') or edited (its id).
+  const activeSearch = activeCategory?.startsWith(SEARCH) ? searches?.searches.find((s) => s.id === activeCategory.slice(SEARCH.length)) : null;
+  // The sort/search being made ('new') or edited (its id).
   const [sortForm, setSortForm] = useState(null);
-  // Picking anything else in the list closes the sort form.
-  useEffect(() => setSortForm(null), [activeCategory]);
+  const [searchForm, setSearchForm] = useState(null);
+  // Picking anything else in the list closes the forms.
+  useEffect(() => {
+    setSortForm(null);
+    setSearchForm(null);
+  }, [activeCategory]);
   const openSort = (sort) => {
     setActiveCategory(`${SORT}${sort.id}`);
     setView(VIEW_OF[sort.kinds[0]] || 'text');
     setSortForm(null);
+  };
+  const openSearch = (search) => {
+    setActiveCategory(`${SEARCH}${search.id}`);
+    setView(VIEW_OF[search.kinds[0]] || 'text');
+    setSearchForm(null);
   };
   // The image spark open in the full-size viewer: { id, at }.
   const [viewing, setViewing] = useState(null);
@@ -209,16 +222,30 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
       // every spark
     } else if (activeCategory?.startsWith(SORT)) {
       list = activeSort ? activeSort.kinds.flatMap((k) => sortMembers(activeSort, list, k)) : [];
+    } else if (activeCategory?.startsWith(SEARCH)) {
+      list = activeSearch ? activeSearch.kinds.flatMap((k) => searchMembers(activeSearch, list, k)) : [];
     } else if (activeCategory) {
       list = list.filter((s) => s.category === activeCategory || s.category.startsWith(`${activeCategory}/`));
     } else {
       return [];
     }
     return list;
-  }, [sparks, activeCategory, focusFileId, activeSort]);
+  }, [sparks, activeCategory, focusFileId, activeSort, activeSearch]);
   // Where each listed spark stands in the open sort.
-  const positions = useMemo(() => activeSort && sortPositions(activeSort, media ? view.replace(/s$/, '') : 'text'), [activeSort, media, view]);
-  const nearOf = (id) => (positions ? likenessLabel(positions.get(id)) : undefined);
+  const positions = useMemo(() => {
+    const kind = media ? view.replace(/s$/, '') : 'text';
+    if (activeSort) return sortPositions(activeSort, kind);
+    if (activeSearch) return searchPositions(activeSearch, kind);
+    return null;
+  }, [activeSort, activeSearch, media, view]);
+  const nearOf = (id) => {
+    if (!positions) return undefined;
+    if (activeSearch) {
+      const score = positions.get(id)?.score;
+      return score === undefined ? undefined : `${Math.round(score * 100)}% match`;
+    }
+    return likenessLabel(positions.get(id));
+  };
   const imageCount = useMemo(() => scoped.filter(isImageSpark).length, [scoped]);
   const audioCount = useMemo(() => scoped.filter(isAudioSpark).length, [scoped]);
   const videoCount = useMemo(() => scoped.filter(isVideoSpark).length, [scoped]);
@@ -267,7 +294,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     return () => io.disconnect();
   }, [hasMore, shown]);
   // A category's own name is noise on its own rows; show it where it varies.
-  const showCategory = !!focusFileId || !!activeSort || activeCategory === INBOX || activeCategory === ALL;
+  const showCategory = !!focusFileId || !!activeSort || !!activeSearch || activeCategory === INBOX || activeCategory === ALL;
   const selectedIds = useMemo(() => new Set(visible.filter((s) => selected.has(s.id)).map((s) => s.id)), [visible, selected]);
   // Similarity actions work on the ticked sparks, or the whole list if none.
   const selectedRef = useRef(selectedIds);
@@ -447,9 +474,15 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             {page && sorts?.loaded && categoryTree.length > 0 && (
               <>
                 <div className="spark-cat">
-                  <button className="spark-category-select" title="Make a sort: an order by similarity that keeps itself up to date" onClick={() => setSortForm('new')}>
+                  <button className="spark-category-select" title="Make a sort: an order by similarity that keeps itself up to date" onClick={() => { setSearchForm(null); setSortForm('new'); }}>
                     <IconPlus size={12} className="spark-cat-icon" />
                     <span className="spark-cat-name">New sort</span>
+                  </button>
+                </div>
+                <div className="spark-cat">
+                  <button className="spark-category-select" title="Make a saved search: results by meaning that keep themselves up to date" onClick={() => { setSortForm(null); setSearchForm('new'); }}>
+                    <IconPlus size={12} className="spark-cat-icon" />
+                    <span className="spark-cat-name">New search</span>
                   </button>
                 </div>
                 {sorts.sorts.map((sort) => (
@@ -458,6 +491,15 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                       <IconSliders size={12} className="spark-cat-icon" />
                       <span className="spark-cat-name">{sort.name}</span>
                       {sorts.progress?.id === sort.id && <IconLoader size={12} />}
+                    </button>
+                  </div>
+                ))}
+                {(searches?.searches || []).map((search) => (
+                  <div className="spark-cat" key={search.id}>
+                    <button className={`spark-category-select ${activeSearch?.id === search.id ? 'active' : ''}`} title={search.query} onClick={() => (activeSearch?.id === search.id ? setActiveCategory(null) : openSearch(search))}>
+                      <IconSearch size={12} className="spark-cat-icon" />
+                      <span className="spark-cat-name">{search.name}</span>
+                      {searches.progress?.id === search.id && <IconLoader size={12} />}
                     </button>
                   </div>
                 ))}
@@ -544,7 +586,23 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             </Suspense>
           </div>
         )}
-        {!sortForm && (activeCategory || focusFileId) && (
+        {searchForm && (
+          <div className="spark-list">
+            <Suspense fallback={null}>
+              <SparkSearchForm
+                key={searchForm}
+                search={searches?.searches.find((s) => s.id === searchForm)}
+                categoryTree={categoryTree}
+                onCancel={() => setSearchForm(null)}
+                onSave={async (search) => {
+                  await searches.saveSearch(search);
+                  openSearch(search);
+                }}
+              />
+            </Suspense>
+          </div>
+        )}
+        {!sortForm && !searchForm && (activeCategory || focusFileId) && (
           <div className="spark-list">
             {activeSort && (
               <div className="spark-job" role="status">
@@ -553,13 +611,32 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                   {sorts.progress?.id === activeSort.id && ` · ${sorts.progress.label}${sorts.progress.total > 0 ? ` ${sorts.progress.done} / ${sorts.progress.total}` : ''}`}
                 </span>
                 {sorts.error && <span className="spark-job-error">{sorts.error}</span>}
-                <button className="icon-btn spark-sort-edit" title="Edit this sort" onClick={() => setSortForm(activeSort.id)}>
+                <button className="icon-btn spark-sort-edit" title="Edit this sort" onClick={() => { setSearchForm(null); setSortForm(activeSort.id); }}>
                   <IconEdit size={12} />
                 </button>
                 <button
                   className="icon-btn"
                   title="Delete this sort (its sparks stay)"
                   onClick={() => window.confirm(`Delete the sort "${activeSort.name}"? Its sparks stay.`) && sorts.deleteSort(activeSort.id).then(() => setActiveCategory(null)).catch((err) => window.alert(err.message))}
+                >
+                  <IconTrash size={12} />
+                </button>
+              </div>
+            )}
+            {activeSearch && (
+              <div className="spark-job" role="status">
+                <span className="spark-job-label">
+                  {activeSearch.name}: {activeSearch.query}
+                  {searches.progress?.id === activeSearch.id && ` · ${searches.progress.label}${searches.progress.total > 0 ? ` ${searches.progress.done} / ${searches.progress.total}` : ''}`}
+                </span>
+                {searches.error && <span className="spark-job-error">{searches.error}</span>}
+                <button className="icon-btn spark-sort-edit" title="Edit this search" onClick={() => { setSortForm(null); setSearchForm(activeSearch.id); }}>
+                  <IconEdit size={12} />
+                </button>
+                <button
+                  className="icon-btn"
+                  title="Delete this search (its sparks stay)"
+                  onClick={() => window.confirm(`Delete the search "${activeSearch.name}"? Its sparks stay.`) && searches.deleteSearch(activeSearch.id).then(() => setActiveCategory(null)).catch((err) => window.alert(err.message))}
                 >
                   <IconTrash size={12} />
                 </button>
@@ -737,8 +814,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 busy={busy}
                 onToggle={toggleSelected}
                 onOpenNote={onOpenNote}
-                score={similar ? similar.get(s.id) : undefined}
-                near={nearOf(s.id)}
+                score={similar ? similar.get(s.id) : activeSearch ? positions?.get(s.id)?.score : undefined}
+                near={activeSearch ? undefined : nearOf(s.id)}
                 onDelete={deleteSpark}
                 onDragStart={startSparkDrag}
                 knownTags={knownTags}
@@ -757,7 +834,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             )}
           </div>
         )}
-        {page && !sortForm && !activeCategory && !focusFileId && categoryTree.length > 0 && (
+        {page && !sortForm && !searchForm && !activeCategory && !focusFileId && categoryTree.length > 0 && (
           <p className="muted small empty-hint spark-list">Pick a category to see its sparks.</p>
         )}
       </div>

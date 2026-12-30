@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { IconAudio, IconTimeline, IconMessage, IconBook, IconHome, IconLibrary, IconCommand, IconFilePlus, IconGraph, IconLoader, IconLogOut, IconRefresh, IconWrench, IconZap } from './icons.jsx';
+import { IconAudio, IconTimeline, IconMessage, IconBook, IconHome, IconImage, IconLibrary, IconCommand, IconFilePlus, IconGraph, IconLoader, IconLogOut, IconRefresh, IconWrench, IconZap } from './icons.jsx';
 
 
 // ---------------------------------------------------------------------------
@@ -8,7 +8,7 @@ import { IconAudio, IconTimeline, IconMessage, IconBook, IconHome, IconLibrary, 
 // strip. Opens the side dock (whose own tabs switch between files, search,
 // tags and bookmarks), Import / Export, and the full-page views.
 // ---------------------------------------------------------------------------
-const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenTimeline, onOpenSparks, onOpenChat, onOpenSegments, onOpenCommandPalette, onSync, syncing, onSignOut }) {
+const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onOpenGraph, onOpenAssetLibrary, onOpenHome, onOpenCodex, onOpenTimeline, onOpenSparks, onOpenChat, onOpenSegments, onOpenImageUtility, onOpenCommandPalette, onSync, syncing, onSignOut }) {
   const item = (view, Icon, label, extra) => (
     <button
       className={`activity-btn ${activeView === view ? 'active' : ''}`}
@@ -37,6 +37,9 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         {item('tools', IconWrench, 'Import / Export')}
         <button className="activity-btn" onClick={onOpenSparks} title="Sparks" aria-label="Sparks">
           <IconZap size={19} />
+        </button>
+        <button className="activity-btn" onClick={onOpenImageUtility} title="Image utility" aria-label="Image utility">
+          <IconImage size={19} />
         </button>
         <button className="activity-btn" onClick={onOpenChat} title="Chat: ask your store" aria-label="Chat">
           <IconMessage size={19} />

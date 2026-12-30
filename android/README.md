@@ -47,6 +47,17 @@ a Custom Tab cannot be handed a file. Install the site from Chrome
 capture form with the picture attached (`share_target` in the manifest,
 `public/share-target-sw.js`).
 
+## Image utility
+
+The launcher screen has **Open image utility**, which opens the site's image
+utility at `#/image-utility`. There you can pick an image already in the
+store or attached to an image spark, upload one from the phone, or use the
+camera; crop a rectangle, apply paper cleanup, draw/erase and add text,
+copy text out with OCR, download the result or save it as a captioned image
+spark. Android browsers cannot hand the companion's frozen screenshot
+straight to that page: press **Screenshot** in the panel and save it as an
+image spark first, then pick it under **Store** in the utility.
+
 ## 3. The floating bubble and panel
 
 Turn on **Settings → Accessibility → Store Sparks**. The service

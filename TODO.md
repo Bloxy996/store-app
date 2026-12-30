@@ -14,31 +14,6 @@ A task lives in exactly one section; verified tasks are deleted.
   token would give most of this, but whoever held its address and secret
   would have the whole Drive; weigh that first.
 
-- **Saved searches.** Like sorts, but called searches: a saved, named
-  search of the sparks that stays continuously up to date as sparks are
-  added or changed, the way sorts are (`lib/sparkSorts.js`,
-  `hooks/useSparkSorts.js`), and synced between devices. Saved results
-  would let a phone open one without loading a model.
-
-- **Faster first load on a new device.** Share a snapshot of note bodies
-  through Drive so a new device doesn't download every note one by one.
-  Trade-off: a second copy of all note text in `.store/`, and changes to
-  the sync engine; it only helps the first load.
-
-- **Image utility app.** View images; on mobile, capture photos of paper
-  documents directly in-app, or upload them. Square-select a region to
-  save as its own image file — optionally with increased contrast
-  applied (paper-to-PDF-style cleanup) — as an image spark with a
-  caption. Likely extends `ToolsPanel.jsx`'s existing images→PDF
-  pipeline (`lib/imagesToPdf.js`) rather than a new one. A drawing-pen
-  tool (color from a color picker or a custom color) to draw/erase on
-  the image, and text can be added too. OCR so any text on the page can
-  be copied out.
-
-- **Consider: categories vs tags for sparks.** Should one of categories
-  or tagging be removed for sparks, or should both stay? A design
-  decision to weigh as sorts and categories settle in.
-
 - **Multi-drive support.** Don't base the app on signing into one Google
   Drive: instead the user can add Google Drives as storage spaces for
   different parts of their store (notes, sparks, attachments, etc.
@@ -60,6 +35,32 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Saved searches.** (Node tests cover membership, signatures, ordering and
+  category renames; production build passed; seeded browser demo rendered the
+  saved results. Not tried against real Google Drive or on a phone.)
+  1. Sparks → New search: name it, write a phrase, tick kinds and categories,
+     and save. It appears in the category list.
+  2. Open it: matching sparks are ranked with their scores.
+  3. Add or edit a spark in one of those categories on a computer: the search
+     updates in the background.
+  4. Reload on a phone and open it: the saved ranking appears without the
+     phone loading a model.
+
+- **Image utility app.** (Node tests cover crop/cleanup/erase/name logic;
+  production build passed; local generated-image demo clicked through crop,
+  drawing, text and OCR. Store images and camera need a signed-in real
+  device. Android `compileDebugKotlin` passed; its unit-test dependency
+  download was rate-limited by Maven Central.)
+  1. Open the picture icon in the left bar (or command palette → Open image
+     utility).
+  2. Open an image from Store, This device, Screenshot or Camera.
+  3. Drag a rectangle, try Paper cleanup, draw, erase the drawing, and add
+     text. Download or Save selection as spark; the spark keeps the caption
+     and category.
+  4. Copy text (OCR) on a document image: the text appears and can be copied.
+  5. On Android, open Store Sparks → Open image utility. A companion
+     screenshot can be saved as an image spark first, then picked under Store.
 
 - **No background model loading on phones.** (Build and tests only; not run
   on a phone.) Small edits (under 25 new passages) are still not shared, and
