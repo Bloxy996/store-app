@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { isPhone } from '../lib/device.js';
-import { driveCreateFile, driveGetFileBlob, driveGetFileContent, driveUpdateFileContent } from '../lib/driveApi.js';
+import { driveCreateFile, driveGetFileBlob, driveGetFileContent, driveListVaultContentInFolders, driveUpdateFileContent } from '../lib/driveApi.js';
 import { readFiles, runMediaJob } from '../lib/mediaSimilarity.js';
 import { CANCELLED, runSimilarityJob } from '../lib/similarity.js';
 import { mediaIds } from '../lib/sparkStore.js';
@@ -100,7 +100,11 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
       const done = queue.current.then(async () => {
         if (!fileId.current) {
           const folderId = await ensureStoreFolder();
-          fileId.current = (await driveCreateFile(token, folderId, SPARK_SEARCHES_FILE_NAME, '[]', 'json', 'application/json')).id;
+          // Another device may have made the file after this tab first
+          // looked: check Drive before creating, or the searches split
+          // across two files of the same name.
+          const existing = (await driveListVaultContentInFolders(token, [folderId])).find((f) => f.name === SPARK_SEARCHES_FILE_NAME);
+          fileId.current = existing?.id || (await driveCreateFile(token, folderId, SPARK_SEARCHES_FILE_NAME, '[]', 'json', 'application/json')).id;
         }
         const next = change(parseSearches(await driveGetFileContent(token, fileId.current)));
         if (store.current !== at) return;
