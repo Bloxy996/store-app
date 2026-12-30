@@ -46,3 +46,9 @@ test('edited exports get a safe png name', () => {
   assert.equal(editedImageName('scan one.jpg'), 'scan one-edited.png');
   assert.equal(editedImageName('bad/name?.png'), 'bad name-edited.png');
 });
+
+test('eraser removes only dots inside its radius', () => {
+  const dot = { color: 'red', size: 4, dot: true, points: [{ x: 50, y: 50 }] };
+  assert.deepEqual(eraseStrokePoints([dot], { x: 10, y: 10 }, 5), [dot]);
+  assert.deepEqual(eraseStrokePoints([dot], { x: 50, y: 50 }, 5), []);
+});

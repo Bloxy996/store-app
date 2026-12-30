@@ -26,6 +26,10 @@ function cleanupChannel(value, amount = 1.35, lift = 18) {
 function eraseStrokePoints(strokes, at, radius) {
   const r2 = radius * radius;
   return strokes.flatMap((stroke) => {
+    if (stroke.dot && stroke.points.length === 1) {
+      const p = stroke.points[0];
+      return (p.x - at.x) ** 2 + (p.y - at.y) ** 2 <= r2 ? [] : [stroke];
+    }
     const pieces = [];
     let piece = [];
     stroke.points.forEach((p) => {

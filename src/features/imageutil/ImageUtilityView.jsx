@@ -30,7 +30,7 @@ function readImage(blob) {
 function drawStrokes(ctx, strokes, dx = 0, dy = 0) {
   strokes.forEach((stroke) => {
     if (!stroke.points.length) return;
-    if (stroke.points.length === 1) {
+    if (stroke.dot && stroke.points.length === 1) {
       ctx.fillStyle = stroke.color;
       ctx.beginPath();
       ctx.arc(stroke.points[0].x - dx, stroke.points[0].y - dy, stroke.size / 2, 0, Math.PI * 2);
@@ -252,7 +252,13 @@ function ImageUtilityView({ token, storeImages = [], sparks = [], addSparkCaptur
       setStrokes((list) => list.map((s, i) => (i === list.length - 1 ? { ...s, points: [...s.points, p] } : s)));
     } else if (drag.kind === 'eraser') setStrokes((list) => eraseStrokePoints(list, p, penSize * 3 * inkScale));
   };
-  const pointerUp = () => setDrag(null);
+  const pointerUp = () => {
+    // A pen tap is one point; keep it as a dot once the stroke ends. While
+    // it is still being dragged it may yet become a line, and a one-point
+    // fragment of a line is not a mark.
+    if (drag?.kind === 'pen') setStrokes((list) => list.map((s, i) => (i === list.length - 1 && s.points.length === 1 ? { ...s, dot: true } : s)));
+    setDrag(null);
+  };
 
   const exportFile = async () => {
     if (!image) return null;
