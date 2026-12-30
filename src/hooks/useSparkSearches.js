@@ -4,7 +4,7 @@ import { isPhone } from '../lib/device.js';
 import { driveCreateFile, driveGetFileBlob, driveGetFileContent, driveListVaultContentInFolders, driveUpdateFileContent } from '../lib/driveApi.js';
 import { readFiles, runMediaJob } from '../lib/mediaSimilarity.js';
 import { CANCELLED, runSimilarityJob } from '../lib/similarity.js';
-import { mediaIds } from '../lib/sparkStore.js';
+import { SPARK_FILE_NAME, mediaIds, parseSparkFile } from '../lib/sparkStore.js';
 import { SPARK_SEARCHES_FILE_NAME, mergeSearchItems, parseSearches, planSearch, renameSearchCategory, sameDefinition, searchItems } from '../lib/sparkSearches.js';
 
 // ---------------------------------------------------------------------------
@@ -40,6 +40,10 @@ async function rankSearch(members, kind, query, token, onProgress) {
 
 function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensureStoreFolder }) {
   const [searches, setSearches] = useState([]);
+  // useSparks itself does not live-reload spark.txt, but this ranking must
+  // not treat a not-yet-synced remote spark as deleted. Keep a copy for
+  // ranking that follows local writes immediately and spark.txt syncs.
+  const [rankingSparks, setRankingSparks] = useState(sparks);
   const [loaded, setLoaded] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState('');
@@ -53,6 +57,8 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
   const unread = useRef(new Set());
   const store = useRef(storeId);
   const readModified = useRef('');
+  const readSparkModified = useRef('');
+  const readyWithoutSpark = useRef(false);
 
   useEffect(() => {
     store.current = storeId;
@@ -60,6 +66,9 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
     failed.current = new Set();
     unread.current = new Set();
     readModified.current = '';
+    readSparkModified.current = '';
+    readyWithoutSpark.current = false;
+    setRankingSparks([]);
     setSearches([]);
     setLoaded(false);
   }, [storeId]);
@@ -78,6 +87,32 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
       document.removeEventListener('visibilitychange', retry);
     };
   }, []);
+
+  useEffect(() => setRankingSparks(sparks), [sparks]);
+  const sparkFile = internalFiles.find((f) => f.name === SPARK_FILE_NAME);
+  const sparkModified = sparkFile?.modifiedTime || '';
+  useEffect(() => {
+    if (ready && !sparkFile?.id) readyWithoutSpark.current = true;
+  }, [ready, sparkFile?.id]);
+  useEffect(() => {
+    if (!token || !ready || !sparkFile?.id) return undefined;
+    // When the file was already there as useSparks first loaded, its copy is
+    // current. When it appears later, useSparks does not go back for it, so
+    // this copy must read it rather than treat the new sparks as absent.
+    if (!readSparkModified.current && !readyWithoutSpark.current) readSparkModified.current = sparkModified;
+    if (!sparkModified || sparkModified === readSparkModified.current) return undefined;
+    let stale = false;
+    driveGetFileContent(token, sparkFile.id)
+      .then((raw) => {
+        if (stale) return;
+        readSparkModified.current = sparkModified;
+        setRankingSparks(parseSparkFile(raw));
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [token, ready, sparkFile?.id, sparkModified]);
 
   const listedFile = internalFiles.find((f) => f.name === SPARK_SEARCHES_FILE_NAME);
   const listed = listedFile?.id;
@@ -144,10 +179,13 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
 
   useEffect(() => {
     if (isPhone || !loaded || !ready || running.current) return;
+    // A changed spark.txt is read first (above); ranking from the older
+    // copy in between could prune a remote spark as if it were deleted.
+    if (sparkFile?.id && sparkModified && sparkModified !== readSparkModified.current) return;
     let work = null;
     for (const search of searches) {
       for (const kind of search.kinds) {
-        const fullPlan = planSearch(search, kind, sparks);
+        const fullPlan = planSearch(search, kind, rankingSparks);
         if (!fullPlan) continue;
         // A media spark whose files could not be read stays out of the saved
         // results until the app is online/visible again; an unchanged one
@@ -184,7 +222,7 @@ function useSparkSearches({ token, sparks, ready, storeId, internalFiles, ensure
         setRound((n) => n + 1);
       }
     })();
-  }, [searches, sparks, loaded, ready, round, token, update]);
+  }, [searches, rankingSparks, loaded, ready, round, token, update, sparkFile?.id, sparkModified]);
 
   const saveSearch = useCallback(
     (search) =>
