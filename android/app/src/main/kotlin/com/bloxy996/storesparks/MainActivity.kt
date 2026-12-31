@@ -213,12 +213,18 @@ class MainActivity : Activity() {
         }
         watching = listener
         SparkQueue.prefs(this).registerOnSharedPreferenceChangeListener(listener)
+        SparkQueue.queuePrefs(this).registerOnSharedPreferenceChangeListener(listener)
+        SparkQueue.progressPrefs(this).registerOnSharedPreferenceChangeListener(listener)
         showQueue()
         if (SparkQueue.waiting(this) > 0) SparkQueue.flush(this)
     }
 
     override fun onPause() {
-        watching?.let { SparkQueue.prefs(this).unregisterOnSharedPreferenceChangeListener(it) }
+        watching?.let {
+            SparkQueue.prefs(this).unregisterOnSharedPreferenceChangeListener(it)
+            SparkQueue.queuePrefs(this).unregisterOnSharedPreferenceChangeListener(it)
+            SparkQueue.progressPrefs(this).unregisterOnSharedPreferenceChangeListener(it)
+        }
         watching = null
         super.onPause()
     }

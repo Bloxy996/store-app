@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { encodeBody, decodeBody, needsBodyReencode } from '../lib/bodyEncoding.js';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveGetFileContent } from '../lib/driveApi.js';
 import { extractTags } from '../lib/markdownParse.js';
@@ -51,19 +52,23 @@ const cachedDoc = (fileId) => docCache.get(fileId);
 async function loadDocs(files, getContent) {
   const queue = files.filter((f) => docCache.get(f.id)?.modifiedTime !== f.modifiedTime);
   const epoch = indexEpoch;
+  // One read of the body store, not one transaction per file: bulk vaults
+  // can have thousands of structured files.
+  const savedRows = queue.length ? await idbGetAll(STORE_BODIES).catch(() => []) : [];
+  const savedById = new Map(savedRows.map((r) => [r.fileId, r]));
   let failed = 0;
   let fetched = 0;
   const worker = async () => {
     for (let f = queue.shift(); f; f = queue.shift()) {
       try {
-        const saved = await idbGet(STORE_BODIES, f.id).catch(() => null);
-        const kept = saved && saved.modifiedTime === f.modifiedTime;
-        const content = kept ? saved.content : await getContent(f.id);
+        const saved = savedById.get(f.id);
+        const savedContent = saved && saved.modifiedTime === f.modifiedTime ? await decodeBody(saved) : null;
+        const content = savedContent !== null ? savedContent : await getContent(f.id);
         if (epoch !== indexEpoch) return;
         docCache.set(f.id, { modifiedTime: f.modifiedTime, content });
-        if (!kept) {
+        if (savedContent === null) {
           fetched += 1;
-          idbPut(STORE_BODIES, { fileId: f.id, modifiedTime: f.modifiedTime, content }).catch(() => {});
+          writeBody(f.id, f.modifiedTime, content, epoch).catch(() => {});
         }
       } catch {
         failed += 1;
@@ -75,6 +80,25 @@ async function loadDocs(files, getContent) {
 }
 
 
+// Compression is asynchronous, so writes for one body are serialized:
+// otherwise a slow older encode could land after a newer edit. Deletions
+// share the same lane for the same reason.
+const bodyWriteTails = new Map();
+
+function enqueueBodyWrite(fileId, work) {
+  const run = (bodyWriteTails.get(fileId) || Promise.resolve()).then(work);
+  bodyWriteTails.set(fileId, run.catch(() => {}));
+  return run;
+}
+
+async function writeBody(fileId, modifiedTime, content, epoch = indexEpoch) {
+  return enqueueBodyWrite(fileId, async () => {
+    const encoded = await encodeBody(content);
+    if (epoch !== indexEpoch) return;
+    await idbPut(STORE_BODIES, { fileId, modifiedTime, ...encoded });
+  });
+}
+
 // Records a note's body. With the Drive `modifiedTime` the body belongs to,
 // it is also kept on the device; without one the stored copy is dropped (it
 // can no longer be trusted) and the note is fetched again on the next load.
@@ -82,13 +106,31 @@ async function loadDocs(files, getContent) {
 function rememberBody(fileId, content, modifiedTime, epoch = indexEpoch) {
   if (epoch !== indexEpoch) return;
   noteBodyCache.set(fileId, content);
-  (modifiedTime ? idbPut(STORE_BODIES, { fileId, modifiedTime, content }) : idbDeleteMany(STORE_BODIES, [fileId])).catch(() => {});
+  (modifiedTime ? writeBody(fileId, modifiedTime, content, epoch) : enqueueBodyWrite(fileId, () => idbDeleteMany(STORE_BODIES, [fileId]))).catch(() => {});
 }
 
 
 function forgetBodies(fileIds) {
-  fileIds.forEach((id) => noteBodyCache.delete(id));
-  idbDeleteMany(STORE_BODIES, fileIds).catch(() => {});
+  fileIds.forEach((id) => {
+    noteBodyCache.delete(id);
+    enqueueBodyWrite(id, () => idbDeleteMany(STORE_BODIES, [id])).catch(() => {});
+  });
+}
+
+
+// Drops cached bodies/docs for anything Drive no longer lists (or for a
+// vault left behind by a switch). The metadata cache prunes itself every
+// sync; without this pass their bodies could otherwise sit on the device
+// indefinitely.
+async function pruneBodies(validIds) {
+  const rows = await idbGetAll(STORE_BODIES).catch(() => []);
+  const stale = rows.map((r) => r.fileId).filter((id) => !validIds.has(id));
+  if (!stale.length) return;
+  stale.forEach((id) => {
+    noteBodyCache.delete(id);
+    docCache.delete(id);
+    enqueueBodyWrite(id, () => idbDeleteMany(STORE_BODIES, [id])).catch(() => {});
+  });
 }
 
 
@@ -99,10 +141,22 @@ async function seedBodiesFromDevice(files) {
   const rows = await idbGetAll(STORE_BODIES).catch(() => []);
   const timeById = new Map(files.filter((f) => f.kind === 'note').map((f) => [f.id, f.modifiedTime]));
   let seeded = 0;
-  rows.forEach((r) => {
-    if (timeById.get(r.fileId) !== r.modifiedTime || noteBodyCache.has(r.fileId)) return;
-    noteBodyCache.set(r.fileId, r.content);
+  const candidates = rows.filter((r) => timeById.get(r.fileId) === r.modifiedTime && !noteBodyCache.has(r.fileId));
+  await mapWithConcurrency(candidates, 4, async (r) => {
+    const content = await decodeBody(r);
+    if (content === null) return;
+    noteBodyCache.set(r.fileId, content);
     seeded += 1;
+    // Plain rows left by older versions shrink lazily as they are read.
+    if (r.encoding !== 'gzip') {
+      enqueueBodyWrite(r.fileId, async () => {
+        const encoded = await encodeBody(content);
+        const current = await idbGet(STORE_BODIES, r.fileId).catch(() => null);
+        // A save queued before this migration must win even when this row
+        // was read before it. Every body write uses this same per-file lane.
+        if (current?.modifiedTime === r.modifiedTime && needsBodyReencode(current, encoded)) await idbPut(STORE_BODIES, { fileId: r.fileId, modifiedTime: r.modifiedTime, ...encoded });
+      }).catch(() => {});
+    }
   });
   if (seeded) bumpSearchIndexVersion();
 }
@@ -224,4 +278,4 @@ function buildTagTree(tagRows) {
     });
 }
 
-export { cachedDoc, loadDocs, noteBodyCache, rememberBody, currentIndexEpoch, forgetBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };
+export { cachedDoc, loadDocs, noteBodyCache, rememberBody, currentIndexEpoch, forgetBodies, pruneBodies, seedBodiesFromDevice, searchIndexListeners, bumpSearchIndexVersion, releaseSearchIndex, useVaultIndex, buildTagIndex, buildTagTree };

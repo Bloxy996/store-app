@@ -1,16 +1,18 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
-import { IconLoader, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
+import { IconChevronDown, IconEdit, IconLoader, IconTrash, IconUpload, IconX } from '../../components/icons.jsx';
+import { mapWithConcurrency } from '../../lib/concurrency.js';
 import { parseDocx } from '../../lib/docxImport.js';
+import { buildSparkImportPreviewTree, deleteImportCategory, joinCategory, renameImportCategory, underCategory } from '../../lib/sparkImportTree.js';
 import { SPARK_KINDS, addSparkTags, hasSparkTag, allSparkCategoryPaths, allSparkTags, makeSparkId, mergeSparks, removeSparkTag, sanitizeSparkField, sparkMediaKind, mediaIds, splitMediaSparks } from '../../lib/sparkStore.js';
 import { CategoryField } from './SparkCaptureForm.jsx';
 import { SparkTagEditor } from './SparkTags.jsx';
 
 // ---------------------------------------------------------------------------
 // Triage tools for the Sparks page: the bar that acts on the ticked sparks,
-// and the Word-document importer. Both only build a next `sparks` array and
-// hand it to `saveSparks`; note/Codex creation and image uploads come from
-// App.jsx as `triage`.
+// and the Word-document importer. Their saves are functional updates so
+// background captures finishing meanwhile survive; note/Codex creation and
+// image uploads come from App.jsx as `triage`.
 // ---------------------------------------------------------------------------
 function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, triage }) {
   const [moveTo, setMoveTo] = useState('');
@@ -27,10 +29,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   const splittableIds = picked.filter((s) => (mediaIds(sparkMediaKind(s), s) || []).length > 1).map((s) => s.id);
   // Promoting waits on Drive; save against the list as it is afterwards, not
   // as it was at the click, so sparks added or deleted meanwhile survive.
-  const latest = useRef(sparks);
-  latest.current = sparks;
-
-  const patch = (change) => saveSparks(latest.current.map((s) => (selectedIds.has(s.id) ? { ...s, ...change(s) } : s)));
+  const patch = (change) => saveSparks((current) => current.map((s) => (selectedIds.has(s.id) ? { ...s, ...change(s) } : s)));
   const run = async (label, fn) => {
     setWorking(label);
     try {
@@ -95,7 +94,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           title="Combine the selected sparks into the first one"
           onClick={() =>
             run('Merge', async () => {
-              await saveSparks(mergeSparks(sparks, picked.map((s) => s.id)));
+              await saveSparks((current) => mergeSparks(current, picked.map((s) => s.id)));
               onClear();
             })
           }
@@ -108,7 +107,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           title="Split each selected grouped image, audio or video spark into one spark per file"
           onClick={() =>
             run('Split media', async () => {
-              await saveSparks(splitMediaSparks(latest.current, splittableIds).sparks);
+              await saveSparks((current) => splitMediaSparks(current, splittableIds).sparks);
               onClear();
             })
           }
@@ -149,7 +148,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           disabled={locked}
           onClick={() => {
             if (!window.confirm(`Delete ${picked.length} spark${picked.length === 1 ? '' : 's'}?`)) return;
-            saveSparks(sparks.filter((s) => !selectedIds.has(s.id))).then(onClear);
+            saveSparks((current) => current.filter((s) => !selectedIds.has(s.id))).then(onClear);
           }}
         >
           <IconTrash size={13} /> Delete
@@ -179,7 +178,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
                 // One Codex entry per spark, saved together at the end.
                 const noteIds = new Map();
                 for (const s of picked) noteIds.set(s.id, await triage.sendToGame(project.id, codexKind, s));
-                await saveSparks(latest.current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), tags: kindTagged(s, 'setting rule') } : s)));
+                await saveSparks((current) => current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), tags: kindTagged(s, 'setting rule') } : s)));
                 setGameOpen(false);
               })
             }
@@ -192,8 +191,8 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   );
 }
 
-function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
-  const [parsed, setParsed] = useState(null); // [{ category, lines, images, on }]
+function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone, onJob, initialSections = null }) {
+  const [parsed, setParsed] = useState(initialSections); // [{ category, lines, images, on }]
   const [prefix, setPrefix] = useState('');
   const [withImages, setWithImages] = useState(true);
   const [combineImages, setCombineImages] = useState(false);
@@ -219,17 +218,57 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
     setStatus('');
   };
 
-  const fullCategory = (s) => [prefix, s.category].map((p) => sanitizeSparkField(p).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/');
+  const fullCategory = (s) => joinCategory(prefix, s.category);
   const chosen = (parsed || []).filter((s) => s.on && fullCategory(s));
-  const known = new Set(sparks.map((s) => s.text.toLowerCase()));
+  const known = useMemo(() => new Set(sparks.map((s) => s.text.toLowerCase())), [sparks]);
   const linesOf = (s) => (skipKnown ? s.lines.filter((l) => !known.has(sanitizeSparkField(l).toLowerCase())) : s.lines);
   const lineCount = chosen.reduce((n, s) => n + linesOf(s).length, 0);
   const imageCount = withImages && canUpload ? chosen.reduce((n, s) => n + s.images.length, 0) : 0;
+  const previewRows = useMemo(
+    () => buildSparkImportPreviewTree(parsed || [], sparks, { prefix, skipKnown, known, withImages: withImages && canUpload }),
+    [parsed, sparks, prefix, skipKnown, known, withImages, canUpload]
+  );
+  const [collapsed, setCollapsed] = useState(new Set());
+  const [renaming, setRenaming] = useState(null); // { path, value }
+  const [dropPath, setDropPath] = useState(null);
 
-  const sparksRef = useRef(sparks);
-  sparksRef.current = sparks;
+  // Once a tree edit uses store-visible full paths, the optional global
+  // prefix is baked in and cleared; before that the old prefix behavior is
+  // unchanged.
+  const materializePrefix = () => (prefix ? parsed.map((s) => ({ ...s, category: fullCategory(s) })) : parsed);
+  const finishTreeEdit = (next) => {
+    setParsed(next);
+    setPrefix('');
+    setRenaming(null);
+    setDropPath(null);
+  };
+  const toggleCategory = (path, on) => {
+    setParsed(parsed.map((s) => (underCategory(fullCategory(s), path) ? { ...s, on } : s)));
+  };
+  const commitRename = () => {
+    if (!renaming) return;
+    finishTreeEdit(renameImportCategory(materializePrefix(), renaming.path, renaming.value));
+  };
+  const deleteCategory = (row) => {
+    if (!window.confirm(`Delete the category "${row.path}" and everything nested in it from this import?`)) return;
+    finishTreeEdit(deleteImportCategory(materializePrefix(), row.path));
+  };
+  const moveCategory = (from, target) => {
+    const leaf = from.slice(from.lastIndexOf('/') + 1);
+    const to = `${target}/${leaf}`;
+    if (!from || to === from || target === from || target.startsWith(`${from}/`)) return;
+    finishTreeEdit(renameImportCategory(materializePrefix(), from, to));
+  };
+  const collapsedList = Array.from(collapsed);
+  const visibleRows = previewRows.filter((row) => !collapsedList.some((path) => row.path.startsWith(`${path}/`)));
 
-  const runImport = async () => {
+  const jobStatus = (label) => {
+    setStatus(label);
+    onJob?.(label ? { label } : null);
+  };
+  const finishJob = (label, error = '') => onJob?.({ label, error, finished: true });
+
+  const runImportNow = async () => {
     setError('');
     try {
       const now = Date.now();
@@ -252,35 +291,50 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
       if (imageCount) {
         let done = 0;
         for (const s of chosen) {
-          const bare = [];
-          for (const img of s.images) {
-            setStatus(`Uploading images ${done}/${imageCount}…`);
+          // Pictures in one heading upload together; one failure skips that
+          // picture without stopping the rest of the document.
+          const uploaded = await mapWithConcurrency(s.images, 3, async (img) => {
             try {
-              const ids = await uploadImages([await img.read()]);
-              const caption = sanitizeSparkField(img.caption);
-              if (caption || !combineImages) addImages(s, ids, caption);
-              else bare.push(...ids);
-            } catch {
-              failed += 1;
+              return { img, ids: await uploadImages([await img.read()]) };
+            } finally {
+              done += 1;
+              jobStatus(`Uploading images ${done}/${imageCount}…`);
             }
-            done += 1;
-          }
+          });
+          const bare = [];
+          uploaded.forEach((result) => {
+            if (!result.ok) {
+              failed += 1;
+              return;
+            }
+            const { img, ids } = result.value;
+            const caption = sanitizeSparkField(img.caption);
+            if (caption || !combineImages) addImages(s, ids, caption);
+            else bare.push(...ids);
+          });
           if (combineImages) addImages(s, bare, '');
         }
       }
       if (added.length) {
-        setStatus(`Saving ${added.length} sparks…`);
-        // The list as it is now: sparks saved while pictures uploaded are kept.
-        await saveSparks([...sparksRef.current, ...added]);
+        jobStatus(`Saving ${added.length} sparks…`);
+        // Applied when this background import's turn comes, so sparks saved
+        // while pictures uploaded are kept.
+        await saveSparks((current) => [...current, ...added]);
       }
-      setStatus('');
-      if (failed) setError(`Imported ${added.length} sparks. ${failed} of ${imageCount} images could not be uploaded.`);
-      else onDone();
-      setParsed(null);
+      jobStatus('');
+      if (failed) finishJob(`Imported ${added.length} sparks`, `${failed} of ${imageCount} images could not be uploaded.`);
+      else finishJob(`Imported ${added.length} sparks`);
     } catch (err) {
-      setStatus('');
-      setError(err.message || 'Import failed.');
+      jobStatus('');
+      finishJob('Import failed', err.message || 'Import failed.');
     }
+  };
+
+  // Closing the panel does not cancel the work: uploads and the save finish
+  // in the background, with progress reported beside the Sparks list.
+  const runImport = () => {
+    onDone();
+    runImportNow();
   };
 
   return (
@@ -303,17 +357,89 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
       {parsed && (
         <>
           <input className="spark-input" placeholder="Put everything under this category (optional)" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
-          <div className="spark-import-sections">
-            {parsed.map((s, i) => (
-              <label key={i} className="spark-import-section" style={{ paddingLeft: (s.category.split('/').length - 1) * 14 }}>
-                <input type="checkbox" checked={s.on} onChange={(e) => setParsed(parsed.map((p, j) => (j === i ? { ...p, on: e.target.checked } : p)))} />
-                <input className="spark-input" value={s.category} aria-label="Category" onChange={(e) => setParsed(parsed.map((p, j) => (j === i ? { ...p, category: e.target.value } : p)))} />
-                <span className="muted small">
-                  {linesOf(s).length} line{linesOf(s).length === 1 ? '' : 's'}
-                  {s.images.length > 0 && `, ${s.images.length} image${s.images.length === 1 ? '' : 's'}`}
-                </span>
-              </label>
-            ))}
+          <div className="spark-import-tree" aria-label="Import category preview">
+            {visibleRows.map((row) => {
+              const typeText = ['text', 'image', 'audio', 'video'].filter((type) => row.importCounts[type]).map((type) => `${row.importCounts[type]} ${type}`).join(' · ');
+              const storeText = ['text', 'image', 'audio', 'video'].filter((type) => row.storeCounts[type]).map((type) => `${row.storeCounts[type]} ${type}`).join(' · ');
+              if (renaming?.path === row.path) {
+                return (
+                  <div key={row.path} className="spark-import-cat" style={{ paddingLeft: row.depth * 14 }}>
+                    <input
+                      className="spark-input"
+                      autoFocus
+                      aria-label="Category name (use / to nest)"
+                      value={renaming.value}
+                      onChange={(e) => setRenaming({ path: row.path, value: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename();
+                        if (e.key === 'Escape') setRenaming(null);
+                      }}
+                      onBlur={() => setRenaming(null)}
+                    />
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={row.path}
+                  className={`spark-import-cat ${row.existing && !row.importing ? 'store-only' : ''} ${dropPath === row.path ? 'drop' : ''}`}
+                  style={{ paddingLeft: row.depth * 14 }}
+                  draggable={row.importing}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-store-import-category', row.path);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dropPath !== row.path) setDropPath(row.path);
+                  }}
+                  onDragLeave={() => dropPath === row.path && setDropPath(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    moveCategory(e.dataTransfer.getData('application/x-store-import-category'), row.path);
+                  }}
+                >
+                  {row.hasChildren ? (
+                    <button
+                      className="icon-btn"
+                      title={collapsed.has(row.path) ? 'Show children' : 'Hide children'}
+                      onClick={() => setCollapsed((old) => {
+                        const next = new Set(old);
+                        if (next.has(row.path)) next.delete(row.path);
+                        else next.add(row.path);
+                        return next;
+                      })}
+                    >
+                      <IconChevronDown size={11} className={collapsed.has(row.path) ? 'spark-cat-collapsed' : ''} />
+                    </button>
+                  ) : (
+                    <span className="spark-import-indent" />
+                  )}
+                  {row.importing && <input type="checkbox" checked={row.enabled} aria-label={`Include ${row.path}`} onChange={(e) => toggleCategory(row.path, e.target.checked)} />}
+                  <span className="spark-import-name" title={row.path}>{row.name}</span>
+                  {row.importing && (
+                    <span className="spark-import-counts" title={typeText || 'Nothing enabled to import'}>
+                      {typeText ? `new: ${typeText}` : 'new: 0'}
+                    </span>
+                  )}
+                  {row.existing && (
+                    <span className="spark-import-store" title={`Already in the store: ${storeText}`}>
+                      store: {row.storeCounts.total}
+                    </span>
+                  )}
+                  {row.importing && (
+                    <span className="spark-cat-tools">
+                      <button className="icon-btn" title="Rename or move (use / to nest)" onClick={() => setRenaming({ path: row.path, value: row.path })}>
+                        <IconEdit size={11} />
+                      </button>
+                      <button className="icon-btn" title="Delete this category from the import" onClick={() => deleteCategory(row)}>
+                        <IconTrash size={11} />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <label className="spark-import-option">
             <input type="checkbox" checked={skipKnown} onChange={(e) => setSkipKnown(e.target.checked)} /> Skip lines that are already sparks

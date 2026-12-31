@@ -585,6 +585,39 @@ function buildSparksByFileId(sparks) {
   return map;
 }
 
+// Categories whose own full path matches `query`, plus their ancestors so
+// the filtered list keeps its nesting. Matching is case-insensitive.
+function filterSparkCategoryTree(tree, query) {
+  const q = (query || '').trim().toLowerCase();
+  if (!q) return tree;
+  const keep = new Set();
+  tree.forEach((row) => {
+    if (!row.path.toLowerCase().includes(q)) return;
+    let path = row.path;
+    while (path) {
+      keep.add(path);
+      path = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    }
+  });
+  return tree.filter((row) => keep.has(row.path));
+}
+
+const SPARK_ATTACHMENT_ORPHAN_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Attachment files no current spark references. A new upload is not yet
+// named by any spark while the phone/web save around it finishes (and a
+// phone retry can arrive much later), so only files unchanged for thirty
+// days are candidates. `files` must already be just the attachment
+// folder's direct children.
+function orphanSparkAttachments(files, sparks, now = Date.now(), graceMs = SPARK_ATTACHMENT_ORPHAN_GRACE_MS) {
+  const used = new Set(sparks.flatMap((s) => [...(s.imageFileIds || []), ...(s.audioFileIds || []), ...(s.videoFileIds || [])]));
+  return files.filter((f) => {
+    if (used.has(f.id)) return false;
+    const modified = Date.parse(f.modifiedTime || '');
+    return Number.isFinite(modified) && now - modified >= graceMs;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Keeps `.store/` (and everything inside it) out of the normal vault: the
 // file tree, full-text search, the tag index, and the wikilink graph all
@@ -627,7 +660,7 @@ function splitInternalVaultData(folders, files) {
   const internalFiles = files.filter((f) => internalFolderIds.has(f.parents?.[0]));
   const publicFiles = files.filter((f) => !internalFolderIds.has(f.parents?.[0]));
 
-  return { folders: publicFolders, files: publicFiles, internalFolder, internalFiles };
+  return { folders: publicFolders, files: publicFiles, internalFolder, internalFolders: folders.filter((f) => internalFolderIds.has(f.id)), internalFiles };
 }
 
 export { SPARK_MAX_FILE_BYTES, SPARK_PREVIEW_LIMIT, isImageSpark, isAudioSpark, isVideoSpark, isTextSpark, sparkMediaKind, mediaKind, mediaIds, mergeSparkCopies, SPARK_INBOX_PREFIX, reconcileSparks, cleanSparkTags, hasSparkTag, addSparkTags, removeSparkTag, allSparkTags, cleanCategoryPath, renameSparkCategory, renameInCategoryOrder, shiftCategoryOrder, mergeCategoryOrder, SPARK_CATEGORY_ORDER_FILE_NAME,
@@ -650,6 +683,9 @@ export { SPARK_MAX_FILE_BYTES, SPARK_PREVIEW_LIMIT, isImageSpark, isAudioSpark, 
   serializeSparkFile,
   buildSparksFromCapture,
   buildSparkCategoryTree,
+  filterSparkCategoryTree,
+  orphanSparkAttachments,
+  SPARK_ATTACHMENT_ORPHAN_GRACE_MS,
   allSparkCategoryPaths,
   buildSparksByFileId,
   splitInternalVaultData

@@ -601,7 +601,7 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
     if (hasDroppedFiles(e)) {
       // From the computer: upload into the folder dropped on.
       if (!canUpload) window.alert('Uploading files needs Google sign-in.');
-      else if (!uploadJob) onDropUpload(targetId, readDroppedEntries(e.dataTransfer));
+      else onDropUpload(targetId, readDroppedEntries(e.dataTransfer));
       return;
     }
     const raw = e.dataTransfer.getData(DND_MIME);
@@ -663,6 +663,7 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
             <span className="explorer-upload-label">
               {uploadJob.label}
               {uploadJob.total > 0 ? ` ${uploadJob.done} of ${uploadJob.total}` : '…'}
+              {uploadJob.queued > 0 ? ` · ${uploadJob.queued} queued` : ''}
             </span>
             <progress className="explorer-upload-bar" {...(uploadJob.total > 0 ? { value: uploadJob.done, max: uploadJob.total } : {})} />
           </div>

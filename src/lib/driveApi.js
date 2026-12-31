@@ -432,6 +432,24 @@ async function driveTrashItem(token, id) {
 }
 
 
+// Permanently deletes a file. Only use for internal files already confirmed
+// unreferenced: unlike driveTrashItem there is no recovery copy in Drive.
+async function driveDeleteItem(token, id) {
+  if (isProxy(token)) {
+    const err = new Error('Permanent deletion requires direct Google sign-in.');
+    err.code = 'proxy-unsupported';
+    throw err;
+  }
+  const res = await fetch(`${BACKEND_DRIVE_URL}/item/${id}`, {
+    method: 'DELETE',
+    credentials: 'include'
+  });
+  if (res.status === 404) return { deleted: true, already: true };
+  if (!res.ok) throw driveError(res, 'Drive permanent delete failed');
+  return res.json();
+}
+
+
 // Undo for driveTrashItem. In proxy mode this needs the `untrash` action
 // from the current google/appscript.gs; an older deployed script answers
 // "unknown action", surfaced here as an error.
@@ -508,4 +526,4 @@ async function openFolderPicker(token) {
   });
 }
 
-export { forgetAccessToken, isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };
+export { forgetAccessToken, isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveDeleteItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };

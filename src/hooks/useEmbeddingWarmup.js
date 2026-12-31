@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { driveGetFileBlob, driveGetFileContent, driveTrashItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
+import { driveGetFileBlob, driveGetFileContent, driveDeleteItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
 import { isPhone } from '../lib/device.js';
 import { READABLE_KINDS, fileText } from '../lib/fileText.js';
 import { buildPassages } from '../lib/passages.js';
@@ -30,8 +30,9 @@ import { cachedDoc, loadDocs } from './useVaultIndex.js';
 //   - A device that finds no files at all uploads everything it has, so
 //     one that read the store before sharing existed still shares it.
 //   - Past TIDY_ABOVE files more than a fresh copy needs, a device that holds everything writes the
-//     current store's vectors afresh and bins the old files, which also
-//     drops vectors of text that no longer exists.
+//     current store's vectors afresh and permanently deletes the old files
+//     (they are regenerable internal data), which also drops vectors of
+//     text that no longer exists without leaving them in Drive trash.
 // The model's name is in the prefix; files for another model are ignored.
 // Nothing is shared through the Apps Script proxy (no binary upload) or
 // before `.store` exists.
@@ -127,7 +128,7 @@ async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = 
     saveTaken(storeFolderId, taken);
     await Promise.all(
       sharedFiles.map((f) =>
-        driveTrashItem(token, f.id)
+        driveDeleteItem(token, f.id)
           .then(() => binnedHere.add(f.id))
           .catch(() => {})
       )

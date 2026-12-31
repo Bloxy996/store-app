@@ -43,11 +43,11 @@ function SparkSpellPanel({ sparks, results, busy, saveSparks, onClose }) {
   const fixable = rows.reduce((n, r) => n + r.issues.filter((i) => i.suggestion).length, 0);
   const wordCount = rows.reduce((n, r) => n + r.issues.length, 0);
 
-  const fix = (id, issue) => saveSparks(sparks.map((s) => (s.id === id ? { ...s, text: replaceWord(s.text, issue.word, issue.suggestion) } : s)));
+  const fix = (id, issue) => saveSparks((current) => current.map((s) => (s.id === id ? { ...s, text: replaceWord(s.text, issue.word, issue.suggestion) } : s)));
   const fixAll = () => {
     if (!window.confirm(`Replace ${fixable} word${fixable === 1 ? '' : 's'} with the first suggestion?`)) return;
     const fixes = new Map(rows.map((r) => [r.spark.id, r.issues.filter((i) => i.suggestion)]));
-    saveSparks(sparks.map((s) => (fixes.has(s.id) ? { ...s, text: fixes.get(s.id).reduce((t, i) => replaceWord(t, i.word, i.suggestion), s.text) } : s)));
+    saveSparks((current) => current.map((s) => (fixes.has(s.id) ? { ...s, text: fixes.get(s.id).reduce((t, i) => replaceWord(t, i.word, i.suggestion), s.text) } : s)));
   };
 
   return (

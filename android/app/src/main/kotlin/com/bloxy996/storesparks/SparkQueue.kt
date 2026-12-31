@@ -24,8 +24,10 @@ import org.json.JSONObject
 // phone was linked (storesparks://link, see SparkCaptureActivity). A failed
 // send leaves the queue alone, marks what failed, and books a JobScheduler
 // job that retries once there is a connection. The launcher screen reads
-// the same queue plus flush progress kept in these preferences. The server
-// skips ids it already has, so a retry never adds a spark twice.
+// the same queue plus flush progress. The server skips ids it already has,
+// so a retry never adds a spark twice. Queue and progress each live in a
+// preferences file of their own: Android rewrites a preferences file whole,
+// so a keystroke or uploaded percent must not rewrite every queued spark.
 //
 // Pictures and clips (photo, screenshot, picked file, recording) wait as
 // files in filesDir/pending. Until Save they are the draft's attachments
@@ -41,7 +43,10 @@ object SparkQueue {
     private const val MAX_FILES_PER_SPARK = 20
 
     private const val PREFS = "sparks"
+    private const val QUEUE_PREFS = "sparks_queue"
+    private const val PROGRESS_PREFS = "sparks_progress"
     private const val JOB_ID = 1
+    private const val PENDING_ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000L
     private const val BATCH = 200
     // The server accepts a 2 MB append. Stay well under it: files that
     // upload during this flush add their Drive ids to each spark's JSON.
@@ -50,6 +55,50 @@ object SparkQueue {
     private val io = Executors.newSingleThreadExecutor()
 
     fun prefs(context: Context): SharedPreferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // The large queue and its draft attachments. Values left in the old
+    // combined preferences file are moved here once, so upgrading the app
+    // never strands queued sparks.
+    @Synchronized
+    fun queuePrefs(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        val main = prefs(app)
+        val queue = app.getSharedPreferences(QUEUE_PREFS, Context.MODE_PRIVATE)
+        if (main.contains("queue") || main.contains("draftFiles")) {
+            val edit = queue.edit()
+            if (main.contains("queue")) edit.putString("queue", main.getString("queue", "[]"))
+            if (main.contains("draftFiles")) edit.putString("draftFiles", main.getString("draftFiles", "[]"))
+            edit.apply()
+            main.edit().remove("queue").remove("draftFiles").apply()
+        }
+        return queue
+    }
+
+    // Small, frequently written flush progress. Kept apart for the same
+    // reason: one percent update used to rewrite the whole queue.
+    @Synchronized
+    fun progressPrefs(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        val main = prefs(app)
+        val progress = app.getSharedPreferences(PROGRESS_PREFS, Context.MODE_PRIVATE)
+        val keys = listOf("flushBytes", "flushSent", "flushDone", "flushTotal", "flushing", "lastSendError")
+        if (keys.any { main.contains(it) }) {
+            val edit = progress.edit()
+            keys.forEach { key ->
+                when (val value = main.all[key]) {
+                    is Long -> edit.putLong(key, value)
+                    is Int -> edit.putInt(key, value)
+                    is Boolean -> edit.putBoolean(key, value)
+                    is String -> edit.putString(key, value)
+                }
+            }
+            edit.apply()
+            val old = main.edit()
+            keys.forEach { old.remove(it) }
+            old.apply()
+        }
+        return progress
+    }
 
     fun isLinked(context: Context) = !prefs(context).getString("key", null).isNullOrEmpty()
 
@@ -79,7 +128,7 @@ object SparkQueue {
     fun needsLink(context: Context) = !isLinked(context) || prefs(context).getBoolean("needsLink", false)
 
     @Synchronized
-    private fun readQueue(context: Context): JSONArray = JSONArray(prefs(context).getString("queue", "[]"))
+    private fun readQueue(context: Context): JSONArray = JSONArray(queuePrefs(context).getString("queue", "[]"))
 
     @Synchronized
     fun waiting(context: Context) = readQueue(context).length()
@@ -93,7 +142,7 @@ object SparkQueue {
     data class Progress(val done: Int, val total: Int, val flushing: Boolean, val error: String, val percent: Int)
 
     fun progress(context: Context): Progress {
-        val p = prefs(context)
+        val p = progressPrefs(context)
         val bytes = p.getLong("flushBytes", 0)
         val percent = if (bytes > 0) (p.getLong("flushSent", 0) * 100 / bytes).toInt().coerceIn(0, 100) else -1
         return Progress(p.getInt("flushDone", 0), p.getInt("flushTotal", 0), p.getBoolean("flushing", false), p.getString("lastSendError", "").orEmpty(), percent)
@@ -110,7 +159,7 @@ object SparkQueue {
 
     // The draft's pictures and clips: [{ path, kind: "image"|"audio"|"video", mime }].
     @Synchronized
-    fun draftFiles(context: Context): JSONArray = JSONArray(prefs(context).getString("draftFiles", "[]"))
+    fun draftFiles(context: Context): JSONArray = JSONArray(queuePrefs(context).getString("draftFiles", "[]"))
 
     private fun readTags(context: Context, key: String): List<String> {
         val saved = JSONArray(prefs(context).getString(key, "[]"))
@@ -140,7 +189,7 @@ object SparkQueue {
             return
         }
         val files = draftFiles(context).put(JSONObject().put("path", file.path).put("kind", kind).put("mime", mime))
-        prefs(context).edit().putString("draftFiles", files.toString()).commit()
+        queuePrefs(context).edit().putString("draftFiles", files.toString()).commit()
     }
 
     @Synchronized
@@ -148,7 +197,7 @@ object SparkQueue {
         val files = draftFiles(context)
         val rest = JSONArray()
         for (i in 0 until files.length()) if (files.getJSONObject(i).getString("path") != path) rest.put(files.getJSONObject(i))
-        prefs(context).edit().putString("draftFiles", rest.toString()).commit()
+        queuePrefs(context).edit().putString("draftFiles", rest.toString()).commit()
         File(path).delete()
     }
 
@@ -164,7 +213,7 @@ object SparkQueue {
             .put("createdAt", now).put("category", category.trim().trim('/')).put("text", line)
             .put("tags", JSONArray(tags))
         val files = draftFiles(context)
-        val edit = prefs(context).edit()
+        val edit = queuePrefs(context).edit()
         var count = lines.size
         if (files.length() > 0) {
             // A spark holds one kind, pictures, clips or videos (as on the
@@ -180,12 +229,33 @@ object SparkQueue {
         }
         if (count > 0) {
             val recent = (tags + recentTags(context)).distinctBy { it.lowercase() }.take(200)
-            edit.putString("recentTags", JSONArray(recent).toString()).remove("draftTags").remove("draftTagInput")
+            prefs(context).edit().putString("recentTags", JSONArray(recent).toString()).remove("draftTags").remove("draftTagInput").apply()
             edit.putString("queue", queue.toString()).commit()
             flush(context)
         }
         return count
     }
+
+    // Files no draft or queued spark still references, after a day. A crash
+    // between attaching and saving can otherwise leave large media in the
+    // app's private storage forever. The grace period keeps a recording or
+    // upload that is still being prepared safe.
+    fun cleanPendingOrphans(context: Context, now: Long = System.currentTimeMillis()): Int {
+        val referenced = mutableSetOf<String>()
+        val drafts = draftFiles(context)
+        for (i in 0 until drafts.length()) referenced.add(drafts.getJSONObject(i).getString("path"))
+        val queue = readQueue(context)
+        for (i in 0 until queue.length()) files(queue.getJSONObject(i)).forEach { referenced.add(it.getString("path")) }
+        var removed = 0
+        val files = pendingDir(context).listFiles()?.map { it.path to it.lastModified() } ?: emptyList()
+        orphanedPendingPaths(files, referenced, now).forEach { path -> if (File(path).delete()) removed += 1 }
+        return removed
+    }
+
+    // Pure rule, apart from Android's context: anything unreferenced but
+    // younger than the grace period may still be in the middle of a capture.
+    internal fun orphanedPendingPaths(files: List<Pair<String, Long>>, referenced: Set<String>, now: Long, graceMs: Long = PENDING_ORPHAN_GRACE_MS): List<String> =
+        files.filter { (path, modified) -> path !in referenced && now - modified >= graceMs }.map { it.first }
 
     private fun files(spark: JSONObject): List<JSONObject> {
         val list = spark.optJSONArray("files") ?: return emptyList()
@@ -200,7 +270,7 @@ object SparkQueue {
             val spark = queue.getJSONObject(i)
             if (spark.getString("id") == sparkId) files(spark).filter { it.getString("path") == path }.forEach { it.put(key, value) }
         }
-        prefs(context).edit().putString("queue", queue.toString()).commit()
+        queuePrefs(context).edit().putString("queue", queue.toString()).commit()
     }
 
     @Synchronized
@@ -214,18 +284,18 @@ object SparkQueue {
                 if (error.isEmpty()) spark.remove("sendError") else spark.put("sendError", error)
             }
         }
-        prefs(context).edit().putString("queue", queue.toString()).commit()
+        queuePrefs(context).edit().putString("queue", queue.toString()).commit()
     }
 
     private fun progressStep(context: Context) {
-        val p = prefs(context)
+        val p = progressPrefs(context)
         p.edit().putInt("flushDone", p.getInt("flushDone", 0) + 1).apply()
     }
 
     // Counts `n` uploaded bytes. Written only when the percentage moves:
     // every write saves the whole preferences file, queue included.
     private fun sentStep(context: Context, n: Long) {
-        val p = prefs(context)
+        val p = progressPrefs(context)
         val bytes = p.getLong("flushBytes", 0)
         if (bytes <= 0) return
         unsaved += n
@@ -311,12 +381,13 @@ object SparkQueue {
             val spark = queue.getJSONObject(i)
             if (spark.getString("id") !in ids) rest.put(spark) else files(spark).forEach { File(it.getString("path")).delete() }
         }
-        prefs(context).edit().putString("queue", rest.toString()).commit()
+        queuePrefs(context).edit().putString("queue", rest.toString()).commit()
     }
 
     fun flush(context: Context, done: ((Boolean) -> Unit)? = null) {
         val app = context.applicationContext
         io.execute {
+            cleanPendingOrphans(app)
             val ok = send(app)
             if (!ok && isLinked(app)) scheduleRetry(app)
             done?.invoke(ok)
@@ -361,12 +432,13 @@ object SparkQueue {
     // empty, so the full app can show progress across the whole flush.
     private fun send(context: Context): Boolean {
         val p = prefs(context)
+        val progress = progressPrefs(context)
         val key = p.getString("key", null) ?: return waiting(context) == 0
         val api = p.getString("api", null) ?: return false
         var queue = readQueue(context)
         if (queue.length() == 0) return true
         unsaved = 0
-        p.edit()
+        progress.edit()
             .putLong("flushBytes", (0 until queue.length()).sumOf { bytesLeft(queue.getJSONObject(it)) })
             .putLong("flushSent", 0)
             .putBoolean("flushing", true)
@@ -396,7 +468,7 @@ object SparkQueue {
                 } else {
                     val error = failureText(status)
                     markSparks(context, batchIds, "failed", error)
-                    p.edit().putString("lastSendError", error).apply()
+                    progress.edit().putString("lastSendError", error).apply()
                     if (status == 401) p.edit().putBoolean("needsLink", true).apply()
                     return false
                 }
@@ -404,10 +476,10 @@ object SparkQueue {
         } catch (e: Exception) {
             val error = "Network or server error. The sparks stayed on this phone."
             markSparks(context, batchIds, "failed", error)
-            p.edit().putString("lastSendError", error).apply()
+            progress.edit().putString("lastSendError", error).apply()
             return false
         } finally {
-            p.edit().putBoolean("flushing", false).apply()
+            progress.edit().putBoolean("flushing", false).apply()
         }
     }
 

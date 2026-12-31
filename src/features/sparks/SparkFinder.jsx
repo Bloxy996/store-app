@@ -31,7 +31,7 @@ function SparkFinder({ sparks, busy, saveSparks, deleteSpark }) {
     const text = sanitizeSparkField(editing.text);
     const category = sanitizeSparkField(editing.category);
     if (!category || busy) return;
-    await saveSparks(sparks.map((s) => (s.id === editing.id ? { ...s, text, category } : s)));
+    await saveSparks((current) => current.map((s) => (s.id === editing.id ? { ...s, text, category } : s)));
     setEditing(null);
   };
   const remove = async () => {

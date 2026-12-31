@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { BACKEND_URL } from '../lib/vaultConfig.js';
-import { driveCreateFile, driveCreateFolder, driveGetFileContent, driveUpdateFileContent,
-  driveTrashItem, driveUploadBinary } from '../lib/driveApi.js';
+import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
+import { driveCreateFile, driveCreateFolder, driveDeleteItem, driveGetFileContent, driveUpdateFileContent,
+  driveUploadBinary, isProxy } from '../lib/driveApi.js';
 import {
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_CATEGORY_ORDER_FILE_NAME,
@@ -18,6 +19,7 @@ import {
   renameInCategoryOrder,
   renameSparkCategory,
   serializeSparkFile,
+  orphanSparkAttachments,
   SPARK_MAX_FILE_BYTES
 } from '../lib/sparkStore.js';
 import { readAhead } from '../lib/mediaSimilarity.js';
@@ -43,9 +45,8 @@ function useSparks(token, folder, sync) {
   // Cached across renders so a second capture in the same session doesn't
   // re-resolve folder/file ids; reset whenever the vault folder changes.
   const idsRef = useRef({ folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null });
-  // The list as last saved, for work that finishes after a render.
-  const sparksRef = useRef(sparks);
-  sparksRef.current = sparks;
+  // The list as last loaded or saved, for work that finishes after a render.
+  const sparksRef = useRef([]);
   // The inbox files last folded in.
   const inboxSeenRef = useRef('');
   const [inboxRetry, setInboxRetry] = useState(0);
@@ -54,12 +55,18 @@ function useSparks(token, folder, sync) {
   // spark.txt as this tab last read or wrote it; persist compares Drive's
   // copy against it so another tab's or device's changes aren't overwritten.
   const lastRawRef = useRef('');
+  // Writes are serialized, while the uploads before them run concurrently.
+  // A functional change is applied only when its turn comes, so it builds on
+  // every background capture/import that finished first.
+  const persistTail = useRef(Promise.resolve());
+  const busyCount = useRef(0);
 
   useEffect(() => {
     idsRef.current = { folderId: null, sparkFileId: null, attachmentsFolderId: null, orderFileId: null };
     inboxSeenRef.current = '';
     storeGenRef.current += 1;
     lastRawRef.current = '';
+    sparksRef.current = [];
     setSparks([]);
     setCategoryOrder([]);
     setLoaded(false);
@@ -101,7 +108,8 @@ function useSparks(token, folder, sync) {
       .then((raw) => {
         if (cancelled) return;
         lastRawRef.current = raw;
-        setSparks(parseSparkFile(raw));
+        sparksRef.current = parseSparkFile(raw);
+        setSparks(sparksRef.current);
         setLoaded(true);
       })
       .catch((err) => {
@@ -119,40 +127,75 @@ function useSparks(token, folder, sync) {
   // no-op (just returns the cached ids) once both exist.
   // The id of `.store/`, created the first time anything needs it.
   const ensureStoreFolder = useCallback(async () => {
+    const gen = storeGenRef.current;
     if (!idsRef.current.folderId) {
       const created = await driveCreateFolder(token, folder.id, SPARK_FOLDER_NAME);
+      if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
       idsRef.current.folderId = created.id;
     }
+    if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
     return idsRef.current.folderId;
   }, [token, folder?.id]);
 
   const ensureSparkFile = useCallback(async () => {
-    if (idsRef.current.sparkFileId) return idsRef.current;
+    const gen = storeGenRef.current;
+    if (idsRef.current.sparkFileId) {
+      if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
+      return idsRef.current;
+    }
     const folderId = await ensureStoreFolder();
     const created = await driveCreateFile(token, folderId, SPARK_FILE_NAME, '', 'txt', 'text/plain');
+    if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
     idsRef.current.sparkFileId = created.id;
     return idsRef.current;
   }, [token, ensureStoreFolder]);
 
   const ensureAttachmentsFolder = useCallback(async (parentFolderId) => {
-    if (idsRef.current.attachmentsFolderId) return idsRef.current.attachmentsFolderId;
+    const gen = storeGenRef.current;
+    if (idsRef.current.attachmentsFolderId) {
+      if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
+      return idsRef.current.attachmentsFolderId;
+    }
     const created = await driveCreateFolder(token, parentFolderId, SPARK_ATTACHMENTS_FOLDER_NAME);
+    if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
     idsRef.current.attachmentsFolderId = created.id;
     return created.id;
   }, [token]);
 
+  const startBusy = useCallback(() => {
+    busyCount.current += 1;
+    setBusy(true);
+  }, []);
+  const endBusy = useCallback(() => {
+    busyCount.current = Math.max(0, busyCount.current - 1);
+    if (!busyCount.current) setBusy(false);
+  }, []);
+
   const persist = useCallback(
-    async (nextSparks) => {
-      const { sparkFileId } = await ensureSparkFile();
-      // This rewrites spark.txt whole, so first take in whatever changed on
-      // Drive since this tab's copy (another tab, another device).
-      const raw = await driveGetFileContent(token, sparkFileId);
-      const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(parseSparkFile(lastRawRef.current), nextSparks, parseSparkFile(raw));
-      const body = serializeSparkFile(next);
-      await driveUpdateFileContent(token, sparkFileId, body);
-      lastRawRef.current = body;
-      sparksRef.current = next;
-      setSparks(next);
+    (change) => {
+      const gen = storeGenRef.current;
+      // Array callers built their next list from the sparks they can see now.
+      // Keep that list as the "mine" side of a three-way merge when their
+      // turn comes, so a capture/import saved meanwhile is not overwritten.
+      const baseSparks = typeof change === 'function' ? null : sparksRef.current;
+      const run = persistTail.current.then(async () => {
+        if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
+        const currentSparks = sparksRef.current;
+        const nextSparks = typeof change === 'function' ? change(currentSparks) : reconcileSparks(baseSparks, change, currentSparks);
+        const { sparkFileId } = await ensureSparkFile();
+        // This rewrites spark.txt whole, so first take in whatever changed on
+        // Drive since this tab's copy (another tab, another device).
+        const raw = await driveGetFileContent(token, sparkFileId);
+        const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(parseSparkFile(lastRawRef.current), nextSparks, parseSparkFile(raw));
+        const body = serializeSparkFile(next);
+        await driveUpdateFileContent(token, sparkFileId, body);
+        if (gen !== storeGenRef.current) return;
+        lastRawRef.current = body;
+        sparksRef.current = next;
+        setSparks(next);
+      });
+      persistTail.current = run.catch(() => {});
+      return run;
     },
     [token, ensureSparkFile]
   );
@@ -162,7 +205,7 @@ function useSparks(token, folder, sync) {
   // this hook rewrites spark.txt whole. Those files are written once and
   // never changed, so nothing here can race with the phone: fold their
   // sparks in (same duplicate rule as a capture), and only once spark.txt
-  // is saved, trash the files that were read.
+  // is saved, permanently delete the write-once files that were read.
   const inboxKey = sync.internalFiles
     .filter((f) => f.name.startsWith(SPARK_INBOX_PREFIX) && f.parents?.[0] === sync.internalFolder?.id)
     .map((f) => f.id)
@@ -183,26 +226,25 @@ function useSparks(token, folder, sync) {
     const fileIds = inboxKey.split(',');
     const gen = storeGenRef.current;
     (async () => {
-      setBusy(true);
+      startBusy();
       try {
         const byId = new Map();
         for (const id of fileIds) parseSparkFile(await driveGetFileContent(token, id)).forEach((s) => byId.set(s.id, s));
-        // Fold into what Drive holds now, not this tab's copy: another
-        // device may have folded earlier files since this tab loaded. A
-        // failed read stops here, before any write.
-        const sparkFileId = idsRef.current.sparkFileId;
-        const raw = sparkFileId ? await driveGetFileContent(token, sparkFileId) : null;
         // The store was switched while reading: not this store's sparks.
         if (storeGenRef.current !== gen) return;
-        const base = raw === null ? sparksRef.current : parseSparkFile(raw);
-        if (raw !== null) lastRawRef.current = raw;
-        const have = new Set(base.map((s) => s.id));
-        const checked = dedupeCapture(base, Array.from(byId.values()).filter((s) => !have.has(s.id)));
-        if (checked.added.length || checked.report.some((r) => r.action === 'replaced') || checked.updated) await persist([...checked.sparks, ...checked.added]);
-        else setSparks(base);
-        for (const id of fileIds) await driveTrashItem(token, id);
+        // Fold in during this write's serialized turn. Captures or imports
+        // queued before it are already in `current`; persist itself still
+        // reconciles whatever another device wrote to Drive.
+        await persist((current) => {
+          const have = new Set(current.map((s) => s.id));
+          const checked = dedupeCapture(current, Array.from(byId.values()).filter((s) => !have.has(s.id)));
+          return [...checked.sparks, ...checked.added];
+        });
+        // Inbox files are write-once internal data whose contents have now
+        // been saved in spark.txt; trashing them would still use Drive storage.
+        for (const id of fileIds) await driveDeleteItem(token, id);
       } finally {
-        setBusy(false);
+        endBusy();
       }
     })().catch(() => {
       // Nothing was trashed that isn't saved. Try again shortly.
@@ -212,7 +254,7 @@ function useSparks(token, folder, sync) {
         setInboxRetry((n) => n + 1);
       }, 30000);
     });
-  }, [token, loaded, busy, inboxKey, inboxRetry, sync.internalFolder?.id, persist]);
+  }, [token, loaded, busy, inboxKey, inboxRetry, sync.internalFolder?.id, persist, startBusy, endBusy]);
 
   const linkPhone = useCallback(async () => {
     const { folderId, sparkFileId } = await ensureSparkFile();
@@ -237,22 +279,49 @@ function useSparks(token, folder, sync) {
     async (files, onUploaded) => {
       const { folderId } = await ensureSparkFile();
       const attachmentsFolderId = await ensureAttachmentsFolder(folderId);
-      const ids = [];
-      for (const file of files) {
-        ids.push((await driveUploadBinary(token, attachmentsFolderId, file)).id);
+      // A bulk capture's files go up together (bounded so Drive is not
+      // flooded); the ids keep the picker's order either way.
+      const results = await mapWithConcurrency(files, 3, async (file) => {
+        const created = await withRetry(() => driveUploadBinary(token, attachmentsFolderId, file));
         onUploaded?.(file);
-      }
-      return ids;
+        return created.id;
+      });
+      const failed = results.find((r) => !r.ok);
+      if (failed) throw failed.error;
+      return results.map((r) => r.value);
     },
     [ensureSparkFile, ensureAttachmentsFolder, token]
   );
+
+  // Trash attachment uploads no spark references anymore (deleted sparks,
+  // failed captures, replaced media). Only attachments at least a day old
+  // are eligible, so an upload cannot be pulled away while the phone or web
+  // save that is about to reference it is still finishing. Never run while
+  // an inbox file is waiting: its media ids are not in `sparks` yet.
+  const cleanupTried = useRef(new Set());
+  useEffect(() => cleanupTried.current.clear(), [folder?.id]);
+  useEffect(() => {
+    if (!token || isProxy(token) || !loaded || busy || inboxKey || !sync.internalFolder?.id) return;
+    const attachmentsFolder = (sync.internalFolders || []).find((f) => f.name === SPARK_ATTACHMENTS_FOLDER_NAME && f.parents?.[0] === sync.internalFolder.id);
+    if (!attachmentsFolder) return;
+    const orphans = orphanSparkAttachments(
+      sync.internalFiles.filter((f) => f.parents?.[0] === attachmentsFolder.id),
+      sparks
+    ).filter((f) => !cleanupTried.current.has(f.id));
+    if (!orphans.length) return;
+    orphans.forEach((f) => cleanupTried.current.add(f.id));
+    orphans.forEach((f) => {
+      // Permanent deletion is safe here: the file is internal, unreferenced,
+      // and old. Trashing it would leave it using Drive storage anyway.
+      driveDeleteItem(token, f.id).catch(() => cleanupTried.current.delete(f.id));
+    });
+  }, [token, loaded, busy, inboxKey, sparks, sync.internalFolder?.id, sync.internalFolders, sync.internalFiles]);
 
   // { category, textLines, linkedFileIds, imageFiles } -> saves one or
   // more new sparks (see buildSparksFromCapture for the split-vs-single
   // rule) and uploads the images, if any, first.
   const addSparkCapture = useCallback(
     async ({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia, onProgress }) => {
-      setBusy(true);
       setError('');
       try {
         // Files shared to the installed site get here without the pickers' check.
@@ -266,15 +335,29 @@ function useSparks(token, folder, sync) {
           progress.sent += file.size;
           onProgress?.({ ...progress });
         };
-        const imageFileIds = imageFiles?.length ? await uploadSparkImages(imageFiles, uploaded) : [];
-        const audioFileIds = audioFiles?.length ? await uploadSparkImages(audioFiles, uploaded) : [];
-        const videoFileIds = videoFiles?.length ? await uploadSparkImages(videoFiles, uploaded) : [];
+        const sequence = [...(imageFiles || []), ...(audioFiles || []), ...(videoFiles || [])];
+        const uploadedIds = sequence.length ? await uploadSparkImages(sequence, uploaded) : [];
+        const imageFileIds = uploadedIds.slice(0, imageFiles?.length || 0);
+        const audioFileIds = uploadedIds.slice(imageFileIds.length, imageFileIds.length + (audioFiles?.length || 0));
+        const videoFileIds = uploadedIds.slice(imageFileIds.length + audioFileIds.length);
         const newSparks = buildSparksFromCapture({ category, textLines, linkedFileIds, imageFileIds, audioFileIds, videoFileIds, tags, groupMedia });
         if (!newSparks.length) return { added: [], report: [] };
-        // Lines that are already sparks are reported, not added again.
-        // sparksRef, not `sparks`: two captures in a row from one caller must build on each other.
-        const checked = dedupeCapture(sparksRef.current, newSparks);
-        if (checked.added.length || checked.report.some((r) => r.action === 'replaced') || checked.updated) await persist([...checked.sparks, ...checked.added]);
+        // Lines that are already sparks are reported, not added again. The
+        // duplicate check runs inside the serialized write: another capture
+        // can finish uploading while this one waits for its turn.
+        let checked = { added: [], report: [] };
+        // Only the write itself counts as spark-list busy. The uploads before
+        // it must not lock editing, deleting or triage for minutes on a slow
+        // connection; their order is already guaranteed by persist's queue.
+        startBusy();
+        try {
+          await persist((current) => {
+            checked = dedupeCapture(current, newSparks);
+            return [...checked.sparks, ...checked.added];
+          });
+        } finally {
+          endBusy();
+        }
         // Read now, while the files are here, so sorts and searches needn't
         // download them. Not in the small capture window, which closes.
         if (!navigator.connection?.saveData && !new URLSearchParams(window.location.search).has('embed')) {
@@ -284,36 +367,36 @@ function useSparks(token, folder, sync) {
       } catch (err) {
         setError(err.message || 'Failed to save spark');
         throw err;
-      } finally {
-        setBusy(false);
       }
     },
-    [sparks, persist, uploadSparkImages]
+    [sparks, persist, uploadSparkImages, startBusy, endBusy]
   );
 
   const deleteSpark = useCallback(
     async (id) => {
-      setBusy(true);
+      startBusy();
       setError('');
       try {
-        await persist(sparks.filter((s) => s.id !== id));
+        await persist((current) => current.filter((s) => s.id !== id));
       } catch (err) {
         setError(err.message || 'Failed to delete spark');
         throw err;
       } finally {
-        setBusy(false);
+        endBusy();
       }
     },
-    [sparks, persist]
+    [sparks, persist, startBusy, endBusy]
   );
 
   // For callers that build a whole next `sparks` array themselves — e.g.
-  // triage, import, or a similarity sort reordering part of the list. `persist` already does the save + local
+  // triage, import, or a similarity sort reordering part of the list. Pass a
+  // function `(current) => next` when the change must include sparks saved
+  // while files uploaded. `persist` already does the save + local
   // state update either way; this just exposes it under a name that
   // doesn't imply "append one capture" like addSparkCapture does.
   const saveSparks = useCallback(
     async (nextSparks) => {
-      setBusy(true);
+      startBusy();
       setError('');
       try {
         await persist(nextSparks);
@@ -321,10 +404,10 @@ function useSparks(token, folder, sync) {
         setError(err.message || 'Failed to save sparks');
         throw err;
       } finally {
-        setBusy(false);
+        endBusy();
       }
     },
-    [persist]
+    [persist, startBusy, endBusy]
   );
 
   const categoryTree = useMemo(() => buildSparkCategoryTree(sparks, categoryOrder), [sparks, categoryOrder]);
@@ -355,10 +438,10 @@ function useSparks(token, folder, sync) {
     async (from, to) => {
       if (!from || !to || from === to) return;
       const order = renameInCategoryOrder(categoryTree, from, to);
-      await saveSparks(renameSparkCategory(sparks, from, to));
+      await saveSparks((current) => renameSparkCategory(current, from, to));
       await saveCategoryOrder(order).catch(() => {});
     },
-    [sparks, categoryTree, saveSparks, saveCategoryOrder]
+    [categoryTree, saveSparks, saveCategoryOrder]
   );
   const sparksByFileId = useMemo(() => buildSparksByFileId(sparks), [sparks]);
 
