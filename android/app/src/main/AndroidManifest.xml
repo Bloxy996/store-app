@@ -31,9 +31,11 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_spark"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:theme="@style/Theme.StoreSparks">
 
         <!-- Launcher screen: app icon + one-time setup buttons. -->
         <activity

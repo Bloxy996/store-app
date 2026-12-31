@@ -3,8 +3,8 @@
 Three ways to add a spark without opening the app: each opens a small
 **native floating panel** over whatever app you're in (text box, category,
 tags, Save), which saves through the store's server once the phone is linked
-(section 3). The older **web sheet** is still there behind the panel's
-**More** button for Find, edit and screenshots: the PWA's capture form
+(section 3). The older **web sheet** is still there from the launcher
+screen's **Find or edit** button: the PWA's capture form
 (`?embed=spark`, `SparkQuickCapture.jsx`) in a *partial Chrome Custom
 Tab*, opened by `SparkCaptureActivity.kt`.
 
@@ -18,7 +18,7 @@ The app also has a launcher icon (`MainActivity.kt`) with the send queue —
 each waiting spark's caption, category, time, attachment upload count and
 waiting/sending/failed state, plus a progress bar and retry button — and
 buttons for the one-time setup (link phone, accessibility settings, open
-panel, web sheet, open app).
+panel, web sheet, full app and image utility).
 
 ## 1. The widget
 
@@ -34,7 +34,7 @@ from inside any app instead of the home screen. `SparkTileService.kt`.
 
 ## Finding and editing sparks, sharing a screenshot
 
-The web sheet (panel → **More**) has two tabs: **Add** and **Find**.
+The web sheet (launcher screen → **Find or edit**) has two tabs: **Add** and **Find**.
 Find searches existing sparks by their words or category; tap one to
 change its text or category, or delete it. While adding, the sparks most
 like the line being typed show under the text box. All of this is the
@@ -115,9 +115,10 @@ floating directly in the sender's task when off, so the current app stays
 open), so you can add a category and tags before saving. The installed site
 takes the same four (`public/share-target-sw.js`).
 
-**More** opens the web sheet (Find, edit). What you type is kept as a draft if you close the panel. Drag the
-panel by its top bar to move it; it opens there next time (also from
-the widget and the tile).
+What you type is kept as a draft if you close the panel. Drag the panel by its
+top bar to move it; it opens there next time (also from the widget and the
+tile). The panel itself is slightly transparent, so the app underneath stays
+visible.
 
 The widget and the tile open the same panel in a window of its own
 (`SparkPanelActivity.kt`). "Show the floating bubble" on the launcher

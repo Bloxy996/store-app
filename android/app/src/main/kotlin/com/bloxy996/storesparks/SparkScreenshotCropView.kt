@@ -25,7 +25,7 @@ class SparkScreenshotCropView(
     private val dimPaint = Paint().apply { color = 0x68000000 }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF8875E0.toInt()
+        color = 0xFFE8E8E8.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 2f * resources.displayMetrics.density
     }

@@ -34,7 +34,7 @@ class SparkPanelActivity : Activity() {
 
 fun Activity.mountSparkPanel() {
     val dp = resources.displayMetrics.density
-    val width = minOf(resources.displayMetrics.widthPixels - (24 * dp).toInt(), (420 * dp).toInt())
+    val width = minOf(resources.displayMetrics.widthPixels - (16 * dp).toInt(), (380 * dp).toInt())
     val panel = buildSparkPanel(this) { finish() }
     val viewport = ScrollView(this).apply {
         isVerticalScrollBarEnabled = false
