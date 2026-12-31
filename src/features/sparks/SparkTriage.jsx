@@ -196,6 +196,7 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
   const [parsed, setParsed] = useState(null); // [{ category, lines, images, on }]
   const [prefix, setPrefix] = useState('');
   const [withImages, setWithImages] = useState(true);
+  const [combineImages, setCombineImages] = useState(false);
   const [skipKnown, setSkipKnown] = useState(true);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -244,8 +245,8 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
           added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: [], untriaged: true, text });
         });
       });
-      // A captioned picture is its own image spark; a heading's other pictures
-      // share one.
+      // Every picture is its own image spark by default; uncaptioned pictures
+      // can still share one when the import asks for that.
       const addImages = (s, ids, text) => ids.length && added.push({ id: makeSparkId(), createdAt: now, category: fullCategory(s), linkedFileIds: [], imageFileIds: ids, untriaged: true, text });
       let failed = 0;
       if (imageCount) {
@@ -257,14 +258,14 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
             try {
               const ids = await uploadImages([await img.read()]);
               const caption = sanitizeSparkField(img.caption);
-              if (caption) addImages(s, ids, caption);
+              if (caption || !combineImages) addImages(s, ids, caption);
               else bare.push(...ids);
             } catch {
               failed += 1;
             }
             done += 1;
           }
-          addImages(s, bare, '');
+          if (combineImages) addImages(s, bare, '');
         }
       }
       if (added.length) {
@@ -292,7 +293,7 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
       </div>
       {!parsed && (
         <>
-          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. Text right after a picture is its caption, and each captioned picture becomes its own image spark; a heading's other pictures share one.</p>
+          <p className="muted small">Each line becomes one spark in the inbox. Each heading becomes a category, and a sub-heading becomes a category nested inside the heading above it. Text right after a picture is its caption, and each picture becomes its own image spark unless you choose to combine uncaptioned ones.</p>
           <button className="ws-btn" disabled={!!status} onClick={() => fileInput.current?.click()}>
             <IconUpload size={13} /> Choose a .docx file
           </button>
@@ -319,6 +320,9 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone }) {
           </label>
           <label className="spark-import-option" title={canUpload ? '' : 'Uploading images needs Google sign-in'}>
             <input type="checkbox" checked={withImages && canUpload} disabled={!canUpload} onChange={(e) => setWithImages(e.target.checked)} /> Import images{!canUpload && ' (needs Google sign-in)'}
+          </label>
+          <label className="spark-import-option">
+            <input type="checkbox" checked={combineImages} onChange={(e) => setCombineImages(e.target.checked)} /> Combine uncaptioned images into one spark per heading
           </label>
           <div className="spark-select-row">
             <button className="ws-btn primary" disabled={!!status || (!lineCount && !imageCount)} onClick={runImport}>
