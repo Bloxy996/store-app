@@ -117,8 +117,9 @@ class SparkAccessibilityService : AccessibilityService() {
             minHeight = pad(30)
             setPadding(pad(10), 0, pad(10), 0)
             background = GradientDrawable().apply {
-                setColor(0xFF8875E0.toInt())
+                setColor(0xFF1E1E1E.toInt())
                 cornerRadius = 5 * dp
+                setStroke(pad(1), 0xFF3A3A3A.toInt())
             }
             isClickable = true
             var forwarding = false
@@ -249,26 +250,27 @@ class SparkAccessibilityService : AccessibilityService() {
     private fun addBubble() {
         if (bubble != null) return
         val prefs = SparkQueue.prefs(this)
-        val size = px(44)
+        val width = px(30)
+        val height = px(44)
         val screen = resources.displayMetrics
         val params = WindowManager.LayoutParams(
-            size,
-            size,
+            width,
+            height,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt("bubbleX", screen.widthPixels - size - px(4))
+            x = prefs.getInt("bubbleX", screen.widthPixels - width - px(4))
             y = prefs.getInt("bubbleY", screen.heightPixels / 3)
         }
         val view = ImageView(this).apply {
             setImageResource(R.drawable.ic_spark)
-            setPadding(px(11), px(11), px(11), px(11))
+            setPadding(px(6), px(10), px(6), px(10))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0xE6262626.toInt())
-                setStroke(px(1), 0xFF8875E0.toInt())
+                setStroke(px(1), 0xFF555555.toInt())
             }
             contentDescription = getString(R.string.panel_title)
         }
@@ -297,8 +299,8 @@ class SparkAccessibilityService : AccessibilityService() {
                     if (dragging) {
                         // Settle on the nearer side edge, inside the screen.
                         val m = resources.displayMetrics
-                        params.x = if (params.x + size / 2 < m.widthPixels / 2) px(4) else m.widthPixels - size - px(4)
-                        params.y = params.y.coerceIn(px(24), m.heightPixels - size - px(48))
+                        params.x = if (params.x + width / 2 < m.widthPixels / 2) px(4) else m.widthPixels - width - px(4)
+                        params.y = params.y.coerceIn(px(24), m.heightPixels - height - px(48))
                         windows.updateViewLayout(v, params)
                         prefs.edit().putInt("bubbleX", params.x).putInt("bubbleY", params.y).apply()
                     } else {
@@ -322,7 +324,7 @@ class SparkAccessibilityService : AccessibilityService() {
         }
         val screen = resources.displayMetrics
         val view = buildSparkPanel(this) { closePanel() }
-        val width = minOf(screen.widthPixels - px(24), px(420))
+        val width = minOf(screen.widthPixels - px(16), px(380))
         // Above the keyboard. An accessibility overlay is not told the
         // keyboard's height (its insets say 0), so unless it is, the
         // keyboard is taken to fill 45% of the screen.

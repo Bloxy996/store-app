@@ -3,11 +3,12 @@ package com.bloxy996.storesparks
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -42,12 +43,13 @@ import android.widget.TextView
 // What is typed is kept as a draft, so closing the panel loses nothing.
 // Dragging its top bar moves it; panelOffset keeps it on the screen.
 // ---------------------------------------------------------------------------
-private const val BG = 0xFF262626.toInt()
-private const val BG_FIELD = 0xFF1E1E1E.toInt()
+private const val BG = 0xE6262626.toInt()
+private const val BG_FIELD = 0xE61E1E1E.toInt()
 private const val BORDER = 0xFF3A3A3A.toInt()
 private const val TEXT = 0xFFDCDCDC.toInt()
 private const val TEXT_MUTED = 0xFF999999.toInt()
-private const val ACCENT = 0xFF8875E0.toInt()
+private const val PRIMARY = 0xFFE8E8E8.toInt()
+private const val PRIMARY_TEXT = 0xFF171717.toInt()
 private const val MAX_CHIPS = 12
 // Attachments previewed; the rest are only counted.
 private const val MAX_PREVIEWS = 10
@@ -119,15 +121,15 @@ private fun box(color: Int, stroke: Int?, radius: Float) = GradientDrawable().ap
 }
 
 fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
-    val context = ContextThemeWrapper(base, android.R.style.Theme_DeviceDefault)
+    val context = ContextThemeWrapper(base, R.style.Theme_SparkControls)
     val prefs = SparkQueue.prefs(context)
     val dp = context.resources.displayMetrics.density
     fun px(v: Int) = (v * dp).toInt()
 
     val panel = SparkPanelView(context, onClose).apply {
         orientation = LinearLayout.VERTICAL
-        background = box(BG, BORDER, 8 * dp)
-        setPadding(px(10), px(8), px(10), px(10))
+        background = box(BG, BORDER, 10 * dp)
+        setPadding(px(9), px(7), px(9), px(9))
         elevation = 12 * dp
     }
 
@@ -140,10 +142,16 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         this.text = text
         textSize = 13f
         gravity = Gravity.CENTER
-        setTextColor(if (filled) Color.WHITE else TEXT)
-        background = box(if (filled) ACCENT else BG_FIELD, if (filled) null else BORDER, 5 * dp)
-        setPadding(px(12), 0, px(12), 0)
-        minHeight = px(36)
+        setTextColor(if (filled) PRIMARY_TEXT else TEXT)
+        val fill = if (filled) PRIMARY else BG_FIELD
+        val stroke = if (filled) null else BORDER
+        background = RippleDrawable(
+            ColorStateList.valueOf(if (filled) 0x22000000 else 0x22FFFFFF),
+            box(fill, stroke, 5 * dp),
+            box(fill, stroke, 5 * dp)
+        )
+        setPadding(px(11), 0, px(11), 0)
+        minHeight = px(34)
         isClickable = true
         setOnClickListener { onClick() }
     }
@@ -153,7 +161,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         setTextColor(TEXT)
         textSize = 15f
         background = box(BG_FIELD, BORDER, 5 * dp)
-        setPadding(px(8), px(6), px(8), px(6))
+        setPadding(px(7), px(5), px(7), px(5))
     }
 
     // Header: status on the left, More (web sheet) and Close on the right.
@@ -192,24 +200,20 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         }
         true
     }
-    header.addView(pill(context.getString(R.string.panel_more), false) {
-        onClose()
-        context.startActivity(context.captureIntent())
-    }.apply { minHeight = px(30); textSize = 12f })
-    header.addView(pill("✕", false) { onClose() }.apply { minHeight = px(30); textSize = 12f },
+    header.addView(pill("✕", false) { onClose() }.apply { minHeight = px(28); textSize = 12f },
         LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(6) })
     panel.addView(header)
 
     val text = field(context.getString(R.string.panel_text_hint)).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        minLines = 3
-        maxLines = 8
+        minLines = 2
+        maxLines = 5
         gravity = Gravity.TOP
         setText(prefs.getString("draftText", ""))
         setSelection(length())
     }
     panel.textBox = text
-    panel.addView(text, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
+    panel.addView(text, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
 
     val category = field(context.getString(R.string.panel_category_hint)).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -218,7 +222,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         imeOptions = EditorInfo.IME_ACTION_DONE
         setText(prefs.getString("draftCategory", ""))
     }
-    panel.addView(category, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    panel.addView(category, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(5) })
 
     // Recent categories, narrowed by what is typed in the category box.
     val chips = LinearLayout(context)
@@ -226,7 +230,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         isHorizontalScrollBarEnabled = false
         addView(chips)
     }
-    panel.addView(chipScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    panel.addView(chipScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) })
     fun showChips() {
         chips.removeAllViews()
         val typed = category.text.toString().trim().lowercase()
@@ -322,18 +326,18 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     tagEntry.addView(tagInput, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     tagEntry.addView(pill(context.getString(R.string.panel_add_tag), false) { addTags() },
         LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(6) })
-    panel.addView(tagEntry, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
-    panel.addView(tagScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) })
+    panel.addView(tagEntry, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(5) })
+    panel.addView(tagScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(3) })
 
     // The pictures and clips attached to this spark, each with an x.
     val attached = LinearLayout(context)
     val attachedCount = label("")
-    panel.addView(attachedCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    panel.addView(attachedCount, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) })
     val attachedScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         addView(attached)
     }
-    panel.addView(attachedScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    panel.addView(attachedScroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(4) })
     val separateMedia = CheckBox(context).apply {
         setText(R.string.panel_separate_media)
         setTextColor(TEXT)
@@ -379,15 +383,13 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         text.hint = context.getString(if (files.length() == 0) R.string.panel_text_hint else R.string.panel_caption_hint)
     }
 
-    // What can be attached; while a recording runs, its time and Stop.
+    // What can be attached, in one scrolling row; while a recording runs,
+    // its time and Stop take that row.
     val tools = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     panel.addView(HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         addView(tools)
-    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
-    // The video buttons, on a row of their own so none is off the edge.
-    val videoTools = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-    panel.addView(videoTools, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
+    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(5) })
     fun go(what: String) {
         onClose()
         context.startActivity(context.mediaIntent(what))
@@ -399,9 +401,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         if (seconds == shownAt) return
         shownAt = seconds
         tools.removeAllViews()
-        videoTools.removeAllViews()
-        videoTools.visibility = if (since > 0) View.GONE else View.VISIBLE
-        var row = tools
+        val row = tools
         fun add(label: Int, filled: Boolean = false, onClick: () -> Unit) =
             row.addView(pill(context.getString(label), filled, onClick).apply { minHeight = px(30); textSize = 12f },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
@@ -423,7 +423,6 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
         add(R.string.panel_file) { go(DO_FILE) }
         add(R.string.panel_record) { go(DO_MIC) }
         if (Build.VERSION.SDK_INT >= 29) add(R.string.panel_phone_sound) { go(DO_PHONE) }
-        row = videoTools
         add(R.string.panel_video) { go(DO_VIDEO) }
         if (Build.VERSION.SDK_INT >= 29) add(R.string.panel_screen_rec) { go(DO_SCREEN) }
     }
@@ -510,7 +509,7 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     actions.addView(pill(context.getString(R.string.panel_save_new), false) { if (save()) text.requestFocus() },
         LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = px(6) })
     actions.addView(pill(context.getString(R.string.panel_save), true) { if (save()) onClose() })
-    panel.addView(actions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
+    panel.addView(actions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
 
     showStatus()
     showChips()

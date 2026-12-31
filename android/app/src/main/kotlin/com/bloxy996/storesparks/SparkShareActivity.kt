@@ -81,7 +81,7 @@ class SparkShareActivity : Activity() {
             return
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setDimAmount(0.35f)
+        window.setDimAmount(0.16f)
         @Suppress("DEPRECATION")
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
