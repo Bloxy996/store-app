@@ -5,6 +5,11 @@ A task lives in exactly one section; verified tasks are deleted.
 
 ## Backlog
 
+- **Repeat storage and performance audits.** Audit Drive/local storage and
+  light/bulk-use speed again after the current optimizations have been used;
+  fix what it finds, then add the next repeat of this audit so the task keeps
+  recurring each time it is done.
+
 - **Apps Script mode with every feature.** Using the Apps Script proxy
   should lose nothing compared with Google sign-in. Missing today: uploads
   (pictures, audio, video, files), moving items, showing and correctly
