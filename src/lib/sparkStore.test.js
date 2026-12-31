@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildSparksFromCapture, mergeCategoryOrder, mergeSparks, parseSparkFile, serializeSparkFile, splitMediaSparks } from './sparkStore.js';
+import { buildSparkCategoryTree, buildSparksFromCapture, filterSparkCategoryTree, mergeCategoryOrder, mergeSparks, orphanSparkAttachments, parseSparkFile, serializeSparkFile, splitMediaSparks } from './sparkStore.js';
 
 test('partial spark category ordering keeps unrelated entries in place', () => {
   const saved = ['Ideas', 'Research', 'Notes', 'Archive'];
@@ -48,4 +48,30 @@ test('split audio and video sparks keep their media through the spark file forma
   const roundTrip = parseSparkFile(serializeSparkFile(split));
   assert.deepEqual(roundTrip.map((s) => s.audioFileIds), [['clip-one'], ['clip-two'], [], []]);
   assert.deepEqual(roundTrip.map((s) => s.videoFileIds), [[], [], ['video-one'], ['video-two']]);
+});
+
+
+test('category search keeps matches with the ancestors that nest them', () => {
+  const tree = buildSparkCategoryTree([
+    { category: 'ideas/games/rules' },
+    { category: 'ideas/apps' },
+    { category: 'reference' }
+  ]);
+  assert.deepEqual(filterSparkCategoryTree(tree, 'rules').map((r) => r.path), ['ideas', 'ideas/games', 'ideas/games/rules']);
+  assert.deepEqual(filterSparkCategoryTree(tree, 'IDEAS/AP').map((r) => r.path), ['ideas', 'ideas/apps']);
+  assert.deepEqual(filterSparkCategoryTree(tree, ''), tree);
+});
+
+test('only old unreferenced spark attachments are storage-cleanup candidates', () => {
+  const now = Date.parse('2026-01-10T00:00:00Z');
+  const old = '2026-01-01T00:00:00Z';
+  const recent = '2026-01-09T23:00:00Z';
+  const files = [
+    { id: 'orphan-old', modifiedTime: old },
+    { id: 'used-old', modifiedTime: old },
+    { id: 'orphan-new', modifiedTime: recent },
+    { id: 'unknown-time', modifiedTime: '' }
+  ];
+  const sparks = [{ imageFileIds: ['used-old'], audioFileIds: [], videoFileIds: [] }];
+  assert.deepEqual(orphanSparkAttachments(files, sparks, now, 5 * 24 * 60 * 60 * 1000).map((f) => f.id), ['orphan-old']);
 });

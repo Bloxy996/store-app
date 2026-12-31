@@ -36,6 +36,21 @@ _(none)_
 
 ## Verify
 
+- **Storage, speed and category workflow.** (142 Node tests passed;
+  production build passed; seeded browser demo rendered the category search,
+  category delete controls and Word import tree. Android unit compile could
+  not start because Maven Central rate-limited its Gradle dependencies with
+  HTTP 429; not tried against real Google Drive.)
+  1. Sparks: search the category list; activate a category and delete it.
+  2. Import a Word document: its tree shows new text/image counts beside
+     existing store categories; rename, drag, turn off and delete categories,
+     then Import. The panel closes and progress finishes beside the list.
+  3. Capture several large files and keep using the spark list while they
+     upload. Drop several batches of files in the sidebar: later batches queue
+     instead of being ignored.
+  4. On Android, queue sparks with media offline, then reconnect: they send;
+     leftover pending media is cleaned after a day.
+
 - **Saved searches.** (Node tests cover membership, signatures, ordering and
   category renames; production build passed; seeded browser demo rendered the
   saved results. Not tried against real Google Drive or on a phone.)

@@ -4,11 +4,18 @@ import { DB_NAME, DB_VERSION, BODIES_DB_NAME, STORE_FILES, STORE_FOLDERS, STORE_
 // ---------------------------------------------------------------------------
 // IndexedDB — a cache of what is in Drive. Note bodies are kept in
 // STORE_BODIES (search/tag index) and, for files marked "Available
-// offline", in the offline stores.
+// offline", in the offline stores. Connections stay open: opening one per
+// get/put made every keystroke and every bulk sync pay for database setup
+// again (and each write already has its own transaction).
 // ---------------------------------------------------------------------------
+const connections = new Map(); // database name -> Promise<IDBDatabase>
+
 function openDB(store) {
   const bodies = store === STORE_BODIES;
-  return new Promise((resolve, reject) => {
+  const name = bodies ? BODIES_DB_NAME : DB_NAME;
+  const open = connections.get(name);
+  if (open) return open;
+  const promise = new Promise((resolve, reject) => {
     const req = bodies ? indexedDB.open(BODIES_DB_NAME, 1) : indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
@@ -23,9 +30,17 @@ function openDB(store) {
       if (!db.objectStoreNames.contains(STORE_OFFLINE_NOTES)) db.createObjectStore(STORE_OFFLINE_NOTES, { keyPath: 'fileId' });
       if (!db.objectStoreNames.contains(STORE_OFFLINE_ASSETS)) db.createObjectStore(STORE_OFFLINE_ASSETS, { keyPath: 'fileId' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
+  connections.set(name, promise);
+  promise.catch(() => {
+    if (connections.get(name) === promise) connections.delete(name);
+  });
+  return promise;
 }
 
 

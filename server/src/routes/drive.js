@@ -196,6 +196,15 @@ router.patch('/api/drive/item/:id/trash', requireAuth, async (req, res) => {
   }
 });
 
+router.delete('/api/drive/item/:id', requireAuth, async (req, res) => {
+  try {
+    await drive.deleteItem(req.accessToken, req.params.id);
+    res.json({ deleted: true });
+  } catch (err) {
+    handleDriveError(res, err, 'Drive permanent delete failed');
+  }
+});
+
 router.patch('/api/drive/item/:id/untrash', requireAuth, async (req, res) => {
   try {
     const result = await drive.untrashItem(req.accessToken, req.params.id);

@@ -63,7 +63,7 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             sparks={sparks}
             filesMeta={filesMeta}
             getBody={getBody}
-            busy={busy || !loaded}
+            busy={!loaded}
             autoFocus
             canAttachImages={!isProxy(token)}
             suggestSimilar={suggestSimilar}

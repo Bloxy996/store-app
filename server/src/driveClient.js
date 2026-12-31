@@ -221,6 +221,16 @@ async function setTrashed(accessToken, id, trashed) {
 }
 
 const trashItem = (accessToken, id) => setTrashed(accessToken, id, true);
+// Permanent delete is reserved for app-internal files already known to be
+// unreferenced (orphaned spark attachments). Normal user-facing deletes use
+// trashItem so Drive can restore them.
+async function deleteItem(accessToken, id) {
+  const res = await fetch(`${DRIVE_FILES_URL}/${id}?${DRIVE_ALL_DRIVES}`, {
+    method: 'DELETE',
+    headers: authHeaders(accessToken)
+  });
+  if (!res.ok) throw driveError(res, 'Drive permanent delete failed');
+}
 // Undo for a delete: takes the item (and, for a folder, its contents) back
 // out of Drive's trash.
 const untrashItem = (accessToken, id) => setTrashed(accessToken, id, false);
@@ -239,5 +249,6 @@ export {
   renameItem,
   moveItem,
   trashItem,
-  untrashItem
+  untrashItem,
+  deleteItem
 };

@@ -451,6 +451,8 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
     panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             prefs.registerOnSharedPreferenceChangeListener(panel.watching)
+            SparkQueue.queuePrefs(context).registerOnSharedPreferenceChangeListener(panel.watching)
+            SparkQueue.progressPrefs(context).registerOnSharedPreferenceChangeListener(panel.watching)
             showAttached()
             syncTags()
             tick.run()
@@ -458,6 +460,8 @@ fun buildSparkPanel(base: Context, onClose: () -> Unit): SparkPanelView {
 
         override fun onViewDetachedFromWindow(v: View) {
             prefs.unregisterOnSharedPreferenceChangeListener(panel.watching)
+            SparkQueue.queuePrefs(context).unregisterOnSharedPreferenceChangeListener(panel.watching)
+            SparkQueue.progressPrefs(context).unregisterOnSharedPreferenceChangeListener(panel.watching)
             panel.removeCallbacks(tick)
         }
     })

@@ -163,6 +163,28 @@
   background: var(--bg-3);
   color: var(--text-normal);
 }
+.spark-category-search {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  flex-shrink: 0;
+  margin: 2px 5px 4px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  background: var(--bg-1);
+}
+.spark-category-search input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-normal);
+}
+.spark-category-search:focus-within {
+  border-color: var(--text-faint);
+}
 .spark-cat-icon {
   flex-shrink: 0;
   color: var(--text-faint);
@@ -584,26 +606,61 @@
   flex-direction: column;
   gap: 8px;
 }
-.spark-import-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 260px;
+.spark-import-tree {
+  max-height: 320px;
   overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
-.spark-import-section {
+.spark-import-cat {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  min-height: 26px;
+  padding-right: 4px;
+  border-bottom: 1px solid var(--border-soft);
 }
-.spark-import-section .spark-input {
+.spark-import-cat:last-child {
+  border-bottom: 0;
+}
+.spark-import-cat.drop {
+  outline: 1px solid var(--text-muted);
+  outline-offset: -1px;
+  background: var(--bg-3);
+}
+.spark-import-cat.store-only {
+  color: var(--text-faint);
+  background: color-mix(in srgb, var(--bg-2) 55%, transparent);
+}
+.spark-import-indent {
+  width: 20px;
+  flex-shrink: 0;
+}
+.spark-cat-collapsed {
+  transform: rotate(-90deg);
+}
+.spark-import-name {
   flex: 1;
   min-width: 0;
-  padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal);
 }
-.spark-import-section .muted {
+.spark-import-cat.store-only .spark-import-name {
+  color: var(--text-faint);
+}
+.spark-import-counts,
+.spark-import-store {
   flex-shrink: 0;
-  width: 130px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.spark-import-store {
+  margin-left: 5px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border-soft);
 }
 .spark-import-option {
   display: flex;
@@ -618,9 +675,6 @@
   .spark-list-tools,
   .spark-select-bar {
     position: static;
-  }
-  .spark-import-section .muted {
-    width: auto;
   }
 }
 
@@ -684,6 +738,13 @@
 .spark-report-head {
   padding: 3px 8px;
   color: var(--text-muted);
+}
+.spark-report-error {
+  border-color: var(--danger, #b4433a);
+  padding-bottom: 6px;
+}
+.spark-report-error .ui-btn {
+  margin: 2px 8px 0;
 }
 .spark-report-row,
 .spark-lookup-row {

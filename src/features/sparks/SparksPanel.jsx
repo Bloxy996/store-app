@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 
 import { IconAudio, IconVideo, IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks } from '../../lib/sparkStore.js';
+import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, filterSparkCategoryTree, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks } from '../../lib/sparkStore.js';
 import { NEAR_TITLE, likenessLabel, sortMembers, sortPositions } from '../../lib/sparkSorts.js';
 import { searchMembers, searchPositions } from '../../lib/sparkSearches.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
@@ -111,11 +111,14 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const [captureOpen, setCaptureOpen] = useState(!!autoOpenCapture);
   const [captureError, setCaptureError] = useState('');
   const [importOpen, setImportOpen] = useState(false);
+  const [importJob, setImportJob] = useState(null);
   const [lookupOpen, setLookupOpen] = useState(false);
+  const [categoryQuery, setCategoryQuery] = useState('');
   // Triage (page only): a kind filter and the ticked sparks.
   // '' = any; otherwise only sparks carrying this tag.
   const [tagFilter, setTagFilter] = useState(tagRequest?.tag || '');
   const knownTags = useMemo(() => allSparkTags(sparks), [sparks]);
+  const filteredCategoryTree = useMemo(() => filterSparkCategoryTree(categoryTree || [], categoryQuery), [categoryTree, categoryQuery]);
   // The filtered tag may lose its last spark (removed, deleted, renamed).
   // The tag as the dropdown spells it, so a click on `boss` selects `Boss`.
   const activeTag = (tagFilter && knownTags.find((k) => k.tag.toLowerCase() === tagFilter.toLowerCase())?.tag) || '';
@@ -328,6 +331,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     const order = shiftCategoryOrder(categoryTree, path, step);
     if (order) saveCategoryOrder(order).catch(() => {});
   };
+  const deleteCategory = async (path, count) => {
+    if (!window.confirm(`Delete the category "${path}" and all ${count} spark${count === 1 ? '' : 's'} in it and its subcategories?`)) return;
+    await saveSparks((current) => current.filter((s) => s.category !== path && !s.category.startsWith(`${path}/`)));
+    setSelected(new Set());
+    if (activeCategory === path || activeCategory?.startsWith(`${path}/`)) setActiveCategory(null);
+  };
   const startSparkDrag = useCallback((e, id) => {
     const ids = selectedRef.current.has(id) ? Array.from(selectedRef.current) : [id];
     e.dataTransfer.setData(DRAG_SPARKS, JSON.stringify(ids));
@@ -405,7 +414,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             sparks={sparks}
             filesMeta={filesMeta}
             getBody={getBody}
-            busy={busy}
+            busy={!loaded}
             autoFocus={autoOpenCapture}
             canAttachImages={!isProxy(token) && !!uploadSparkImages}
             suggestSimilar={similarity?.suggestSimilar}
@@ -425,7 +434,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
       )}
       {importOpen && (
         <Suspense fallback={null}>
-          <SparkImportPanel sparks={sparks} saveSparks={saveSparks} triage={triage} uploadImages={isProxy(token) ? null : uploadSparkImages} onDone={() => setImportOpen(false)} />
+          <SparkImportPanel sparks={sparks} saveSparks={saveSparks} triage={triage} uploadImages={isProxy(token) ? null : uploadSparkImages} onDone={() => setImportOpen(false)} onJob={setImportJob} />
         </Suspense>
       )}
       {page && job && (
@@ -441,6 +450,17 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
         </div>
       )}
       {page && similarity?.error && !job && <div className="spark-job spark-job-error">{similarity.error}</div>}
+      {page && importJob && (
+        <div className={`spark-job ${importJob.error ? 'spark-job-error' : ''}`} role="status">
+          <span className="spark-job-label">{importJob.label}{importJob.error ? ` — ${importJob.error}` : ''}</span>
+          {!importJob.finished && <progress className="spark-job-bar" />}
+          {importJob.finished && (
+            <button className="icon-btn" title="Close" onClick={() => setImportJob(null)}>
+              <IconX size={12} />
+            </button>
+          )}
+        </div>
+      )}
       {focusFileId && (
         <div className="spark-focus-banner">
           Showing sparks linked to this file
@@ -453,6 +473,12 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
         {!focusFileId && (
           <div className="spark-category-list">
             {categoryTree.length === 0 && <p className="muted small empty-hint">No sparks yet. Tap + to capture one.</p>}
+            {categoryTree.length > 0 && (
+              <label className="spark-category-search">
+                <IconSearch size={12} />
+                <input type="search" placeholder="Search categories…" aria-label="Search categories" value={categoryQuery} onChange={(e) => setCategoryQuery(e.target.value)} />
+              </label>
+            )}
             {page && sparks.length > 0 && (
               <div className="spark-cat">
                 <button className={`spark-category-select ${activeCategory === ALL ? 'active' : ''}`} onClick={() => setActiveCategory(activeCategory === ALL ? null : ALL)}>
@@ -505,7 +531,8 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 ))}
               </>
             )}
-            {categoryTree.map(({ path, name, depth, count }) =>
+            {categoryQuery.trim() && filteredCategoryTree.length === 0 && <p className="muted small empty-hint">No categories match.</p>}
+            {filteredCategoryTree.map(({ path, name, depth, count }) =>
               renaming?.path === path ? (
                 <div key={path} className="spark-cat">
                   <input
@@ -562,6 +589,9 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                       </button>
                       <button className="icon-btn" title="Rename (use / to nest it under another category)" disabled={busy} onClick={() => setRenaming({ path, value: path })}>
                         <IconEdit size={12} />
+                      </button>
+                      <button className="icon-btn" title="Delete this category and its sparks" disabled={busy} onClick={() => deleteCategory(path, count)}>
+                        <IconTrash size={12} />
                       </button>
                     </span>
                   )}

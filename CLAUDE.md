@@ -115,7 +115,9 @@ files so people don't silently lose local edits. App settings
 Every note's body is also kept in IndexedDB (`STORE_BODIES`, written by
 `useVaultIndex.js`'s `rememberBody` with the Drive `modifiedTime` it was
 read at, seeded back by `seedBodiesFromDevice`), so a page load only
-fetches notes that changed. It is cleared on sign-out and vault switch.
+fetches notes that changed. Longer rows are gzip-compressed
+(`lib/bodyEncoding.js`) and rows for files Drive no longer lists are
+pruned. It is cleared on sign-out and vault switch.
 
 ### 3.2 Drive access layer
 
@@ -236,7 +238,10 @@ sub-heading's category under the heading above it.
 
 The Sparks list is built for thousands of rows: `SparkRow` is memoized,
 rows mount `PAGE_SIZE` (200) at a time via an `IntersectionObserver`
-sentinel, and `.spark-row` uses `content-visibility: auto`. Density
+sentinel, `.spark-row` uses `content-visibility: auto`, and image fetches
+start only near the viewport. Spark writes are serialized in `useSparks`;
+background captures/imports pass functional updates so concurrent writes do
+not overwrite one another. Density
 tokens for the whole app (`--radius-*`, `--ctl-h`, `--icon-btn`,
 `--bar-h`, `--row-py`) live in `styles/theme.css`, with larger touch
 values under its 720px breakpoint — size new controls from them.
@@ -311,8 +316,8 @@ creates a new `.store/spark-inbox-*.txt` file, never touching `spark.txt`,
 because the web app rewrites `spark.txt` whole. Inbox files are written
 once and never changed, so no save can overwrite another. `useSparks.js`
 folds them into the sparks (one copy per spark id, then `dedupeCapture`)
-and trashes a file only after `spark.txt` is saved; on any failure the
-files stay and it tries again. Keep it that way: no shared file that both
+and permanently deletes a file only after `spark.txt` is saved (they are
+write-once internal data); on any failure the files stay and it tries again. Keep it that way: no shared file that both
 sides rewrite. Every web save of `spark.txt` (`useSparks.js`'s `persist`)
 first re-reads it and, if it changed since this tab last read or wrote it,
 merges by spark id (`sparkStore.js`'s `reconcileSparks`) so two tabs or

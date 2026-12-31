@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { bumpSearchIndexVersion, currentIndexEpoch, forgetBodies, rememberBody, releaseSearchIndex, seedBodiesFromDevice } from './useVaultIndex.js';
+import { bumpSearchIndexVersion, currentIndexEpoch, forgetBodies, pruneBodies, rememberBody, releaseSearchIndex, seedBodiesFromDevice } from './useVaultIndex.js';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveGetFileContent, driveListFolderTree, driveListVaultContentInFolders } from '../lib/driveApi.js';
 import { idbDeleteMany, idbGetAll, idbPut, idbPutMany } from '../lib/indexedDb.js';
@@ -37,6 +37,7 @@ function useVaultSync(token, folder) {
   // instead of doing its own separate Drive folder listing. See
   // splitInternalVaultData (lib/sparkStore.js).
   const [internalFolder, setInternalFolder] = useState(null);
+  const [internalFolders, setInternalFolders] = useState([]);
   const [internalFiles, setInternalFiles] = useState([]);
   const [internalVaultId, setInternalVaultId] = useState(null);
   const [linksByFileId, setLinksByFileId] = useState(new Map());
@@ -52,6 +53,9 @@ function useVaultSync(token, folder) {
   // the current folder — used to tell "nothing cached yet, please wait"
   // apart from "genuinely empty vault".
   const [cacheLoaded, setCacheLoaded] = useState(false);
+  // Body-cache pruning reads every cached body once; useful housekeeping at
+  // the start of a vault session, wasteful on every periodic sync.
+  const bodyPruneVaultRef = useRef('');
 
   const linkIndex = useMemo(() => buildLinkIndex(filesMeta, foldersMeta, folder?.id), [filesMeta, foldersMeta, folder?.id]);
 
@@ -72,6 +76,7 @@ function useVaultSync(token, folder) {
     // not after the cache read, which can finish after a fast sync and would
     // then wipe what that sync found (leaving Sparks empty).
     setInternalFolder(null);
+    setInternalFolders([]);
     setInternalFiles([]);
     setInternalVaultId(null);
     (async () => {
@@ -136,6 +141,7 @@ function useVaultSync(token, folder) {
       const remoteFolders = split.folders;
       const remoteFiles = split.files;
       setInternalFolder(split.internalFolder);
+      setInternalFolders(split.internalFolders || []);
       setInternalFiles(split.internalFiles);
       setInternalVaultId(folder.id);
 
@@ -179,6 +185,10 @@ function useVaultSync(token, folder) {
       }
       const staleFileIds = cachedFiles.map((f) => f.id).filter((id) => !remoteIds.has(id));
       forgetBodies(staleFileIds);
+      if (bodyPruneVaultRef.current !== folder.id) {
+        bodyPruneVaultRef.current = folder.id;
+        pruneBodies(remoteIds).catch(() => {});
+      }
 
       // Folders have no content to diff — just cache the structure.
       const cachedFolders = await idbGetAll(STORE_FOLDERS);
@@ -461,6 +471,7 @@ function useVaultSync(token, folder) {
     removeMany,
     resetVault,
     internalFolder,
+    internalFolders,
     internalFiles,
     internalVaultId
   };

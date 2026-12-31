@@ -1782,9 +1782,13 @@ export default function App() {
     [token, sync]
   );
 
-  // One upload at a time shows in the explorer's progress bar:
-  // { label, done, total }; total 0 while a dropped folder is still read.
+  // One upload runs at a time; further picks/drops queue behind it instead
+  // of being ignored. The explorer's bar shows the active one plus how many
+  // are queued. { label, done, total }; total 0 while a dropped folder is read.
   const [uploadJob, setUploadJob] = useState(null);
+  const [queuedUploadCount, setQueuedUploadCount] = useState(0);
+  const uploadTail = useRef(Promise.resolve());
+  const uploadBusyRef = useRef(false);
 
   // Uploads `files` ([{ file, path }]) under parentId, first creating
   // `folders` (paths of folder names, parents before children) so a
@@ -1802,6 +1806,7 @@ export default function App() {
       }
       const total = files.length + folders.length;
       if (!total) return;
+      uploadBusyRef.current = true;
       let done = 0;
       setUploadJob({ label: 'Uploading', done, total });
       const tick = () => setUploadJob({ label: 'Uploading', done: ++done, total });
@@ -1846,6 +1851,7 @@ export default function App() {
         // One update at the end, through the ref: `sync` here is the one from
         // when the upload started, and its lists may be out of date by now.
         syncRef.current.registerMany({ files: newFiles, folders: newFolders });
+        uploadBusyRef.current = false;
         setUploadJob(null);
       }
       if (failed.length) {
@@ -1856,28 +1862,44 @@ export default function App() {
     [token]
   );
 
-  const handleUploadFiles = useCallback(
-    (parentId, files) => uploadTree(parentId, files.map((file) => ({ file, path: [] }))),
+  // Uploads are serialized behind the scenes, never modally: every pick or
+  // drop returns at once and its turn starts when the earlier upload ends.
+  const queueUploadTree = useCallback(
+    (parentId, files, folders = []) => {
+      setQueuedUploadCount((n) => n + 1);
+      const run = uploadTail.current.then(async () => {
+        setQueuedUploadCount((n) => Math.max(0, n - 1));
+        await uploadTree(parentId, files, folders);
+      });
+      uploadTail.current = run.catch(() => {});
+      return run;
+    },
     [uploadTree]
+  );
+
+  const handleUploadFiles = useCallback(
+    (parentId, files) => queueUploadTree(parentId, files.map((file) => ({ file, path: [] }))),
+    [queueUploadTree]
   );
 
   // Files and folders dropped on the explorer from the computer.
   // `reading` is readDroppedEntries' promise, started inside the drop event.
   const handleDropUpload = useCallback(
     async (parentId, reading) => {
-      setUploadJob({ label: 'Reading dropped items', done: 0, total: 0 });
+      const showReading = !uploadBusyRef.current;
+      if (showReading) setUploadJob({ label: 'Reading dropped items', done: 0, total: 0 });
       let dropped;
       try {
         dropped = await reading;
       } catch (err) {
-        setUploadJob(null);
+        if (showReading && !uploadBusyRef.current) setUploadJob(null);
         window.alert(`Couldn't read the dropped items: ${err.message || err}`);
         return;
       }
-      setUploadJob(null);
-      await uploadTree(parentId, dropped.files, dropped.folders);
+      if (showReading && !uploadBusyRef.current) setUploadJob(null);
+      await queueUploadTree(parentId, dropped.files, dropped.folders);
     },
-    [uploadTree]
+    [queueUploadTree]
   );
 
   // Uploads a single binary file for a database attachment cell (image/
@@ -2801,7 +2823,7 @@ export default function App() {
                 onCreateFolder={handleCreateFolderIn}
                 onUploadFiles={handleUploadFiles}
                 onDropUpload={handleDropUpload}
-                uploadJob={uploadJob}
+                uploadJob={uploadJob ? { ...uploadJob, queued: queuedUploadCount } : null}
                 onRename={handleRenameNode}
                 onDelete={handleDeleteNode}
                 onDeleteMany={handleDeleteMany}

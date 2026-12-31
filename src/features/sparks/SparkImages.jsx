@@ -12,9 +12,20 @@ import { SparkTagEditor } from './SparkTags.jsx';
 // and tagged like any spark; only the display differs (a grid of cards).
 
 function DriveImage({ token, fileId, className }) {
-  const { url } = useDriveImageUrl(token, fileId);
-  if (!url) return <div className={`${className} spark-image-loading`} />;
-  return <img className={className} src={url} alt="" loading="lazy" />;
+  // Cards mount a page at a time, but a page can still hold hundreds of
+  // pictures. Only fetch once the card is near the viewport; the object URL
+  // cache in useDriveImageUrl does the rest.
+  const [node, setNode] = useState(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!node || near) return undefined;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: '500px' });
+    io.observe(node);
+    return () => io.disconnect();
+  }, [node, near]);
+  const { url } = useDriveImageUrl(token, near ? fileId : null);
+  if (!url) return <div ref={setNode} className={`${className} spark-image-loading`} />;
+  return <img ref={setNode} className={className} src={url} alt="" loading="lazy" />;
 }
 
 // Full-size viewer over the page: arrows, Escape, click outside to close.

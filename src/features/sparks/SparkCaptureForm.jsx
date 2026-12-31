@@ -116,7 +116,9 @@ function NoteLinker({ filesMeta, getBody, linkedIds, onChange }) {
 
 // `sparks` (existing spark list, for category autocomplete), `filesMeta` +
 // `getBody` (for the note linker), `onSubmit({ category, textLines,
-// linkedFileIds, imageFiles, tags })`, `busy` (disables the Add button).
+// linkedFileIds, imageFiles, tags })`, `busy` (before the existing sparks
+// have loaded). Submissions are queued in the background: the form clears
+// at once and the next one can be written while files upload.
 // What happened to each captured line that was not simply added.
 function CaptureReport({ report }) {
   const dupes = (report || []).filter((r) => r.action !== 'added');
@@ -171,6 +173,11 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
   }, [initial]);
   // { done, total, sent, size } while files upload.
   const [progress, setProgress] = useState(null);
+  // Serializes submissions without making the writer wait for uploads:
+  // queuing here keeps two captures from racing each other's full-file save.
+  const submitTail = useRef(Promise.resolve());
+  const [submitting, setSubmitting] = useState(0);
+  const [failedCapture, setFailedCapture] = useState(null);
   const hasAudio = audioFiles.length > 0;
   const hasVideo = videoFiles.length > 0;
   // Which recorder is running: 'audio', 'video' or ''.
@@ -227,16 +234,37 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     setCaretLine('');
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (!canSubmit) return;
-    let result;
-    try {
-      result = await onSubmit({ category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia, onProgress: setProgress });
-    } finally {
-      setProgress(null);
-    }
-    setReport(result?.report || null);
+    const payload = { category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia, onProgress: setProgress };
     reset();
+    setSubmitting((n) => n + 1);
+    const run = submitTail.current.then(() => onSubmit(payload));
+    submitTail.current = run.catch(() => {});
+    run
+      .then((result) => setReport(result?.report || null))
+      .catch(() => {
+        // The writer may already be typing the next capture, so keep this
+        // one's files/text for an explicit restore instead of overwriting it.
+        setFailedCapture(payload);
+      })
+      .finally(() => {
+        setProgress(null);
+        setSubmitting((n) => n - 1);
+      });
+  };
+
+  const restoreFailedCapture = () => {
+    if (!failedCapture) return;
+    setCategory(failedCapture.category);
+    setTags(failedCapture.tags);
+    setTextLines(failedCapture.textLines);
+    setLinkedFileIds(failedCapture.linkedFileIds);
+    setImageFiles(failedCapture.imageFiles || []);
+    setAudioFiles(failedCapture.audioFiles || []);
+    setVideoFiles(failedCapture.videoFiles || []);
+    setSeparateMedia(!failedCapture.groupMedia);
+    setFailedCapture(null);
   };
 
   return (
@@ -302,9 +330,15 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
         {!imageFiles.length && !hasVideo && recording !== 'video' && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={(on) => setRecording((r) => (on ? 'audio' : r === 'audio' ? '' : r))} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
         {!imageFiles.length && !hasAudio && recording !== 'audio' && <SparkAudioPicker kind="video" files={videoFiles} onFiles={setVideoFiles} onRecording={(on) => setRecording((r) => (on ? 'video' : r === 'video' ? '' : r))} disabled={!canAttachImages} disabledWhy="Video requires direct Google sign-in" />}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
-          {busy ? <IconLoader size={14} /> : null} Add
+          {submitting ? <IconLoader size={14} /> : null} Add
         </button>
       </div>
+      {failedCapture && (
+        <div className="spark-report spark-report-error" role="alert">
+          <div className="spark-report-head">That capture could not be saved.</div>
+          <button className="ui-btn" onClick={restoreFailedCapture}>Restore it in the form</button>
+        </div>
+      )}
       <CaptureReport report={report} />
     </div>
   );

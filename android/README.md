@@ -145,7 +145,9 @@ the web app cancels it (link again after signing back in).
 ### Saving
 
 Save writes to a queue on the phone first (`SparkQueue.kt`), then posts it
-to `/api/sparks/append`. With no connection, or before linking, sparks
+to `/api/sparks/append`. Queue data and flush progress live in separate
+preferences files, so a progress update does not rewrite every queued spark;
+media left behind by a crash is deleted after a day. With no connection, or before linking, sparks
 wait in the queue; a `JobScheduler` job sends them once the phone is back
 online. The launcher screen follows each flush: uploads and appends advance
 its progress bar (while files go up, the bar and the panel's top line show the
