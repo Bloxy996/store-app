@@ -10,9 +10,9 @@ import { SparkTagEditor } from './SparkTags.jsx';
 
 // ---------------------------------------------------------------------------
 // Triage tools for the Sparks page: the bar that acts on the ticked sparks,
-// and the Word-document importer. Both only build a next `sparks` array and
-// hand it to `saveSparks`; note/Codex creation and image uploads come from
-// App.jsx as `triage`.
+// and the Word-document importer. Their saves are functional updates so
+// background captures finishing meanwhile survive; note/Codex creation and
+// image uploads come from App.jsx as `triage`.
 // ---------------------------------------------------------------------------
 function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, triage }) {
   const [moveTo, setMoveTo] = useState('');
@@ -29,10 +29,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
   const splittableIds = picked.filter((s) => (mediaIds(sparkMediaKind(s), s) || []).length > 1).map((s) => s.id);
   // Promoting waits on Drive; save against the list as it is afterwards, not
   // as it was at the click, so sparks added or deleted meanwhile survive.
-  const latest = useRef(sparks);
-  latest.current = sparks;
-
-  const patch = (change) => saveSparks(latest.current.map((s) => (selectedIds.has(s.id) ? { ...s, ...change(s) } : s)));
+  const patch = (change) => saveSparks((current) => current.map((s) => (selectedIds.has(s.id) ? { ...s, ...change(s) } : s)));
   const run = async (label, fn) => {
     setWorking(label);
     try {
@@ -97,7 +94,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           title="Combine the selected sparks into the first one"
           onClick={() =>
             run('Merge', async () => {
-              await saveSparks(mergeSparks(sparks, picked.map((s) => s.id)));
+              await saveSparks((current) => mergeSparks(current, picked.map((s) => s.id)));
               onClear();
             })
           }
@@ -110,7 +107,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           title="Split each selected grouped image, audio or video spark into one spark per file"
           onClick={() =>
             run('Split media', async () => {
-              await saveSparks(splitMediaSparks(latest.current, splittableIds).sparks);
+              await saveSparks((current) => splitMediaSparks(current, splittableIds).sparks);
               onClear();
             })
           }
@@ -151,7 +148,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
           disabled={locked}
           onClick={() => {
             if (!window.confirm(`Delete ${picked.length} spark${picked.length === 1 ? '' : 's'}?`)) return;
-            saveSparks(sparks.filter((s) => !selectedIds.has(s.id))).then(onClear);
+            saveSparks((current) => current.filter((s) => !selectedIds.has(s.id))).then(onClear);
           }}
         >
           <IconTrash size={13} /> Delete
@@ -181,7 +178,7 @@ function SparkSelectionBar({ sparks, selectedIds, onClear, saveSparks, busy, tri
                 // One Codex entry per spark, saved together at the end.
                 const noteIds = new Map();
                 for (const s of picked) noteIds.set(s.id, await triage.sendToGame(project.id, codexKind, s));
-                await saveSparks(latest.current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), tags: kindTagged(s, 'setting rule') } : s)));
+                await saveSparks((current) => current.map((s) => (noteIds.has(s.id) ? { ...s, ...linked(s, noteIds.get(s.id)), tags: kindTagged(s, 'setting rule') } : s)));
                 setGameOpen(false);
               })
             }

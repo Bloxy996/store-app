@@ -36,7 +36,7 @@ _(none)_
 
 ## Verify
 
-- **Storage, speed and category workflow.** (142 Node tests passed;
+- **Storage, speed and category workflow.** (143 Node tests passed;
   production build passed; seeded browser demo rendered the category search,
   category delete controls and Word import tree. Android unit compile could
   not start because Maven Central rate-limited its Gradle dependencies with

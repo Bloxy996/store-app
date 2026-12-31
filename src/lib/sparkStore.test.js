@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildSparkCategoryTree, buildSparksFromCapture, filterSparkCategoryTree, mergeCategoryOrder, mergeSparks, orphanSparkAttachments, parseSparkFile, serializeSparkFile, splitMediaSparks } from './sparkStore.js';
+import { buildSparkCategoryTree, buildSparksFromCapture, filterSparkCategoryTree, mergeCategoryOrder, mergeSparks, orphanSparkAttachments, parseSparkFile, reconcileSparks, serializeSparkFile, splitMediaSparks } from './sparkStore.js';
 
 test('partial spark category ordering keeps unrelated entries in place', () => {
   const saved = ['Ideas', 'Research', 'Notes', 'Archive'];
@@ -74,4 +74,13 @@ test('only old unreferenced spark attachments are storage-cleanup candidates', (
   ];
   const sparks = [{ imageFileIds: ['used-old'], audioFileIds: [], videoFileIds: [] }];
   assert.deepEqual(orphanSparkAttachments(files, sparks, now, 5 * 24 * 60 * 60 * 1000).map((f) => f.id), ['orphan-old']);
+});
+
+test('a queued whole-list save preserves concurrent additions and its own deletion', () => {
+  const a = { id: 'a', createdAt: 1, category: 'x', text: 'old', linkedFileIds: [], tags: [] };
+  const b = { id: 'b', createdAt: 2, category: 'x', text: 'delete', linkedFileIds: [], tags: [] };
+  const c = { id: 'c', createdAt: 3, category: 'x', text: 'new meanwhile', linkedFileIds: [], tags: [] };
+  const edited = { ...a, text: 'edited' };
+  const merged = reconcileSparks([a, b], [edited], [a, b, c]);
+  assert.deepEqual(merged.map((s) => [s.id, s.text]), [['a', 'edited'], ['c', 'new meanwhile']]);
 });

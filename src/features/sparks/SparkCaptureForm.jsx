@@ -171,13 +171,22 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     else if (initial.audioFiles?.length) setAudioFiles(initial.audioFiles);
     if (initial.text) setTextLines((t) => (t.trim() ? `${t.trimEnd()}\n${initial.text}` : initial.text));
   }, [initial]);
-  // { done, total, sent, size } while files upload.
+  // { done, total, sent, size } while files upload, aggregated over the
+  // captures running at once. Uploads run concurrently; useSparks serializes
+  // only the short whole-file writes after them.
   const [progress, setProgress] = useState(null);
-  // Serializes submissions without making the writer wait for uploads:
-  // queuing here keeps two captures from racing each other's full-file save.
-  const submitTail = useRef(Promise.resolve());
+  const progressByCapture = useRef(new Map());
+  const nextCaptureId = useRef(1);
   const [submitting, setSubmitting] = useState(0);
-  const [failedCapture, setFailedCapture] = useState(null);
+  const setCaptureProgress = (id, next) => {
+    if (next) progressByCapture.current.set(id, next);
+    else progressByCapture.current.delete(id);
+    const all = Array.from(progressByCapture.current.values());
+    setProgress(all.length
+      ? all.reduce((sum, p) => ({ done: sum.done + p.done, total: sum.total + p.total, sent: sum.sent + p.sent, size: sum.size + p.size }), { done: 0, total: 0, sent: 0, size: 0 })
+      : null);
+  };
+  const [failedCaptures, setFailedCaptures] = useState([]);
   const hasAudio = audioFiles.length > 0;
   const hasVideo = videoFiles.length > 0;
   // Which recorder is running: 'audio', 'video' or ''.
@@ -236,26 +245,24 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
 
   const handleSubmit = () => {
     if (!canSubmit) return;
-    const payload = { category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia, onProgress: setProgress };
+    const captureId = nextCaptureId.current++;
+    const payload = { category, textLines, linkedFileIds, imageFiles, audioFiles, videoFiles, tags, groupMedia: !separateMedia, onProgress: (next) => setCaptureProgress(captureId, next) };
     reset();
     setSubmitting((n) => n + 1);
-    const run = submitTail.current.then(() => onSubmit(payload));
-    submitTail.current = run.catch(() => {});
-    run
+    onSubmit(payload)
       .then((result) => setReport(result?.report || null))
       .catch(() => {
         // The writer may already be typing the next capture, so keep this
         // one's files/text for an explicit restore instead of overwriting it.
-        setFailedCapture(payload);
+        setFailedCaptures((failed) => [...failed, payload]);
       })
       .finally(() => {
-        setProgress(null);
+        setCaptureProgress(captureId, null);
         setSubmitting((n) => n - 1);
       });
   };
 
-  const restoreFailedCapture = () => {
-    if (!failedCapture) return;
+  const restoreFailedCapture = (failedCapture) => {
     setCategory(failedCapture.category);
     setTags(failedCapture.tags);
     setTextLines(failedCapture.textLines);
@@ -264,7 +271,7 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
     setAudioFiles(failedCapture.audioFiles || []);
     setVideoFiles(failedCapture.videoFiles || []);
     setSeparateMedia(!failedCapture.groupMedia);
-    setFailedCapture(null);
+    setFailedCaptures((failed) => failed.filter((item) => item !== failedCapture));
   };
 
   return (
@@ -333,12 +340,12 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
           {submitting ? <IconLoader size={14} /> : null} Add
         </button>
       </div>
-      {failedCapture && (
-        <div className="spark-report spark-report-error" role="alert">
+      {failedCaptures.map((failedCapture, i) => (
+        <div className="spark-report spark-report-error" role="alert" key={i}>
           <div className="spark-report-head">That capture could not be saved.</div>
-          <button className="ui-btn" onClick={restoreFailedCapture}>Restore it in the form</button>
+          <button className="ui-btn" onClick={() => restoreFailedCapture(failedCapture)}>Restore it in the form</button>
         </div>
-      )}
+      ))}
       <CaptureReport report={report} />
     </div>
   );

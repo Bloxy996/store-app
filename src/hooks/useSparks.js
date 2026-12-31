@@ -127,24 +127,37 @@ function useSparks(token, folder, sync) {
   // no-op (just returns the cached ids) once both exist.
   // The id of `.store/`, created the first time anything needs it.
   const ensureStoreFolder = useCallback(async () => {
+    const gen = storeGenRef.current;
     if (!idsRef.current.folderId) {
       const created = await driveCreateFolder(token, folder.id, SPARK_FOLDER_NAME);
+      if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
       idsRef.current.folderId = created.id;
     }
+    if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
     return idsRef.current.folderId;
   }, [token, folder?.id]);
 
   const ensureSparkFile = useCallback(async () => {
-    if (idsRef.current.sparkFileId) return idsRef.current;
+    const gen = storeGenRef.current;
+    if (idsRef.current.sparkFileId) {
+      if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
+      return idsRef.current;
+    }
     const folderId = await ensureStoreFolder();
     const created = await driveCreateFile(token, folderId, SPARK_FILE_NAME, '', 'txt', 'text/plain');
+    if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
     idsRef.current.sparkFileId = created.id;
     return idsRef.current;
   }, [token, ensureStoreFolder]);
 
   const ensureAttachmentsFolder = useCallback(async (parentFolderId) => {
-    if (idsRef.current.attachmentsFolderId) return idsRef.current.attachmentsFolderId;
+    const gen = storeGenRef.current;
+    if (idsRef.current.attachmentsFolderId) {
+      if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
+      return idsRef.current.attachmentsFolderId;
+    }
     const created = await driveCreateFolder(token, parentFolderId, SPARK_ATTACHMENTS_FOLDER_NAME);
+    if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
     idsRef.current.attachmentsFolderId = created.id;
     return created.id;
   }, [token]);
@@ -160,8 +173,15 @@ function useSparks(token, folder, sync) {
 
   const persist = useCallback(
     (change) => {
+      const gen = storeGenRef.current;
+      // Array callers built their next list from the sparks they can see now.
+      // Keep that list as the "mine" side of a three-way merge when their
+      // turn comes, so a capture/import saved meanwhile is not overwritten.
+      const baseSparks = typeof change === 'function' ? null : sparksRef.current;
       const run = persistTail.current.then(async () => {
-        const nextSparks = typeof change === 'function' ? change(sparksRef.current) : change;
+        if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');
+        const currentSparks = sparksRef.current;
+        const nextSparks = typeof change === 'function' ? change(currentSparks) : reconcileSparks(baseSparks, change, currentSparks);
         const { sparkFileId } = await ensureSparkFile();
         // This rewrites spark.txt whole, so first take in whatever changed on
         // Drive since this tab's copy (another tab, another device).
@@ -169,6 +189,7 @@ function useSparks(token, folder, sync) {
         const next = raw === lastRawRef.current ? nextSparks : reconcileSparks(parseSparkFile(lastRawRef.current), nextSparks, parseSparkFile(raw));
         const body = serializeSparkFile(next);
         await driveUpdateFileContent(token, sparkFileId, body);
+        if (gen !== storeGenRef.current) return;
         lastRawRef.current = body;
         sparksRef.current = next;
         setSparks(next);
@@ -184,7 +205,7 @@ function useSparks(token, folder, sync) {
   // this hook rewrites spark.txt whole. Those files are written once and
   // never changed, so nothing here can race with the phone: fold their
   // sparks in (same duplicate rule as a capture), and only once spark.txt
-  // is saved, trash the files that were read.
+  // is saved, permanently delete the write-once files that were read.
   const inboxKey = sync.internalFiles
     .filter((f) => f.name.startsWith(SPARK_INBOX_PREFIX) && f.parents?.[0] === sync.internalFolder?.id)
     .map((f) => f.id)
@@ -417,10 +438,10 @@ function useSparks(token, folder, sync) {
     async (from, to) => {
       if (!from || !to || from === to) return;
       const order = renameInCategoryOrder(categoryTree, from, to);
-      await saveSparks(renameSparkCategory(sparks, from, to));
+      await saveSparks((current) => renameSparkCategory(current, from, to));
       await saveCategoryOrder(order).catch(() => {});
     },
-    [sparks, categoryTree, saveSparks, saveCategoryOrder]
+    [categoryTree, saveSparks, saveCategoryOrder]
   );
   const sparksByFileId = useMemo(() => buildSparksByFileId(sparks), [sparks]);
 

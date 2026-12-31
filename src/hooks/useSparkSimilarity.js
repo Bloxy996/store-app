@@ -100,7 +100,7 @@ function useSparkSimilarity(sparks, token) {
         .map((s, i) => [s, of[i] < 0 ? null : picked[of[i]]])
         .filter(([s, keep]) => keep && same(s) && same(keep))
         .map(([s, keep]) => [s.id, keep.id]);
-      return mergeSparkCopies(latest.current, pairs);
+      return { ...mergeSparkCopies(latest.current, pairs), pairs };
     },
     [runMedia]
   );

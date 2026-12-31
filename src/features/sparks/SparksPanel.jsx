@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 
 import { IconAudio, IconVideo, IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
 import { isProxy } from '../../lib/driveApi.js';
-import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, filterSparkCategoryTree, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks } from '../../lib/sparkStore.js';
+import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, filterSparkCategoryTree, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks, mergeSparkCopies } from '../../lib/sparkStore.js';
 import { NEAR_TITLE, likenessLabel, sortMembers, sortPositions } from '../../lib/sparkSorts.js';
 import { searchMembers, searchPositions } from '../../lib/sparkSearches.js';
 import { SparkCaptureForm } from './SparkCaptureForm.jsx';
@@ -128,20 +128,22 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   }, [loaded, tagFilter, activeTag]);
   const sparksRef = useRef(sparks);
   sparksRef.current = sparks;
-  const addTags = useCallback((id, tags) => saveSparks(sparksRef.current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
-  const removeTag = useCallback((id, tag) => saveSparks(sparksRef.current.map((s) => (s.id === id ? removeSparkTag(s, tag) : s))), [saveSparks]);
+  const addTags = useCallback((id, tags) => saveSparks((current) => current.map((s) => (s.id === id ? addSparkTags(s, tags) : s))), [saveSparks]);
+  const removeTag = useCallback((id, tag) => saveSparks((current) => current.map((s) => (s.id === id ? removeSparkTag(s, tag) : s))), [saveSparks]);
   const [editingId, setEditingId] = useState(null);
   const saveEdit = async (id, changes, newImageFiles = [], newAudioFiles = [], clipField = 'audioFileIds', splitMedia = false) => {
     const added = newImageFiles.length ? await uploadSparkImages(newImageFiles) : [];
     const addedAudio = newAudioFiles.length ? await uploadSparkImages(newAudioFiles) : [];
-    const updated = sparksRef.current.map((s) => {
-      if (s.id !== id) return s;
-      const next = { ...s, ...changes };
-      if (added.length) next.imageFileIds = [...(next.imageFileIds || []), ...added];
-      if (addedAudio.length) next[clipField] = [...(next[clipField] || []), ...addedAudio];
-      return next;
+    await saveSparks((current) => {
+      const updated = current.map((s) => {
+        if (s.id !== id) return s;
+        const next = { ...s, ...changes };
+        if (added.length) next.imageFileIds = [...(next.imageFileIds || []), ...added];
+        if (addedAudio.length) next[clipField] = [...(next[clipField] || []), ...addedAudio];
+        return next;
+      });
+      return splitMedia ? splitMediaSparks(updated, [id]).sparks : updated;
     });
-    await saveSparks(splitMedia ? splitMediaSparks(updated, [id]).sparks : updated);
     setEditingId(null);
   };
   // 'text', 'images', 'audio' or 'video': which sparks of the current selection are listed.
@@ -359,7 +361,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
     const raw = e.dataTransfer.getData(DRAG_SPARKS);
     if (!raw) return;
     const ids = new Set(JSON.parse(raw));
-    await saveSparks(sparks.map((s) => (ids.has(s.id) && s.category !== target ? { ...s, category: target } : s)));
+    await saveSparks((current) => current.map((s) => (ids.has(s.id) && s.category !== target ? { ...s, category: target } : s)));
     setSelected(new Set());
   };
   const dedupe = async () => {
@@ -370,7 +372,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
       return;
     }
     if (!window.confirm(`Remove ${next.removed} duplicate spark${next.removed === 1 ? '' : 's'}? The first of each stays.`)) return;
-    await saveSparks(next.sparks);
+    await saveSparks((current) => (media ? mergeSparkCopies(current, next.pairs || []) : dedupeSparks(current, sortTargets.map((s) => s.id))).sparks);
     setSelected(new Set());
   };
   const checkSpelling = async () => {
@@ -390,7 +392,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
   const adoptLooseImages = async () => {
     if (!window.confirm(`Make ${looseImages.length} image spark${looseImages.length === 1 ? '' : 's'} from the pictures in "Spark images"? One per picture, in the category its folder is named after. The files stay where they are.`)) return;
     const now = Date.now();
-    await saveSparks([...sparksRef.current, ...looseImages.map((img) => ({ id: makeSparkId(), createdAt: now, category: img.category, linkedFileIds: [], imageFileIds: [img.id], untriaged: true, text: '' }))]);
+    await saveSparks((current) => [...current, ...looseImages.map((img) => ({ id: makeSparkId(), createdAt: now, category: img.category, linkedFileIds: [], imageFileIds: [img.id], untriaged: true, text: '' }))]);
     setView('images');
   };
 

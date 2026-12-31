@@ -1264,23 +1264,25 @@ export default function App() {
         const before = new Map((undo.sparksBefore || []).map((sp) => [sp.id, sp]));
         const after = undo.sparksAfter ? new Map(undo.sparksAfter.map((sp) => [sp.id, sp])) : null;
         const fieldValue = (sp, key) => JSON.stringify(sp[key] ?? (key === 'text' || key === 'category' ? '' : []));
-        const kept = sparks.sparks.filter((sp) => !added.has(sp.id)).map((sp) => {
-          const old = before.get(sp.id);
-          if (!old) return sp;
-          const applied = after?.get(sp.id);
-          if (after && !applied) return sp;
-          const next = { ...sp };
-          for (const key of ['text', 'category', 'tags', 'linkedFileIds', 'imageFileIds']) {
-            if (!after && (key === 'linkedFileIds' || key === 'imageFileIds')) continue;
-            if (applied && fieldValue(old, key) === fieldValue(applied, key)) continue;
-            if (applied && fieldValue(sp, key) !== fieldValue(applied, key)) {
-              if (!changed.includes(`Spark ${sp.id}`)) changed.push(`Spark ${sp.id}`);
-            } else next[key] = old[key];
-          }
-          return next;
+        await sparks.saveSparks((current) => {
+          const kept = current.filter((sp) => !added.has(sp.id)).map((sp) => {
+            const old = before.get(sp.id);
+            if (!old) return sp;
+            const applied = after?.get(sp.id);
+            if (after && !applied) return sp;
+            const next = { ...sp };
+            for (const key of ['text', 'category', 'tags', 'linkedFileIds', 'imageFileIds']) {
+              if (!after && (key === 'linkedFileIds' || key === 'imageFileIds')) continue;
+              if (applied && fieldValue(old, key) === fieldValue(applied, key)) continue;
+              if (applied && fieldValue(sp, key) !== fieldValue(applied, key)) {
+                if (!changed.includes(`Spark ${sp.id}`)) changed.push(`Spark ${sp.id}`);
+              } else next[key] = old[key];
+            }
+            return next;
+          });
+          const have = new Set(kept.map((sp) => sp.id));
+          return [...kept, ...[...before.values()].filter((sp) => !have.has(sp.id) && (!after || !after.has(sp.id)))];
         });
-        const have = new Set(kept.map((sp) => sp.id));
-        await sparks.saveSparks([...kept, ...[...before.values()].filter((sp) => !have.has(sp.id) && (!after || !after.has(sp.id)))]);
       }
       if (undo.categoryOrder) {
         if (JSON.stringify(sparks.categoryOrder) === JSON.stringify(undo.categoryOrder.applied)) await sparks.saveCategoryOrder(undo.categoryOrder.previous);
