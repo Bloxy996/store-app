@@ -64,7 +64,7 @@ object SpecialNoteSync {
     fun delete(context: Context, id: String, done: (JSONArray?, String?) -> Unit) =
         mutateList(context, "/api/special-notes/delete", JSONObject().put("id", id), "Delete", done)
 
-    fun rename(context: Context, id: String, name: String, baseModifiedTime: String, done: (JSONObject?, String?) -> Unit) {
+    fun rename(context: Context, id: String, name: String, baseModifiedTime: () -> String, updateRevision: (String) -> Unit, done: (JSONObject?, String?) -> Unit) {
         val app = context.applicationContext
         io.execute {
             val cred = credentials(app)
@@ -73,11 +73,13 @@ object SpecialNoteSync {
                 return@execute
             }
             try {
-                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/rename", JSONObject().put("id", id).put("name", name).put("baseModifiedTime", baseModifiedTime).toString())
+                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/rename", JSONObject().put("id", id).put("name", name).put("baseModifiedTime", baseModifiedTime()).toString())
                 if (status == 200) {
                     val data = JSONObject(body)
+                    val note = data.getJSONObject("note")
+                    note.optString("modifiedTime").takeIf { it.isNotEmpty() }?.let(updateRevision)
                     data.optJSONArray("notes")?.let { saveCache(app, it) }
-                    main.post { done(data.getJSONObject("note"), null) }
+                    main.post { done(note, null) }
                 } else main.post { done(null, errorFor(status, "Rename")) }
             } catch (e: Exception) {
                 main.post { done(null, "Rename did not sync while offline.") }
@@ -126,7 +128,7 @@ object SpecialNoteSync {
         }
     }
 
-    fun save(context: Context, id: String, content: String, baseModifiedTime: String, done: (Boolean, String?, String?) -> Unit) {
+    fun save(context: Context, id: String, content: String, baseModifiedTime: () -> String, updateRevision: (String) -> Unit, done: (Boolean, String?, String?) -> Unit) {
         val app = context.applicationContext
         io.execute {
             val cred = credentials(app)
@@ -135,9 +137,10 @@ object SpecialNoteSync {
                 return@execute
             }
             try {
-                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/save", JSONObject().put("id", id).put("content", content).put("baseModifiedTime", baseModifiedTime).toString())
+                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/save", JSONObject().put("id", id).put("content", content).put("baseModifiedTime", baseModifiedTime()).toString())
                 if (status == 200) {
                     val stamp = JSONObject(body).optString("modifiedTime")
+                    stamp.takeIf { it.isNotEmpty() }?.let(updateRevision)
                     main.post { done(true, null, stamp) }
                 } else main.post { done(false, errorFor(status, "Save"), null) }
             } catch (e: Exception) {
