@@ -16,9 +16,24 @@ Tab*, opened by `SparkCaptureActivity.kt`.
 
 The app also has a launcher icon (`MainActivity.kt`) with the send queue —
 each waiting spark's caption, category, time, attachment upload count and
-waiting/sending/failed state, plus a progress bar and retry button — and
-buttons for the one-time setup (link phone, accessibility settings, open
-panel, web sheet, full app and image utility).
+waiting/sending/failed state, plus a progress bar and retry button — the
+shared checkbox task list, the store's special notes, and buttons for the
+one-time setup (link phone, accessibility settings, open panel, web sheet,
+full app and image utility).
+
+## Shared tasks and special notes
+
+The launcher's **Shared tasks** card is the same checkbox list as the web
+app's Home page: add a task with one optional tag, tick it to grey and
+strike it out, or delete it. **Special notes** lists notes that are
+bookmarked or covered by an Available offline rule. You can create and
+delete them there, and tapping one opens `NoteEditorActivity.kt`: a native
+note editor with autosaving body text and title editing (which renames the
+underlying markdown file). It does not open the web app.
+
+Both cards use the linked-phone bearer key and the server's `/api/tasks` and
+`/api/special-notes` routes; the notes remain ordinary markdown files in the
+store directory.
 
 ## 1. The widget
 

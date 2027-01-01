@@ -35,6 +35,8 @@ import { ExplorerPanel } from './features/sidebar/ExplorerPanel.jsx';
 import { SparkQuickCapture, EMBED_SPARK } from './features/sparks/SparkQuickCapture.jsx';
 import { LINK_PHONE, SparkLinkPhone } from './features/sparks/SparkLinkPhone.jsx';
 import { useSparks } from './hooks/useSparks.js';
+import { useTasks } from './hooks/useTasks.js';
+import { useSpecialNotes } from './hooks/useSpecialNotes.js';
 import { useSegments } from './hooks/useSegments.js';
 import { useChats } from './hooks/useChats.js';
 import { useSparkSimilarity } from './hooks/useSparkSimilarity.js';
@@ -68,11 +70,10 @@ import { rankMedia } from './lib/mediaSimilarity.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
-import { todayIso } from './features/editor/slashCommands.js';
 import { extractTags, removeFrontmatterProperty, setFrontmatterProperty } from './lib/markdownParse.js';
 import { moveTabInTree, moveTabToSplit, restorePaneTree, sortPinnedFirst, collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
-import { DAILY_NOTES_FOLDER, STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
+import { STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
 
 
 // The side dock's own panels, shown as tabs at its top.
@@ -118,6 +119,8 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const vaultIndex = useVaultIndex(token, sync.filesMeta);
   const sparks = useSparks(token, folder, sync);
+  const taskList = useTasks(token, folder, sync, sparks.ensureStoreFolder);
+  const specialNotesStore = useSpecialNotes(token, folder, sync, sparks.ensureStoreFolder);
   const segments = useSegments(token, folder, sync);
   const [showLocalSegments, setShowLocalSegments] = useState(false);
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
@@ -222,11 +225,46 @@ export default function App() {
   }, [folder, folderRestoring]);
   const [sideDockWidth, setSideDockWidth] = useState(280);
   const [searchQuery, setSearchQuery] = useState('');
-  const [bookmarks, setBookmarks] = useState(new Set());
+  const bookmarks = specialNotesStore.bookmarks;
   const bookmarkedFiles = useMemo(
     () => sync.filesMeta.filter((f) => bookmarks.has(f.id)).sort((a, b) => a.name.localeCompare(b.name)),
     [sync.filesMeta, bookmarks]
   );
+  const toggleBookmark = specialNotesStore.toggleBookmark;
+  // The notes Home and the Android companion treat as special: bookmarked
+  // files plus the notes this device's offline rules cover. Offline rows are
+  // published into `.store/special-notes.json`; bookmarks already live there.
+  const specialHomeNotes = useMemo(() => {
+    const byId = new Map();
+    sync.filesMeta.forEach((file) => {
+      const bookmarked = bookmarks.has(file.id);
+      const offline = file.kind === 'note' && offline.offlineFileIds.has(file.id);
+      if (!bookmarked && !offline) return;
+      byId.set(file.id, { ...file, bookmarked, offline });
+    });
+    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [sync.filesMeta, bookmarks, offline.offlineFileIds]);
+  const offlineMirrorKey = useMemo(
+    () => JSON.stringify(specialHomeNotes.filter((f) => f.offline).map((f) => [f.id, f.name])),
+    [specialHomeNotes]
+  );
+  const publishedOfflineMirrorRef = useRef('');
+  useEffect(() => {
+    if (!token || !folder?.id || !specialNotesStore.loaded || publishedOfflineMirrorRef.current === offlineMirrorKey) return undefined;
+    const rows = JSON.parse(offlineMirrorKey).map(([id, name]) => ({ id, name }));
+    const mirrorFileExists = sync.internalFiles.some((f) => f.name === 'special-notes.json');
+    if (!rows.length && !mirrorFileExists) {
+      publishedOfflineMirrorRef.current = offlineMirrorKey;
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      publishedOfflineMirrorRef.current = offlineMirrorKey;
+      specialNotesStore.publishOfflineNotes(rows).catch(() => {
+        publishedOfflineMirrorRef.current = '';
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [token, folder?.id, specialNotesStore.loaded, specialNotesStore.publishOfflineNotes, offlineMirrorKey, sync.internalFiles]);
   const [paletteMode, setPaletteMode] = useState(null); // null | 'commands' | 'switcher'
   const [settingsTab, setSettingsTab] = useState('appearance'); // the Settings page's open section
   const [frontmatterSchema, setFrontmatterSchema] = useFrontmatterSchema();
@@ -257,27 +295,6 @@ export default function App() {
     if (token && folder) sync.syncNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, folder?.id]);
-
-  // Load this vault's bookmark list (just fileIds — metadata, not content).
-  useEffect(() => {
-    if (!folder?.id) {
-      setBookmarks(new Set());
-      return;
-    }
-    idbGet(STORE_META, `bookmarks:${folder.id}`).then((rec) => setBookmarks(new Set(rec?.value || [])));
-  }, [folder?.id]);
-
-  const toggleBookmark = useCallback(
-    (fileId) => {
-      setBookmarks((prev) => {
-        const next = new Set(prev);
-        next.has(fileId) ? next.delete(fileId) : next.add(fileId);
-        if (folder?.id) idbPut(STORE_META, { key: `bookmarks:${folder.id}`, value: Array.from(next) });
-        return next;
-      });
-    },
-    [folder?.id]
-  );
 
   // Used both for the first-time folder prompt and for switching vaults
   // later from the ribbon. Resets editor + sync state so nothing from the
@@ -1339,19 +1356,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler);
   }, []);
 
-  const dailyNoteRef = useRef(null);
-  const dailyNoteBusy = useRef(false);
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyD') {
-        e.preventDefault();
-        dailyNoteRef.current?.();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
-
   // --- Pane-tree actions -----------------------------------------------------
   const openFileInPane = useCallback(
     (paneId, fileId, { newTab = false } = {}) => {
@@ -1626,12 +1630,6 @@ export default function App() {
         openFileInPane(activePaneId, resolution.file.id);
         return;
       }
-      // A link to today's daily note that doesn't exist yet goes through
-      // openDailyNote, so it lands in the Daily Notes folder, not the root.
-      if (name.trim() === `${DAILY_NOTES_FOLDER}/${todayIso()}`) {
-        dailyNoteRef.current?.();
-        return;
-      }
       if (!folder || !token) return;
       const skeleton = `# ${name}\n\n`;
       const created = await driveCreateFile(token, scope.rootId, name, skeleton);
@@ -1650,52 +1648,12 @@ export default function App() {
     [sync, folder, token, activePaneId, openFileInPane, vaultIndex, scope.rootId]
   );
 
-  // Daily note: `Daily Notes/YYYY-MM-DD.md` at the vault root, created (with
-  // its folder) on first use, then just reopened for the rest of the day.
-  const openDailyNote = useCallback(async () => {
-    // In-flight guard: a held or repeated Alt D must not create two notes.
-    if (!folder || !token || dailyNoteBusy.current) return;
-    const name = todayIso();
-    dailyNoteBusy.current = true;
-    try {
-      let dir = sync.foldersMeta.find((f) => f.name === DAILY_NOTES_FOLDER && (f.parents || []).includes(folder.id));
-      if (!dir) {
-        const made = await driveCreateFolder(token, folder.id, DAILY_NOTES_FOLDER);
-        dir = { id: made.id, name: made.name, parents: [folder.id] };
-        sync.registerNewFolder(dir);
-      }
-      const existing = sync.filesMeta.find((f) => f.name === `${name}.md` && (f.parents || []).includes(dir.id));
-      if (existing) {
-        openFileInPane(activePaneId, existing.id);
-        return;
-      }
-      const skeleton = `# ${name}\n\n`;
-      const created = await driveCreateFile(token, dir.id, name, skeleton);
-      sync.registerNewFile({
-        id: created.id,
-        name: created.name,
-        modifiedTime: created.modifiedTime || new Date().toISOString(),
-        parents: [dir.id],
-        kind: 'note'
-      });
-      setBuffers((prev) => ({ ...prev, [created.id]: { content: skeleton, dirty: false, saving: false, loading: false } }));
-      vaultIndex.updateBody(created.id, skeleton);
-      openFileInPane(activePaneId, created.id);
-    } catch (err) {
-      window.alert(`Couldn't open today's note: ${err.message}`);
-    } finally {
-      dailyNoteBusy.current = false;
-    }
-  }, [folder, token, sync, activePaneId, openFileInPane, vaultIndex]);
-
-  dailyNoteRef.current = openDailyNote;
-
   // Every "new file" command: ask for a name, create the file in Drive with
   // its starting content, register it and open it in the active pane.
   const createFileIn = useCallback(
     async (parentId, { kind, label, skeleton, ext, mime }) => {
       const name = window.prompt(`New ${label} name:`)?.trim();
-      if (!name) return;
+      if (!name) return null;
       try {
         const content = skeleton(name);
         const created = await driveCreateFile(token, parentId, name, content, ext, mime);
@@ -1709,8 +1667,10 @@ export default function App() {
         setBuffers((prev) => ({ ...prev, [created.id]: { content, dirty: false, saving: false, loading: false } }));
         if (kind === 'note') vaultIndex.updateBody(created.id, content);
         openFileInPane(activePaneId, created.id);
+        return created.id;
       } catch (err) {
         window.alert(`Couldn't create ${label}: ${err.message}`);
+        return null;
       }
     },
     [token, sync, activePaneId, openFileInPane, vaultIndex]
@@ -2044,6 +2004,17 @@ export default function App() {
     },
     [trashNodes]
   );
+  const handleCreateSpecialNote = useCallback(async () => {
+    if (!folder) return null;
+    const id = await handleCreateNoteIn(folder.id);
+    if (id) await specialNotesStore.setBookmark(id, true).catch(() => {});
+    return id;
+  }, [folder, handleCreateNoteIn, specialNotesStore.setBookmark]);
+  const handleDeleteSpecialNote = useCallback(
+    (file) => handleDeleteNode({ ...file, type: 'file' }),
+    [handleDeleteNode]
+  );
+
   // Several picked in the file tree: one question, one Undo for all of them.
   const handleDeleteMany = useCallback(
     async (nodes) => {
@@ -2529,6 +2500,9 @@ export default function App() {
       getGraphCenterFileId: () => lastNoteFileIdRef.current,
       showInlineMentions: showMentions,
       bookmarkedFiles,
+      specialHomeNotes,
+      onCreateSpecialNote: handleCreateSpecialNote,
+      onDeleteSpecialNote: handleDeleteSpecialNote,
       pagesIndex,
       setNoteProperty,
       workspace: workspaceApi,
@@ -2551,6 +2525,7 @@ export default function App() {
         setSparkTagRequest(request);
         openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
+      taskList,
       sparksPage,
       imageUtility,
       chatPage,
@@ -2562,6 +2537,9 @@ export default function App() {
     [
       showMentions,
       bookmarkedFiles,
+      specialHomeNotes,
+      handleCreateSpecialNote,
+      handleDeleteSpecialNote,
       token,
       resolveConflict,
       openFileInPane,
@@ -2583,6 +2561,7 @@ export default function App() {
       vaultIndex.getBody,
       getOpenContent,
       sparks.sparksByFileId,
+      taskList,
       sparksPage,
       imageUtility,
       chatPage,
@@ -2609,7 +2588,6 @@ export default function App() {
     if (!folder) return [];
     return [
       { id: 'new-note', label: 'Create new note', icon: <IconFilePlus size={15} />, run: () => handleCreateNoteIn(scope.rootId) },
-      { id: 'daily-note', label: "Open today's daily note", icon: <IconFilePlus size={15} />, hint: 'Alt D', run: openDailyNote },
       { id: 'find-replace', label: 'Find and replace in note', icon: <IconSearch size={15} />, hint: '⌘F', run: () => window.dispatchEvent(new Event('store:editor-find')) },
       { id: 'new-canvas', label: 'Create new canvas', icon: <IconCanvasKind size={15} />, run: () => handleCreateCanvasIn(scope.rootId) },
       { id: 'open-timeline', label: 'Open Timeline', icon: <IconTimeline size={15} />, run: () => openFileInPane(activePaneId, TIMELINE_FILE_ID) },
@@ -2683,7 +2661,7 @@ export default function App() {
       { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
       { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
     ];
-  }, [scope.rootId, folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openDailyNote, openSettings]);
+  }, [scope.rootId, folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openSettings]);
 
   const handlePaletteCommand = useCallback((cmd) => {
     setPaletteMode(null);

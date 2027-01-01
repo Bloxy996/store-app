@@ -118,10 +118,10 @@ async function getFileRaw(accessToken, fileId, ifNoneMatch, range) {
   return res;
 }
 
-async function updateFileContent(accessToken, fileId, content) {
+async function updateFileContent(accessToken, fileId, content, mimeType = 'text/markdown') {
   const res = await fetch(`${DRIVE_UPLOAD_URL}/${fileId}?uploadType=media&${DRIVE_ALL_DRIVES}`, {
     method: 'PATCH',
-    headers: authHeaders(accessToken, { 'Content-Type': 'text/markdown' }),
+    headers: authHeaders(accessToken, { 'Content-Type': mimeType }),
     body: content
   });
   if (!res.ok) throw driveError(res, 'Drive save failed');
@@ -170,6 +170,14 @@ async function startUpload(accessToken, folderId, name, mimeType, size, origin) 
   const url = res.headers.get('location');
   if (!url) throw new Error('Drive returned no upload URL');
   return url;
+}
+
+// The metadata of a folder's direct child file with this exact name, or null.
+async function findChildFile(accessToken, parentId, name) {
+  const q = encodeURIComponent(`'${parentId}' in parents and name = '${name.replace(/['\\]/g, '\\$&')}' and trashed = false and not mimeType contains 'vnd.google-apps'`);
+  const res = await fetch(`${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('files(id,name,modifiedTime,parents,mimeType)')}&pageSize=1&${DRIVE_ALL_DRIVES}`, { headers: authHeaders(accessToken) });
+  if (!res.ok) throw driveError(res, 'Drive file list failed');
+  return (await res.json()).files?.[0] || null;
 }
 
 async function createFolder(accessToken, parentId, name) {
@@ -243,6 +251,7 @@ export {
   getFileRaw,
   updateFileContent,
   createFile,
+  findChildFile,
   startUpload,
   createFolder,
   ensureChildFolder,

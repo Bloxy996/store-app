@@ -1,9 +1,10 @@
 import { useState } from 'react';
 
-import { IconEdit, IconPlus, IconStar, IconTrash, IconZap } from '../../components/icons.jsx';
+import { IconEdit, IconOfflineAvailable, IconPlus, IconStar, IconTrash, IconZap } from '../../components/icons.jsx';
 import { DRAFTS_SCOPE, GENERAL_SCOPE } from '../../lib/workspace.js';
 import { ProjectForm } from './ProjectForm.jsx';
 import { ProjectIcon } from './projectIcons.jsx';
+import { TaskList } from './TaskList.jsx';
 import './workspace.css';
 
 // Home screen: the General space plus one card per game project.
@@ -21,6 +22,8 @@ function HomeView({ handlers }) {
     <div className="ws-page">
       <div className="ws-page-inner">
         <h1 className="ws-title">Home</h1>
+
+        {handlers.taskList && <TaskList tasks={handlers.taskList} />}
 
         <h2 className="ws-section">General</h2>
         <div className="project-grid">
@@ -52,17 +55,31 @@ function HomeView({ handlers }) {
         </button>
         </div>
 
-        {handlers.bookmarkedFiles?.length > 0 && (
-          <>
-            <h2 className="ws-section">Bookmarks</h2>
-            <div className="ws-bookmarks">
-              {handlers.bookmarkedFiles.map((f) => (
-                <button key={f.id} className="ui-btn ws-bookmark" onClick={() => handlers.onOpenById(f.id)} title={f.name}>
-                  <IconStar size={13} /> <span>{f.name.replace(/\.md$/i, '')}</span>
+        <div className="ws-section-row special-notes-head">
+          <h2 className="ws-section">Special notes</h2>
+          <button className="ws-btn" onClick={handlers.onCreateSpecialNote}>
+            <IconPlus size={14} /> New note
+          </button>
+        </div>
+        {handlers.specialHomeNotes?.length > 0 ? (
+          <div className="special-note-list">
+            {handlers.specialHomeNotes.map((f) => (
+              <div key={f.id} className="special-note-row">
+                <button className="special-note-open" onClick={() => handlers.onOpenById(f.id)} title={f.name}>
+                  <span className="special-note-name">{f.name.replace(/\.md$/i, '')}</span>
+                  <span className="special-note-flags">
+                    {f.bookmarked && <span className="special-note-flag"><IconStar size={12} /> bookmarked</span>}
+                    {f.offline && <span className="special-note-flag"><IconOfflineAvailable size={12} /> offline</span>}
+                  </span>
                 </button>
-              ))}
-            </div>
-          </>
+                <button className="icon-btn" title="Delete note" aria-label={`Delete ${f.name}`} onClick={() => handlers.onDeleteSpecialNote(f)}>
+                  <IconTrash size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted ws-empty">Bookmark a note or make one available offline and it appears here and in the Sparks Android app.</p>
         )}
 
         <div className="ws-section-row">

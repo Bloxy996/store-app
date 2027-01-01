@@ -1,8 +1,6 @@
 // `/` command menu: type `/` at the start of a line (or after a space) to
 // insert a block. CURSOR in a snippet marks where the cursor lands (not `|`,
 // which tables need literally).
-import { DAILY_NOTES_FOLDER } from '../../lib/vaultConfig.js';
-
 const CURSOR = '\u2038';
 const todayIso = () => {
   const d = new Date();
@@ -34,8 +32,7 @@ const SLASH_COMMANDS = [
   { label: 'Query block', keys: 'dataview', text: '```query\nTABLE ‸\n```' },
   { label: 'Link to note', keys: 'wikilink', text: '[[‸', inline: true },
   { label: 'Highlight', keys: 'mark', text: '==‸==', inline: true },
-  { label: "Today's date", keys: 'date now', text: () => `${todayIso()}‸`, inline: true },
-  { label: "Link to today's daily note", keys: 'daily date', text: () => `[[${DAILY_NOTES_FOLDER}/${todayIso()}]]‸`, inline: true }
+  { label: "Today's date", keys: 'date now', text: () => `${todayIso()}‸`, inline: true }
 ];
 
 function slashCommandSource() {
