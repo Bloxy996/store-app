@@ -167,7 +167,10 @@ function useSpecialNotes(token, folder, sync, ensureStoreFolder) {
   }, [loaded, folder?.id, data.bookmarks, mutate]);
 
   const setBookmark = useCallback((id, on) => mutate((current) => withBookmark(current, id, on)), [mutate]);
-  const toggleBookmark = useCallback((id) => mutate((current) => withBookmark(current, id, !current.bookmarks?.[id]?.on)), [mutate]);
+  const toggleBookmark = useCallback((id) => {
+    const on = !dataRef.current.bookmarks?.[id]?.on;
+    return mutate((current) => withBookmark(current, id, on));
+  }, [mutate]);
   const publishOfflineNotes = useCallback((notes) => mutate((current) => withOfflineDeviceNotes(current, deviceId(), notes)), [mutate]);
 
   const bookmarks = useMemo(() => new Set(bookmarkedIds(data)), [data]);

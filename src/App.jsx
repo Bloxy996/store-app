@@ -237,10 +237,10 @@ export default function App() {
   const specialHomeNotes = useMemo(() => {
     const byId = new Map();
     sync.filesMeta.forEach((file) => {
-      const bookmarked = bookmarks.has(file.id);
-      const offline = file.kind === 'note' && offline.offlineFileIds.has(file.id);
-      if (!bookmarked && !offline) return;
-      byId.set(file.id, { ...file, bookmarked, offline });
+      const bookmarked = file.kind === 'note' && bookmarks.has(file.id);
+      const isOffline = file.kind === 'note' && offline.offlineFileIds.has(file.id);
+      if (!bookmarked && !isOffline) return;
+      byId.set(file.id, { ...file, bookmarked, offline: isOffline });
     });
     return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [sync.filesMeta, bookmarks, offline.offlineFileIds]);
