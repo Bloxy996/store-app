@@ -100,7 +100,13 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
     const saved = await call('/api/special-notes/save', 'POST', { id: noteId, content: 'updated body', baseModifiedTime: opened.note.modifiedTime });
     assert.equal(saved.ok, true);
     assert.ok(saved.modifiedTime);
-    assert.equal((await call('/api/special-notes/rename', 'POST', { id: noteId, name: 'Main quest' })).note.name, 'Main quest.md');
+    const staleRename = await fetch(`${base}/api/special-notes/rename`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ id: noteId, name: 'Wrong race', baseModifiedTime: opened.note.modifiedTime })
+    });
+    assert.equal(staleRename.status, 409);
+    assert.equal((await call('/api/special-notes/rename', 'POST', { id: noteId, name: 'Main quest', baseModifiedTime: saved.modifiedTime })).note.name, 'Main quest.md');
     const list = await call('/api/special-notes');
     assert.equal(list.notes[0].name, 'Main quest.md');
     assert.equal(list.notes[0].bookmark, true);

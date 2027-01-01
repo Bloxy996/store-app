@@ -174,13 +174,22 @@ router.post('/api/special-notes/save', express.json({ limit: '2mb' }), requireLi
 router.post('/api/special-notes/rename', express.json({ limit: '32kb' }), requireLinkKey, async (req, res) => {
   const id = cleanId(req.body?.id);
   const name = cleanName(req.body?.name).replace(/\.md$/i, '');
+  const baseModifiedTime = String(req.body?.baseModifiedTime || '');
   if (!id || !name) {
     res.status(400).json({ error: 'Missing note name' });
+    return;
+  }
+  if (!baseModifiedTime) {
+    res.status(400).json({ error: 'Missing note revision' });
     return;
   }
   try {
     await requireSpecialId(req, id);
     const meta = await drive.getFileMetadata(req.accessToken, id);
+    if ((meta.modifiedTime || '') !== baseModifiedTime) {
+      res.status(409).json({ error: 'The note changed elsewhere. Reopen it before renaming.' });
+      return;
+    }
     const ext = meta.name?.match(/\.(md|markdown|txt)$/i)?.[0] || '.md';
     const renamed = await drive.renameItem(req.accessToken, id, `${name}${ext}`);
     const { file, data } = await readSpecial(req);

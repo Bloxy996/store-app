@@ -64,7 +64,7 @@ object SpecialNoteSync {
     fun delete(context: Context, id: String, done: (JSONArray?, String?) -> Unit) =
         mutateList(context, "/api/special-notes/delete", JSONObject().put("id", id), "Delete", done)
 
-    fun rename(context: Context, id: String, name: String, done: (JSONObject?, String?) -> Unit) {
+    fun rename(context: Context, id: String, name: String, baseModifiedTime: String, done: (JSONObject?, String?) -> Unit) {
         val app = context.applicationContext
         io.execute {
             val cred = credentials(app)
@@ -73,7 +73,7 @@ object SpecialNoteSync {
                 return@execute
             }
             try {
-                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/rename", JSONObject().put("id", id).put("name", name).toString())
+                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/rename", JSONObject().put("id", id).put("name", name).put("baseModifiedTime", baseModifiedTime).toString())
                 if (status == 200) {
                     val data = JSONObject(body)
                     data.optJSONArray("notes")?.let { saveCache(app, it) }

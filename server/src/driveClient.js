@@ -119,7 +119,7 @@ async function getFileRaw(accessToken, fileId, ifNoneMatch, range) {
 }
 
 async function updateFileContent(accessToken, fileId, content, mimeType = 'text/markdown') {
-  const res = await fetch(`${DRIVE_UPLOAD_URL}/${fileId}?uploadType=media&${DRIVE_ALL_DRIVES}`, {
+  const res = await fetch(`${DRIVE_UPLOAD_URL}/${fileId}?uploadType=media&fields=id,name,modifiedTime&${DRIVE_ALL_DRIVES}`, {
     method: 'PATCH',
     headers: authHeaders(accessToken, { 'Content-Type': mimeType }),
     body: content

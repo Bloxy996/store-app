@@ -157,9 +157,12 @@ class NoteEditorActivity : Activity() {
         val generation = ++saveGeneration
         state.text = getString(R.string.note_saving)
         SpecialNoteSync.save(this, noteId, content, baseModifiedTime) { ok, error, modifiedTime ->
+            // A successful save advanced Drive's revision even when newer
+            // typing makes its status stale; keep that revision so the next
+            // save is not mistaken for an external conflict.
+            if (ok && !modifiedTime.isNullOrEmpty()) baseModifiedTime = modifiedTime
             if (generation != saveGeneration) return@save
             dirty = !ok
-            if (ok && !modifiedTime.isNullOrEmpty()) baseModifiedTime = modifiedTime
             state.text = if (ok) getString(R.string.note_saved, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())) else error ?: getString(R.string.note_save_failed)
         }
     }
@@ -169,7 +172,7 @@ class NoteEditorActivity : Activity() {
         if (!loaded || name.isEmpty() || name == originalTitle.replace(Regex("\\.(md|markdown|txt)$", RegexOption.IGNORE_CASE), "")) return
         val generation = ++renameGeneration
         state.text = getString(R.string.note_renaming)
-        SpecialNoteSync.rename(this, noteId, name) { note, error ->
+        SpecialNoteSync.rename(this, noteId, name, baseModifiedTime) { note, error ->
             if (generation != renameGeneration) return@rename
             if (note != null) {
                 originalTitle = note.optString("name", name)
