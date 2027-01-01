@@ -193,7 +193,7 @@ router.post('/api/special-notes/rename', express.json({ limit: '32kb' }), requir
       res.status(409).json({ error: 'The note changed elsewhere. Reopen it before renaming.' });
       return;
     }
-    const ext = meta.name?.match(/\.[a-z0-9]+$/i)?.[0] || '';
+    const ext = meta.name?.match(/\.[a-z0-9]+$/i)?.[0] || '.md';
     const renamed = await drive.renameItem(req.accessToken, id, `${name}${ext}`);
     const { file, data } = await readSpecial(req);
     const base = parseSpecialNotesFile(serializeSpecialNotesFile(data));

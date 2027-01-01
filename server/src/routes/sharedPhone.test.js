@@ -132,7 +132,7 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
     files.set('plain-000001', { id: 'plain-000001', name: 'Plain', parents: ['vault-root'], content: 'plain body', modifiedTime: '1', trashed: false });
     storeFile.content = JSON.stringify({ version: 1, bookmarks: { 'plain-000001': { on: true, updatedAt: 1 } }, offlineDevices: {} });
     assert.equal((await call('/api/special-notes')).notes[0].name, 'Plain');
-    assert.equal((await call('/api/special-notes/rename', 'POST', { id: 'plain-000001', name: 'Renamed plain', baseModifiedTime: '1' })).note.name, 'Renamed plain');
+    assert.equal((await call('/api/special-notes/rename', 'POST', { id: 'plain-000001', name: 'Plan v2.0', baseModifiedTime: '1' })).note.name, 'Plan v2.0.md');
   } finally {
     globalThis.fetch = realFetch;
     server.close();
