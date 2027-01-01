@@ -126,19 +126,22 @@ object SpecialNoteSync {
         }
     }
 
-    fun save(context: Context, id: String, content: String, done: (Boolean, String?) -> Unit) {
+    fun save(context: Context, id: String, content: String, baseModifiedTime: String, done: (Boolean, String?, String?) -> Unit) {
         val app = context.applicationContext
         io.execute {
             val cred = credentials(app)
             if (cred == null) {
-                main.post { done(false, "Link the phone to sync notes.") }
+                main.post { done(false, "Link the phone to sync notes.", null) }
                 return@execute
             }
             try {
-                val (status) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/save", JSONObject().put("id", id).put("content", content).toString())
-                main.post { if (status == 200) done(true, null) else done(false, errorFor(status, "Save")) }
+                val (status, body) = SparkQueue.request(cred.first, cred.second, "POST", "/api/special-notes/save", JSONObject().put("id", id).put("content", content).put("baseModifiedTime", baseModifiedTime).toString())
+                if (status == 200) {
+                    val stamp = JSONObject(body).optString("modifiedTime")
+                    main.post { done(true, null, stamp) }
+                } else main.post { done(false, errorFor(status, "Save"), null) }
             } catch (e: Exception) {
-                main.post { done(false, "Save did not sync while offline.") }
+                main.post { done(false, "Save did not sync while offline.", null) }
             }
         }
     }

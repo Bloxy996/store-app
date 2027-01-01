@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { driveCreateFile, driveGetFileContent, driveUpdateFileContent } from '../lib/driveApi.js';
+import { driveCreateFile, driveGetFileContent, driveListVaultContentInFolders, driveUpdateFileContent } from '../lib/driveApi.js';
 import { idbGet, idbPut } from '../lib/indexedDb.js';
 import { STORE_META } from '../lib/vaultConfig.js';
 import {
@@ -96,6 +96,13 @@ function useSpecialNotes(token, folder, sync, ensureStoreFolder) {
     if (idsRef.current.fileId) return idsRef.current;
     const folderId = await ensureStoreFolder();
     idsRef.current.folderId = folderId;
+    const existing = (await driveListVaultContentInFolders(token, [folderId])).find((item) => item.name === SPECIAL_NOTES_FILE_NAME);
+    if (existing) {
+      idsRef.current.fileId = existing.id;
+      lastRawRef.current = await driveGetFileContent(token, existing.id);
+      fileStampRef.current = `${existing.id}:${existing.modifiedTime || ''}`;
+      return idsRef.current;
+    }
     const empty = serializeSpecialNotesFile(emptySpecialNotes());
     const created = await driveCreateFile(token, folderId, SPECIAL_NOTES_FILE_NAME, empty, 'json', 'application/json');
     if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');

@@ -97,13 +97,31 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
     const noteId = created.note.id;
     const opened = await call('/api/special-notes/content', 'POST', { id: noteId });
     assert.match(opened.content, /# Quest log/);
-    assert.deepEqual((await call('/api/special-notes/save', 'POST', { id: noteId, content: 'updated body' })), { ok: true });
+    const saved = await call('/api/special-notes/save', 'POST', { id: noteId, content: 'updated body', baseModifiedTime: opened.note.modifiedTime });
+    assert.equal(saved.ok, true);
+    assert.ok(saved.modifiedTime);
     assert.equal((await call('/api/special-notes/rename', 'POST', { id: noteId, name: 'Main quest' })).note.name, 'Main quest.md');
     const list = await call('/api/special-notes');
     assert.equal(list.notes[0].name, 'Main quest.md');
     assert.equal(list.notes[0].bookmark, true);
+    const stale = await fetch(`${base}/api/special-notes/save`, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ id: noteId, content: 'stale overwrite', baseModifiedTime: opened.note.modifiedTime })
+    });
+    assert.equal(stale.status, 409);
     await call('/api/special-notes/delete', 'POST', { id: noteId });
     assert.deepEqual((await call('/api/special-notes')).notes, []);
+
+    // Bookmarked non-notes are never offered to the text editor, and ids
+    // outside the linked vault cannot be opened through the shared metadata.
+    files.set('image-000001', { id: 'image-000001', name: 'map.png', parents: ['vault-root'], content: 'png-bytes', modifiedTime: '1', trashed: false });
+    files.set('outside-0001', { id: 'outside-0001', name: 'Outside.md', parents: ['outside-root'], content: 'secret', modifiedTime: '1', trashed: false });
+    const storeFile = [...files.values()].find((file) => file.name === 'special-notes.json' && file.parents?.includes('store-folder'));
+    storeFile.content = JSON.stringify({ version: 1, bookmarks: { 'image-000001': { on: true, updatedAt: 1 }, 'outside-0001': { on: true, updatedAt: 1 } }, offlineDevices: {} });
+    assert.deepEqual((await call('/api/special-notes')).notes, []);
+    const outside = await fetch(`${base}/api/special-notes/content`, { method: 'POST', headers: auth, body: JSON.stringify({ id: 'outside-0001' }) });
+    assert.equal(outside.status, 401); // sparkFail maps the 404 membership failure to relinking
   } finally {
     globalThis.fetch = realFetch;
     server.close();

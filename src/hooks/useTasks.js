@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { driveCreateFile, driveGetFileContent, driveUpdateFileContent } from '../lib/driveApi.js';
+import { driveCreateFile, driveGetFileContent, driveListVaultContentInFolders, driveUpdateFileContent } from '../lib/driveApi.js';
 import { TASKS_FILE_NAME, applyTaskMutation, makeTaskId, mergeTasks, parseTasksFile, serializeTasksFile, visibleTasks } from '../lib/taskStore.js';
 
 // The shared checkbox task list. Rows live in `.store/tasks.json` (see
@@ -74,6 +74,13 @@ function useTasks(token, folder, sync, ensureStoreFolder) {
     if (idsRef.current.tasksFileId) return idsRef.current;
     const folderId = await ensureStoreFolder();
     idsRef.current.folderId = folderId;
+    const existing = (await driveListVaultContentInFolders(token, [folderId])).find((item) => item.name === TASKS_FILE_NAME);
+    if (existing) {
+      idsRef.current.tasksFileId = existing.id;
+      lastRawRef.current = await driveGetFileContent(token, existing.id);
+      fileStampRef.current = `${existing.id}:${existing.modifiedTime || ''}`;
+      return idsRef.current;
+    }
     const empty = serializeTasksFile([]);
     const created = await driveCreateFile(token, folderId, TASKS_FILE_NAME, empty, 'json', 'application/json');
     if (gen !== storeGenRef.current) throw new Error('The store changed while saving.');

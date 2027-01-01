@@ -32,6 +32,7 @@ class NoteEditorActivity : Activity() {
     private var saveGeneration = 0
     private var renameGeneration = 0
     private var originalTitle = ""
+    private var baseModifiedTime = ""
 
     private fun px(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun box(color: Int, stroke: Int? = null, radiusDp: Float = 8f) = GradientDrawable().apply {
@@ -140,6 +141,7 @@ class NoteEditorActivity : Activity() {
             }
             loaded = true
             originalTitle = note.optString("name", originalTitle)
+            baseModifiedTime = note.optString("modifiedTime")
             val clean = originalTitle.replace(Regex("\\.(md|markdown|txt)$", RegexOption.IGNORE_CASE), "")
             if (title.text.toString() != clean) title.setText(clean)
             editor.setText(content)
@@ -154,9 +156,10 @@ class NoteEditorActivity : Activity() {
         val content = editor.text.toString()
         val generation = ++saveGeneration
         state.text = getString(R.string.note_saving)
-        SpecialNoteSync.save(this, noteId, content) { ok, error ->
+        SpecialNoteSync.save(this, noteId, content, baseModifiedTime) { ok, error, modifiedTime ->
             if (generation != saveGeneration) return@save
             dirty = !ok
+            if (ok && !modifiedTime.isNullOrEmpty()) baseModifiedTime = modifiedTime
             state.text = if (ok) getString(R.string.note_saved, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())) else error ?: getString(R.string.note_save_failed)
         }
     }
