@@ -33,3 +33,12 @@ test('withoutSpecialNote tombstones a bookmark instead of forgetting it', () => 
   assert.equal(next.bookmarks['note-1'].on, false);
   assert.ok(next.bookmarks['note-1'].updatedAt >= 10);
 });
+
+
+test('merge keeps an intentionally removed offline device section removed', () => {
+  const base = withOfflineDeviceNotes(parseSpecialNotesFile(''), 'phone', [{ id: 'n', name: 'N.md' }], 10);
+  const mine = parseSpecialNotesFile(serializeSpecialNotesFile(base));
+  delete mine.offlineDevices.phone;
+  const theirs = withBookmark(base, 'other', true, 11);
+  assert.equal(mergeSpecialNotes(base, mine, theirs).offlineDevices.phone, undefined);
+});

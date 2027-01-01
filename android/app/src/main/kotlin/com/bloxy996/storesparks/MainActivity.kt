@@ -380,9 +380,6 @@ class MainActivity : Activity() {
         if (text.isEmpty() || taskBusy) return
         val id = UUID.randomUUID().toString().replace("-", "").take(16)
         val change = JSONObject().put("op", "add").put("id", id).put("text", text).put("tag", taskTagInput.text.toString().trim())
-        val optimistic = JSONObject().put("id", id).put("text", text).put("tag", taskTagInput.text.toString().trim()).put("done", false).put("createdAt", System.currentTimeMillis())
-        tasks.put(optimistic)
-        showTasks()
         changeTask(change) { ok ->
             if (ok) {
                 taskInput.text.clear()
@@ -395,6 +392,12 @@ class MainActivity : Activity() {
         if (taskBusy) return
         val before = JSONArray(tasks.toString())
         when (change.optString("op")) {
+            "add" -> tasks.put(JSONObject()
+                .put("id", change.optString("id"))
+                .put("text", change.optString("text"))
+                .put("tag", change.optString("tag"))
+                .put("done", false)
+                .put("createdAt", System.currentTimeMillis()))
             "toggle" -> {
                 for (i in 0 until tasks.length()) {
                     val task = tasks.getJSONObject(i)

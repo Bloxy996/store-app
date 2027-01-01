@@ -60,9 +60,18 @@ function mergeSpecialNotes(base, mine, theirs) {
   });
   const devices = new Set([...Object.keys(base?.offlineDevices || {}), ...Object.keys(mine?.offlineDevices || {}), ...Object.keys(theirs?.offlineDevices || {})]);
   devices.forEach((device) => {
+    const b = base?.offlineDevices?.[device];
     const m = mine?.offlineDevices?.[device];
     const t = theirs?.offlineDevices?.[device];
-    const row = m && t ? (m.updatedAt === t.updatedAt ? t : m.updatedAt > t.updatedAt ? m : t) : m || t || base?.offlineDevices?.[device];
+    let row = null;
+    if (m && t) row = m.updatedAt === t.updatedAt ? t : m.updatedAt > t.updatedAt ? m : t;
+    else if (m) row = m;
+    else if (t) {
+      // A section present unchanged in base and theirs but absent in mine was
+      // deliberately removed by this device; without this, any unrelated
+      // merge would resurrect its last offline mirror.
+      if (!(b && b.updatedAt === t.updatedAt)) row = t;
+    }
     if (row?.notes?.length) out.offlineDevices[device] = { updatedAt: Number(row.updatedAt) || 0, notes: row.notes };
   });
   return out;
