@@ -128,6 +128,11 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
     assert.deepEqual((await call('/api/special-notes')).notes, []);
     const outside = await fetch(`${base}/api/special-notes/content`, { method: 'POST', headers: auth, body: JSON.stringify({ id: 'outside-0001' }) });
     assert.equal(outside.status, 401); // sparkFail maps the 404 membership failure to relinking
+
+    files.set('plain-000001', { id: 'plain-000001', name: 'Plain', parents: ['vault-root'], content: 'plain body', modifiedTime: '1', trashed: false });
+    storeFile.content = JSON.stringify({ version: 1, bookmarks: { 'plain-000001': { on: true, updatedAt: 1 } }, offlineDevices: {} });
+    assert.equal((await call('/api/special-notes')).notes[0].name, 'Plain');
+    assert.equal((await call('/api/special-notes/rename', 'POST', { id: 'plain-000001', name: 'Renamed plain', baseModifiedTime: '1' })).note.name, 'Renamed plain');
   } finally {
     globalThis.fetch = realFetch;
     server.close();

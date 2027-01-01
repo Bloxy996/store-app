@@ -20,7 +20,10 @@ import {
 const router = Router();
 const cleanName = (name) => String(name || '').replace(/[\r\n\\/]+/g, ' ').trim().slice(0, 180);
 const cleanId = (id) => (/^[\w-]{10,100}$/.test(String(id || '')) ? String(id) : '');
-const isNoteName = (name) => /\.(md|markdown|txt)$/i.test(String(name || ''));
+const isNoteName = (name) => {
+  const ext = String(name || '').match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+  return ext === undefined || ext === 'md' || ext === 'markdown' || ext === 'txt';
+};
 
 async function readSpecial(req) {
   const file = await drive.findChildFile(req.accessToken, req.link.f, SPECIAL_NOTES_FILE_NAME);
@@ -190,7 +193,7 @@ router.post('/api/special-notes/rename', express.json({ limit: '32kb' }), requir
       res.status(409).json({ error: 'The note changed elsewhere. Reopen it before renaming.' });
       return;
     }
-    const ext = meta.name?.match(/\.(md|markdown|txt)$/i)?.[0] || '.md';
+    const ext = meta.name?.match(/\.[a-z0-9]+$/i)?.[0] || '';
     const renamed = await drive.renameItem(req.accessToken, id, `${name}${ext}`);
     const { file, data } = await readSpecial(req);
     const base = parseSpecialNotesFile(serializeSpecialNotesFile(data));
