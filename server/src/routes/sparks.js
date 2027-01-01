@@ -181,4 +181,4 @@ router.get('/api/sparks/categories', requireLinkKey, async (req, res) => {
   }
 });
 
-export { router as sparksRouter };
+export { router as sparksRouter, requireLinkKey, fail as sparkFail };

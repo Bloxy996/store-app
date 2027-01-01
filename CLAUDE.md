@@ -208,7 +208,7 @@ genuinely reusable elsewhere; don't block a feature on a refactor first.
 
 A root-level Drive folder, `.store` (`lib/sparkStore.js`'s
 `SPARK_FOLDER_NAME`), holds app-internal data (currently sparks, 3.9)
-that shouldn't show up as a browsable note. `useVaultSync.js`'s
+that shouldn't show up as a browsable note (sparks, 3.9; shared checkbox tasks, 3.12; bookmark/offline special-note state, 3.13). `useVaultSync.js`'s
 `splitInternalVaultData` strips it from `foldersMeta`/`filesMeta` in one
 place. New internal data: a subfolder under `.store/` keeps that single
 strip point working.
@@ -381,6 +381,29 @@ takes shared vectors, sorts aren't updated (`useSparkSorts.js`) and added
 files aren't read ahead. The warm job also covers the text of databases, boards and
 timelines, whose files are kept on the device like note bodies
 (`useVaultIndex.js`'s `loadDocs`, shared by it, Search and Chat).
+
+### 3.12 Shared checkbox tasks
+
+`.store/tasks.json` is one serialized JSON row list (`lib/taskStore.js`):
+a task has text, one optional tag, done, timestamps, and a tombstoned
+`deleted` flag. Rows merge independently by id and newest `updatedAt`, so
+two devices may rewrite the same whole file safely; mutations are
+client-generated ids (web: `useTasks.js`) and idempotent. The same reducer
+backs `server/src/routes/tasks.js` (`GET /api/tasks`,
+`POST /api/tasks/mutate`) for the Android launcher (`TaskSync.kt`).
+
+### 3.13 Special notes
+
+A note is special when it is bookmarked or currently covered by Available
+offline. `.store/special-notes.json` (`lib/specialNotesStore.js`) holds
+shared bookmark tombstones plus per-device mirrors of the note ids/names
+that browser's offline rules cover (offline roots themselves stay
+device-local). `useSpecialNotes.js` serializes writes and re-read/merges
+like sparks. Home lists special notes but they stay ordinary vault notes:
+clicking one opens its normal tab in the web app. The Android launcher
+uses `server/src/routes/specialNotes.js` to list/create/delete them and
+`NoteEditorActivity.kt` to view, edit and rename them natively. Deletes
+trash the note and remove its special state; there is no move operation.
 
 ### 3.10 Import / Export panel
 

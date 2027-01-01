@@ -41,6 +41,27 @@ _(none)_
 
 ## Verify
 
+- **Shared checkbox tasks and special notes.** One checkbox task list shared
+  between the PWA Home page and the Sparks Android app: add with one optional
+  tag, check off (greyed and crossed out), and delete. Bookmarked notes and
+  notes covered by offline rules are special: they appear on PWA Home and in
+  the Android app, where they can be opened, created, edited, renamed and
+  deleted without opening the PWA. Otherwise they remain ordinary notes.
+  (153 Node tests passed, including phone-route Drive stubs; production web
+  build passed; Android debug APK built. A seeded React demo in Chrome showed
+  adding/checking/striking tasks and the special-note rows. Not checked
+  against real Google Drive or on an Android emulator/device.)
+  1. Sign in on two devices or browsers: add, tag, check and delete tasks on
+     Home; the same list appears and updates on the other device and in the
+     Android launcher.
+  2. Bookmark a note and mark another available offline: both appear under
+     Home → Special notes and in the Android launcher. Open one in the PWA:
+     it opens as its normal note tab in the directory.
+  3. Create a special note in each place, then open it in Android, edit its
+     body, rename it, leave and return; the changes appear in the PWA.
+  4. Delete a special note in each place and confirm it disappears from both.
+     The daily-notes command/shortcut is gone.
+
 - **Storage, speed and category workflow.** (143 Node tests passed;
   production build passed; seeded browser demo rendered the category search,
   category delete controls and Word import tree. Android unit compile could
@@ -479,9 +500,6 @@ _(none)_
 - **Compile's Apply moved into Chat ("Paste a reply").** Checked in Chrome with Drive stubbed at 1280px and 390px: a pasted `<create>` is listed, applied and offers Undo.
   1. Import / Export → Paste the reply in Chat: Chat opens with the paste box; paste a reply with `<update>` blocks, Use reply, check the listed changes, Apply, then Undo.
   2. Not checked: Upload file, `<update>`/`<delete>`/`<spark>` blocks through this path, real Drive.
-- **Daily note lists that day's sparks.** Checked in Chrome with Drive stubbed at 1280px and 390px, edit mode only.
-  1. Alt D: under the note, a strip lists the sparks captured today with their time and category; clicking one opens Sparks showing it.
-  2. Not checked: reading view, a day with more than 30 sparks, real Drive.
 - **Timeline: any note as an event.** Checked in Chrome with Drive stubbed at 1280px and 390px.
   1. Open a timeline, press + Note, pick a note: an event named after it appears on the selected track with a file mark; double-click opens the note.
   2. Not checked: a note with a `date:`/`when:`/`year:` property filling in When, real Drive.
@@ -692,12 +710,11 @@ _(none)_
   5. Click the grid button in the left ribbon: the asset library lists the store's images and other files. Filter by type, folder and name, open one, and upload a file.
   Not machine-checked: nothing here was run in a browser (build and pure-function checks only).
 
-- **Editor: slash commands, find and replace, KaTeX, Mermaid, daily notes.**
+- **Editor: slash commands, find and replace, KaTeX, Mermaid.**
   1. In a note, type `/` at the start of a line: a menu lists blocks. Type `/tab`, press Enter: a table is inserted with the cursor in the first cell.
   2. Press Ctrl/⌘ F: a find bar opens at the top of the note. Search a word, then replace one and replace all. On a phone, run "Find and replace in note" from the command palette instead.
   3. Type `$e^{i\pi}+1=0$` and a `$$ ... $$` block, switch to reading view: both render as math.
   4. Type `/mermaid`, switch to reading view: a flowchart is drawn (needs network the first time).
-  5. Press Alt D: `Daily Notes/<today>` is created and opened; pressing it again reopens the same note.
   Not machine-checked: real Google Drive (built and reviewed only).
 
 - **Android: floating bubble and native capture panel, Link phone.** Built and run on an API 34 emulator against a stub server (bubble, panel, save before linking, link, category chips, retry after the server was down). A real phone, the `?link=phone` page in Chrome and real Drive are unverified.

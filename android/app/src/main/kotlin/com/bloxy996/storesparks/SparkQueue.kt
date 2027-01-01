@@ -525,7 +525,7 @@ object SparkQueue {
     // Asks the usual server, then the stand-in, then the one the phone was
     // linked to, until one answers. A key works on any that share
     // SESSION_SECRET; "not linked" only counts once all of them were reached.
-    private fun request(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {
+    fun request(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {
         val servers = listOf(SPARK_APP_URL, BuildConfig.FALLBACK_API, api)
             .map { it.trimEnd('/') }.filter { it.startsWith(SPARK_API_SCHEME) }.distinct()
         var refused: Pair<Int, String>? = null

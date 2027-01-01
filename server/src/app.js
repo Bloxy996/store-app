@@ -8,6 +8,8 @@ import { chatRouter } from './routes/chat.js';
 import { linksRouter } from './routes/links.js';
 import { driveRouter } from './routes/drive.js';
 import { sparksRouter } from './routes/sparks.js';
+import { tasksRouter } from './routes/tasks.js';
+import { specialNotesRouter } from './routes/specialNotes.js';
 
 // Factored out of index.js so both the long-running Node entrypoint
 // (index.js, for local dev or any plain Node host) and the Vercel serverless
@@ -46,6 +48,8 @@ function createApp() {
   app.use(authRouter);
   app.use(driveRouter);
   app.use(sparksRouter);
+  app.use(tasksRouter);
+  app.use(specialNotesRouter);
   app.use(chatRouter);
   app.use(linksRouter);
 
