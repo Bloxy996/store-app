@@ -190,7 +190,7 @@ router.post('/api/special-notes/rename', express.json({ limit: '32kb' }), requir
       if (note) note.name = renamed.name || `${name}${ext}`;
     });
     const written = await writeSpecial(req, file, data, base);
-    res.json({ note: { id, name: renamed.name || `${name}${ext}` }, notes: await noteList(req, written) });
+    res.json({ note: { id, name: renamed.name || `${name}${ext}`, modifiedTime: renamed.modifiedTime || '' }, notes: await noteList(req, written) });
   } catch (err) {
     sparkFail(res, err, 'Note rename failed');
   }

@@ -200,7 +200,7 @@ async function ensureChildFolder(accessToken, parentId, name) {
 }
 
 async function renameItem(accessToken, id, newName) {
-  const res = await fetch(`${DRIVE_FILES_URL}/${id}?fields=id,name&${DRIVE_ALL_DRIVES}`, {
+  const res = await fetch(`${DRIVE_FILES_URL}/${id}?fields=id,name,modifiedTime&${DRIVE_ALL_DRIVES}`, {
     method: 'PATCH',
     headers: authHeaders(accessToken, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ name: newName })

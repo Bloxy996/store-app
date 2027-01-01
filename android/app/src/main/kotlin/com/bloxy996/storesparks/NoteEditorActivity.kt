@@ -173,6 +173,7 @@ class NoteEditorActivity : Activity() {
             if (generation != renameGeneration) return@rename
             if (note != null) {
                 originalTitle = note.optString("name", name)
+                if (!note.optString("modifiedTime").isNullOrEmpty()) baseModifiedTime = note.optString("modifiedTime")
                 state.text = getString(R.string.note_renamed)
             } else state.text = error ?: getString(R.string.note_rename_failed)
         }
