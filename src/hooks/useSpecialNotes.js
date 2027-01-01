@@ -99,7 +99,8 @@ function useSpecialNotes(token, folder, sync, ensureStoreFolder) {
     const existing = (await driveListVaultContentInFolders(token, [folderId])).find((item) => item.name === SPECIAL_NOTES_FILE_NAME);
     if (existing) {
       idsRef.current.fileId = existing.id;
-      lastRawRef.current = await driveGetFileContent(token, existing.id);
+      // Do not make this file the merge baseline: the tab has not seen its
+      // rows yet, so doing that would drop them from the pending first write.
       fileStampRef.current = `${existing.id}:${existing.modifiedTime || ''}`;
       return idsRef.current;
     }
