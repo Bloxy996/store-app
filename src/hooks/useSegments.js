@@ -26,7 +26,21 @@ function useSegments(token, folder, sync) {
       try {
         store.folderId ||= file?.parents?.[0] || internalId;
         store.fileId ||= fileId;
-        const items = !vault ? readLocal() : store.fileId ? parseSegments(await driveGetFileContent(token, store.fileId)) : [];
+        let items = !vault ? readLocal() : store.fileId ? parseSegments(await driveGetFileContent(token, store.fileId)) : [];
+        if (vault && token?.local) {
+          const legacy = readLocal();
+          const missing = legacy.filter((segment) => !items.some((item) => item.id === segment.id));
+          if (missing.length) {
+            items = [...items, ...missing];
+            const body = JSON.stringify(items);
+            if (store.fileId) await driveUpdateFileContent(token, store.fileId, body);
+            else {
+              store.folderId ||= internalId || (await driveCreateFolder(token, vault, SPARK_FOLDER_NAME)).id;
+              store.fileId = (await driveCreateFile(token, store.folderId, SEGMENTS_FILE_NAME, body, 'json', 'application/json')).id;
+            }
+          }
+          if (legacy.length) localStorage.removeItem(LOCAL_KEY);
+        }
         if (!cancelled) setState({ store, items, ready: true, error: '' });
       } catch (error) {
         if (!cancelled) setState((old) => ({ store, items: old.store === store ? old.items : [], ready: false, error: error.message }));
