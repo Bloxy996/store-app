@@ -138,6 +138,13 @@ are the fallback) and uploads through `upload-session` URLs. Vercel's free
 plan allows 10 GB a month between its functions and the network, so keep it
 that way.
 
+Multi-drive (`server/src/drives.js`, `routes/drives.js`,
+`lib/drives.js`, `lib/driveParts.js`): one folder tree in the signed-in account; a folder's
+`storeDrive` Drive property names a linked account whose token creates new
+files under it (so it owns them). Reads and saves stay on the main token.
+Trash/delete retry with linked tokens (owner only). Any new server route
+that creates files should pick its token with `tokenForFolder`.
+
 ### 3.3 MVC-ish separation
 
 - **Model** = `lib/` (pure functions + `driveApi.js`) and the

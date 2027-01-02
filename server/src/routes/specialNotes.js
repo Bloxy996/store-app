@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 
 import { requireLinkKey, sparkFail } from './sparks.js';
 import * as drive from '../driveClient.js';
+import { asOwner, tokenForFolder } from '../drives.js';
 import {
   SPECIAL_NOTES_FILE_NAME,
   bookmarkedIds,
@@ -124,7 +125,7 @@ router.post('/api/special-notes/create', express.json({ limit: '32kb' }), requir
   try {
     const vaultRoot = await vaultRootId(req);
     if (!vaultRoot) throw Object.assign(new Error('Store folder missing'), { status: 404 });
-    const created = await drive.createFile(req.accessToken, vaultRoot, `${name}.md`, `# ${name}\n\n`, 'text/markdown');
+    const created = await drive.createFile(await tokenForFolder(req.accessToken, req.link.d, vaultRoot), vaultRoot, `${name}.md`, `# ${name}\n\n`, 'text/markdown');
     const { file, data } = await readSpecial(req);
     const next = withBookmark(data, created.id, true);
     const written = await writeSpecial(req, file, next, data);
@@ -216,7 +217,7 @@ router.post('/api/special-notes/delete', express.json({ limit: '32kb' }), requir
   }
   try {
     await requireSpecialId(req, id);
-    await drive.trashItem(req.accessToken, id);
+    await asOwner(req.accessToken, req.link.d, (token) => drive.trashItem(token, id));
     const { file, data } = await readSpecial(req);
     const next = withoutSpecialNote(data, id);
     const written = await writeSpecial(req, file, next, data);

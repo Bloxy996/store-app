@@ -243,7 +243,96 @@ async function deleteItem(accessToken, id) {
 // out of Drive's trash.
 const untrashItem = (accessToken, id) => setTrashed(accessToken, id, false);
 
+// --- multi-drive (drives.js) ---
+async function driveJson(accessToken, url, label, method = 'GET', body) {
+  const res = await fetch(url, {
+    method,
+    headers: authHeaders(accessToken, body ? { 'Content-Type': 'application/json' } : {}),
+    body: body && JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const err = driveError(res, label);
+    err.reason = (await res.json().catch(() => null))?.error?.message;
+    throw err;
+  }
+  return res.json();
+}
+
+const fileUrl = (id, query) => `${DRIVE_FILES_URL}/${id}?${query}&${DRIVE_ALL_DRIVES}`;
+
+const accountEmail = async (accessToken) =>
+  (await driveJson(accessToken, 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', 'Drive account failed')).user.emailAddress;
+
+const getFolderAssignment = (accessToken, id) => driveJson(accessToken, fileUrl(id, 'fields=parents,properties'), 'Drive folder read failed');
+
+const getOwnership = (accessToken, id) => driveJson(accessToken, fileUrl(id, 'fields=parents,owners(emailAddress)'), 'Drive file read failed');
+
+const sharedKey = (email) => `shared:${email}`;
+
+// A null value removes a property.
+const setFolderAssignment = (accessToken, id, drive) =>
+  driveJson(accessToken, fileUrl(id, 'fields=id'), 'Drive folder update failed', 'PATCH', {
+    // The per-account mark stays, so removing a drive finds every folder it was given.
+    properties: { storeDrive: drive, storeAssigned: drive && '1', ...(drive && drive !== 'main' && { [sharedKey(drive)]: '1' }) }
+  });
+
+// Other collaborators can read properties: don't keep a removed address.
+const clearSharedMark = (accessToken, id, email) =>
+  driveJson(accessToken, fileUrl(id, 'fields=id'), 'Drive folder update failed', 'PATCH', { properties: { [sharedKey(email)]: null } });
+
+async function listFoldersWith(accessToken, key) {
+  const q = encodeURIComponent(`properties has { key='${key.replace(/['\\]/g, '\\$&')}' and value='1' } and trashed = false`);
+  const url = `${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('nextPageToken,files(id,properties)')}&pageSize=1000&${DRIVE_ALL_DRIVES}`;
+  const files = [];
+  let page = '';
+  do {
+    const data = await driveJson(accessToken, page ? `${url}&pageToken=${encodeURIComponent(page)}` : url, 'Drive folder list failed');
+    files.push(...(data.files || []));
+    page = data.nextPageToken;
+  } while (page);
+  return files;
+}
+const listAssignedFolders = (accessToken) => listFoldersWith(accessToken, 'storeAssigned');
+const listSharedFolders = (accessToken, email) => listFoldersWith(accessToken, sharedKey(email));
+
+async function unshare(accessToken, id, email) {
+  const { permissions = [] } = await driveJson(accessToken, fileUrl(`${id}/permissions`, 'fields=permissions(id,emailAddress)'), 'Drive sharing read failed');
+  const found = permissions.find((p) => p.emailAddress?.toLowerCase() === email.toLowerCase());
+  if (!found) return;
+  const res = await fetch(fileUrl(`${id}/permissions/${found.id}`, ''), { method: 'DELETE', headers: authHeaders(accessToken) });
+  if (!res.ok) throw driveError(res, 'Drive unsharing failed');
+}
+
+const shareWith = (accessToken, id, email, extra = {}) =>
+  driveJson(accessToken, `${DRIVE_FILES_URL}/${id}/permissions?sendNotificationEmail=${!!extra.pendingOwner}&supportsAllDrives=true`, 'Drive sharing failed', 'POST', {
+    type: 'user', role: 'writer', emailAddress: email, ...extra
+  });
+
+// Workspace accounts transfer directly. Personal ones refuse that and need both
+// halves: the owner offers, the new owner accepts.
+async function transferOwnership(ownerToken, targetToken, id, targetEmail) {
+  const direct = `${DRIVE_FILES_URL}/${id}/permissions?transferOwnership=true&supportsAllDrives=true`;
+  try {
+    await driveJson(ownerToken, direct, 'Drive ownership transfer failed', 'POST', { type: 'user', role: 'owner', emailAddress: targetEmail });
+    return;
+  } catch (err) {
+    if (err.status !== 400 && err.status !== 403) throw err;
+  }
+  const permission = await shareWith(ownerToken, id, targetEmail, { pendingOwner: true });
+  await driveJson(targetToken, `${DRIVE_FILES_URL}/${id}/permissions/${permission.id}?transferOwnership=true`, 'Drive ownership transfer failed', 'PATCH', { role: 'owner' });
+}
+
 export {
+  accountEmail,
+  getFolderAssignment,
+  getOwnership,
+  setFolderAssignment,
+  listAssignedFolders,
+  listSharedFolders,
+  clearSharedMark,
+  unshare,
+  shareWith,
+  transferOwnership,
   listFolderTree,
   listVaultContentInFolders,
   getFileContent,

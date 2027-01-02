@@ -7,6 +7,7 @@ import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { linksRouter } from './routes/links.js';
 import { driveRouter } from './routes/drive.js';
+import { drivesRouter } from './routes/drives.js';
 import { sparksRouter } from './routes/sparks.js';
 import { tasksRouter } from './routes/tasks.js';
 import { specialNotesRouter } from './routes/specialNotes.js';
@@ -47,6 +48,7 @@ function createApp() {
 
   app.use(authRouter);
   app.use(driveRouter);
+  app.use(drivesRouter);
   app.use(sparksRouter);
   app.use(tasksRouter);
   app.use(specialNotesRouter);

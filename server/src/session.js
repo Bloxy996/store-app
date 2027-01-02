@@ -37,4 +37,4 @@ async function getSession(req, res) {
   return getIronSession(req, res, sessionOptions);
 }
 
-export { getSession };
+export { getSession, sessionOptions };

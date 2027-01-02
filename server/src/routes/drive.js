@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 
 import { config } from '../config.js';
 import * as drive from '../driveClient.js';
+import { asOwner, linkedDrives, tokenForFolder } from '../drives.js';
 import { ensureFreshAccessToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
 
@@ -131,7 +132,8 @@ router.patch(
 router.post('/api/drive/file', requireAuth, express.json(), async (req, res) => {
   try {
     const { folderId, name, content = '', mimeType = 'text/markdown' } = req.body || {};
-    const result = await drive.createFile(req.accessToken, folderId, name, content, mimeType);
+    const token = await tokenForFolder(req.accessToken, await linkedDrives(req, res), folderId);
+    const result = await drive.createFile(token, folderId, name, content, mimeType);
     res.json(result);
   } catch (err) {
     handleDriveError(res, err, 'Drive create failed');
@@ -150,7 +152,8 @@ router.post('/api/drive/file/upload-session', requireAuth, express.json(), async
     }
     const asked = req.get('Origin');
     const origin = config.frontendUrls.includes(asked) ? asked : config.frontendUrls[0];
-    const url = await drive.startUpload(req.accessToken, folderId, name, mimeType, size, origin);
+    const token = await tokenForFolder(req.accessToken, await linkedDrives(req, res), folderId);
+    const url = await drive.startUpload(token, folderId, name, mimeType, size, origin);
     res.json({ url });
   } catch (err) {
     handleDriveError(res, err, 'Drive upload failed');
@@ -189,7 +192,7 @@ router.patch('/api/drive/item/:id/move', requireAuth, express.json(), async (req
 
 router.patch('/api/drive/item/:id/trash', requireAuth, async (req, res) => {
   try {
-    const result = await drive.trashItem(req.accessToken, req.params.id);
+    const result = await asOwner(req.accessToken, await linkedDrives(req, res), (token) => drive.trashItem(token, req.params.id));
     res.json(result);
   } catch (err) {
     handleDriveError(res, err, 'Drive delete failed');
@@ -198,7 +201,7 @@ router.patch('/api/drive/item/:id/trash', requireAuth, async (req, res) => {
 
 router.delete('/api/drive/item/:id', requireAuth, async (req, res) => {
   try {
-    await drive.deleteItem(req.accessToken, req.params.id);
+    await asOwner(req.accessToken, await linkedDrives(req, res), (token) => drive.deleteItem(token, req.params.id));
     res.json({ deleted: true });
   } catch (err) {
     handleDriveError(res, err, 'Drive permanent delete failed');
@@ -207,7 +210,7 @@ router.delete('/api/drive/item/:id', requireAuth, async (req, res) => {
 
 router.patch('/api/drive/item/:id/untrash', requireAuth, async (req, res) => {
   try {
-    const result = await drive.untrashItem(req.accessToken, req.params.id);
+    const result = await asOwner(req.accessToken, await linkedDrives(req, res), (token) => drive.untrashItem(token, req.params.id));
     res.json(result);
   } catch (err) {
     handleDriveError(res, err, 'Drive restore failed');

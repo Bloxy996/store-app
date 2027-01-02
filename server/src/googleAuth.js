@@ -8,7 +8,7 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 // Google would have expired it anyway.
 const EXPIRY_SAFETY_MARGIN_SECONDS = 60;
 
-function buildAuthUrl(state) {
+function buildAuthUrl(state, prompt = 'consent') {
   const params = new URLSearchParams({
     client_id: config.googleClientId,
     redirect_uri: config.googleRedirectUri,
@@ -19,7 +19,7 @@ function buildAuthUrl(state) {
     // consented before — without this, a returning user's second
     // authorization code often comes back with no refresh_token at all,
     // which would silently break re-auth after the access token expires.
-    prompt: 'consent',
+    prompt,
     state
   });
   return `${AUTH_URL}?${params.toString()}`;
