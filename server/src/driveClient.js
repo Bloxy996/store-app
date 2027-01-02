@@ -302,8 +302,16 @@ const shareWith = (accessToken, id, email, extra = {}) =>
     type: 'user', role: 'writer', emailAddress: email, ...extra
   });
 
-// Personal accounts need both halves: the owner offers, the new owner accepts.
+// Workspace accounts transfer directly. Personal ones refuse that and need both
+// halves: the owner offers, the new owner accepts.
 async function transferOwnership(ownerToken, targetToken, id, targetEmail) {
+  const direct = `${DRIVE_FILES_URL}/${id}/permissions?transferOwnership=true&supportsAllDrives=true`;
+  try {
+    await driveJson(ownerToken, direct, 'Drive ownership transfer failed', 'POST', { type: 'user', role: 'owner', emailAddress: targetEmail });
+    return;
+  } catch (err) {
+    if (err.status !== 400 && err.status !== 403) throw err;
+  }
   const permission = await shareWith(ownerToken, id, targetEmail, { pendingOwner: true });
   await driveJson(targetToken, `${DRIVE_FILES_URL}/${id}/permissions/${permission.id}?transferOwnership=true`, 'Drive ownership transfer failed', 'PATCH', { role: 'owner' });
 }
