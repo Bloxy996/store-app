@@ -343,11 +343,6 @@ export default function App() {
     if (picked) applyPickedFolder(picked, 'google');
   }, [googleToken, signIn, applyPickedFolder]);
 
-  const connectGoogle = useCallback(() => {
-    localStorage.setItem('vault_connect_drive_intent', String(Date.now()));
-    signIn();
-  }, [signIn]);
-
   // OAuth is a full-page redirect. When it was started from Settings → Store,
   // resume that flow by opening the Drive folder picker after the return.
   useEffect(() => {
@@ -646,6 +641,24 @@ export default function App() {
     },
     [token, sync, vaultIndex, offline]
   );
+
+  const flushDirtyBuffers = useCallback(async () => {
+    const dirty = Object.entries(buffersRef.current).filter(([, buf]) => buf?.dirty);
+    const results = await Promise.all(dirty.map(([fileId, buf]) => {
+      if (saveTimers.current[fileId]) clearTimeout(saveTimers.current[fileId]);
+      return saveNow(fileId, buf.content);
+    }));
+    return results.every(Boolean);
+  }, [saveNow]);
+
+  const connectGoogle = useCallback(async () => {
+    localStorage.setItem('vault_connect_drive_intent', String(Date.now()));
+    if (await flushDirtyBuffers()) {
+      signIn();
+    } else {
+      localStorage.removeItem('vault_connect_drive_intent');
+    }
+  }, [flushDirtyBuffers, signIn]);
 
   // Conflict banner actions. All three first re-base the buffer onto what's
   // in Drive now (so the next save's conflict check passes), then differ in
