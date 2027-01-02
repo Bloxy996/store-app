@@ -497,6 +497,7 @@
 }
 .task-line {
   display: flex;
+  cursor: pointer;
   align-items: flex-start;
   gap: 8px;
   margin: 0.25em 0;

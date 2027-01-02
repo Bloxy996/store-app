@@ -26,19 +26,6 @@ A task lives in exactly one section; verified tasks are deleted.
   starts — this is a large architecture change touching auth,
   `lib/driveApi.js` and everything keyed to one vault.
 
-- **Open several scopes at once.** You should still be able to open
-  things from General, Drafts and game projects at the same time (e.g.
-  notes from different scopes side by side in panes) — guard this as
-  workspace/scope UI evolves.
-
-- **Markdown task integration.** Make note `- [ ]` / `- [x]` checkboxes
-  clickable in reading and editing views, and add a cross-note task view
-  that gathers open and completed checkbox tasks with links back to
-  their source notes. Keep this distinct from the shared checkbox task
-  list, which is quick capture rather than note-derived tasks; include
-  filtering by scope/project and enough ordering or grouping to make the
-  view useful rather than a raw search result.
-
 - **Sparks widget on the Home page.** Turn Home into a configurable
   widget area. Its first new widget should capture sparks inline (text
   first, with the media actions that fit the Home page) and show recent

@@ -1,0 +1,192 @@
+.note-tasks-page {
+  height: 100%;
+  overflow: auto;
+  background: var(--bg-0);
+}
+
+.note-tasks-inner {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 28px 24px 60px;
+}
+
+.note-tasks-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+
+.note-tasks-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 650;
+}
+
+.note-tasks-head p {
+  margin: 0;
+  max-width: 560px;
+}
+
+.note-tasks-counts {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.note-tasks-counts span {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 9px;
+  color: var(--text-muted);
+  font-size: 12px;
+  background: var(--bg-1);
+}
+
+.note-tasks-controls {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto auto;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.note-tasks-search {
+  position: relative;
+  display: block;
+}
+
+.note-tasks-search svg {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.note-tasks-search .ui-input {
+  width: 100%;
+  padding-left: 28px;
+}
+
+.note-tasks-progress {
+  margin: 0 0 12px;
+}
+
+.note-tasks-empty {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 220px;
+  color: var(--text-faint);
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-1);
+}
+
+.note-task-scope {
+  margin-top: 24px;
+}
+
+.note-task-scope > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  margin: 0 0 8px;
+  color: var(--text-muted);
+}
+
+.note-task-scope > h2 span {
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.note-task-note {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-1);
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.note-task-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--accent);
+  text-align: left;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.note-task-file:hover {
+  background: var(--bg-2);
+}
+
+.note-task-rows {
+  padding: 4px 0;
+}
+
+.note-task-row {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+.note-task-row:hover {
+  background: var(--bg-2);
+}
+
+.note-task-row input {
+  position: relative;
+  top: 1px;
+  accent-color: var(--accent);
+}
+
+.note-task-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note-task-row.done .note-task-text {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.note-task-line {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .note-tasks-inner {
+    padding: 18px 12px 48px;
+  }
+
+  .note-tasks-head,
+  .note-tasks-controls {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .note-tasks-counts {
+    align-self: flex-start;
+  }
+}

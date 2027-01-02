@@ -258,7 +258,7 @@ function Callout({ type, title, lines, handlers, linkIndex, keyBase }) {
         <Icon size={15} className="callout-icon" />
         <span>{renderInline(title, `${keyBase}t`, handlers, linkIndex)}</span>
       </div>
-      {lines.length > 0 && <div className="callout-body">{renderMarkdownBlocks(lines.join('\n'), handlers, linkIndex, keyBase)}</div>}
+      {lines.length > 0 && <div className="callout-body">{renderMarkdownBlocks(lines.join('\n'), handlers, linkIndex, keyBase, null, lines.map(() => null))}</div>}
     </div>
   );
 }
@@ -268,22 +268,23 @@ function Callout({ type, title, lines, handlers, linkIndex, keyBase }) {
 // sections ... `:::`. Unlike columns/toggles this block is mutable from
 // reading view (add/rename/delete tabs), so it round-trips through a
 // parse/serialize pair rather than only ever being read.
-function parseTabsBlock(innerLines) {
+function parseTabsBlock(innerLines, innerLineMap = null) {
   const tabs = [];
   let current = null;
-  innerLines.forEach((l) => {
+  innerLines.forEach((l, lineNo) => {
     const m = l.match(/^:::tab\s+(.*)$/);
     if (m) {
-      current = { name: m[1].trim() || `Tab ${tabs.length + 1}`, lines: [] };
+      current = { name: m[1].trim() || `Tab ${tabs.length + 1}`, lines: [], lineNos: [] };
       tabs.push(current);
     } else if (current) {
       current.lines.push(l);
+      current.lineNos.push(innerLineMap ? innerLineMap[lineNo] : lineNo);
     }
     // Any lines before the first `:::tab` marker are stray/preamble and
     // dropped, same as columns silently drops content before the first
     // `:::column` marker.
   });
-  if (!tabs.length) tabs.push({ name: 'Tab 1', lines: innerLines.slice() });
+  if (!tabs.length) tabs.push({ name: 'Tab 1', lines: innerLines.slice(), lineNos: innerLines.map((_, i) => (innerLineMap ? innerLineMap[i] : i)) });
   return tabs;
 }
 
@@ -381,7 +382,7 @@ function TabsBlockView({ tabs, rawBlockText, handlers, linkIndex, foldState, key
         </button>
       </div>
       <div className="tabs-block-body">
-        {renderMarkdownBlocks((tabs[safeActive]?.lines || []).join('\n'), handlers, linkIndex, `${keyBase}-${safeActive}-`, foldState)}
+        {renderMarkdownBlocks((tabs[safeActive]?.lines || []).join('\n'), handlers, linkIndex, `${keyBase}-${safeActive}-`, foldState, tabs[safeActive]?.lineNos)}
       </div>
     </div>
   );
@@ -397,8 +398,9 @@ function TabsBlockView({ tabs, rawBlockText, handlers, linkIndex, foldState, key
 // safe to leave out entirely (edit mode, or any caller that omits
 // foldState) and get the old unfolded behavior (toggle blocks default open
 // when there's no state to remember a collapse).
-function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldState = null) {
+function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldState = null, lineMap = null) {
   const lines = content.split('\n');
+  const sourceLineNos = lineMap || lines.map((_, i) => i);
   const blocks = [];
   let listBuffer = [];
   let codeBuffer = null;
@@ -460,7 +462,12 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
               {n.marker && <span className="list-marker">{n.marker}</span>}
               {n.type === 'task' ? (
                 <label className="task-line">
-                  <input type="checkbox" checked={n.checked} readOnly />
+                  <input
+                    type="checkbox"
+                    checked={n.checked}
+                    readOnly={!handlers.onToggleTask || n.lineIndex == null}
+                    onChange={() => handlers.onToggleTask?.(n.lineIndex)}
+                  />
                   <span className={n.checked ? 'task-done' : ''}>{renderInline(n.text, itemKey, handlers, linkIndex)}</span>
                 </label>
               ) : (
@@ -535,7 +542,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
     const ol = line.match(/^\s*(\d+)([.)])\s+(.*)$/);
     const letterList = !ol && line.match(/^\s*([A-Za-z])([.)])\s+(.*)$/);
     const hr = /^(-{3,}|\*{3,})$/.test(line.trim());
-    const taskUl = line.match(/^\s*[-*+]\s+\[( |x|X)\]\s+(.*)$/);
+    const taskUl = line.match(/^\s*[-*+]\s+\[( |x|X)\]\s*(.*)$/);
     const toggleOpen = line.match(/^\+\+\+\s?(.*)$/);
     const columnsOpen = line.trim().match(/^:::columns-([234])\s*$/);
     const tabsOpen = line.trim().match(/^:::tabs\s*$/);
@@ -622,7 +629,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
             </span>
           </div>
           {!isCollapsed && (
-            <div className="toggle-body">{renderMarkdownBlocks(innerLines.join('\n'), handlers, linkIndex, `${toggleId}-`, foldState)}</div>
+            <div className="toggle-body">{renderMarkdownBlocks(innerLines.join('\n'), handlers, linkIndex, `${toggleId}-`, foldState, sourceLineNos.slice(idx + 1, j))}</div>
           )}
         </div>
       );
@@ -639,21 +646,24 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
       const innerLines = lines.slice(idx + 1, j);
       const chunks = [];
       let current = [];
-      innerLines.forEach((l) => {
+      let currentMap = [];
+      innerLines.forEach((l, li) => {
         if (l.trim() === ':::column') {
-          chunks.push(current);
+          chunks.push({ lines: current, lineNos: currentMap });
           current = [];
+          currentMap = [];
         } else {
           current.push(l);
+          currentMap.push(sourceLineNos[idx + 1 + li]);
         }
       });
-      chunks.push(current);
+      chunks.push({ lines: current, lineNos: currentMap });
       const colsKey = `${keyBase}cols-${idx}`;
       blocks.push(
         <div className="md-columns" style={{ '--col-count': colCount }} key={colsKey}>
-          {chunks.map((chunkLines, ci) => (
+          {chunks.map((chunk, ci) => (
             <div className="md-column" key={`${colsKey}-${ci}`}>
-              {renderMarkdownBlocks(chunkLines.join('\n'), handlers, linkIndex, `${colsKey}-${ci}-`, foldState)}
+              {renderMarkdownBlocks(chunk.lines.join('\n'), handlers, linkIndex, `${colsKey}-${ci}-`, foldState, chunk.lineNos)}
             </div>
           ))}
         </div>
@@ -674,7 +684,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
         <TabsBlockView
           key={tabsKey}
           keyBase={tabsKey}
-          tabs={parseTabsBlock(innerLines)}
+          tabs={parseTabsBlock(innerLines, sourceLineNos.slice(idx + 1, j))}
           rawBlockText={rawBlockText}
           handlers={handlers}
           linkIndex={linkIndex}
@@ -758,7 +768,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
       codeLang = line.trim().slice(3).trim().toLowerCase();
     } else if (taskUl) {
       flushQuote();
-      listBuffer.push({ type: 'task', indent: indentLevel(line), checked: taskUl[1].toLowerCase() === 'x', text: taskUl[2] });
+      listBuffer.push({ type: 'task', indent: indentLevel(line), checked: taskUl[1].toLowerCase() === 'x', text: taskUl[2], lineIndex: sourceLineNos[idx] });
     } else if (hr) {
       flushList();
       flushQuote();
