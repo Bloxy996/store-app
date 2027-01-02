@@ -5,6 +5,7 @@ import { sealData, unsealData } from 'iron-session';
 
 import { config } from '../config.js';
 import * as drive from '../driveClient.js';
+import { linkedDrives, tokenForFolder } from '../drives.js';
 import { ensureFreshAccessToken, refreshAccessToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
 import { parseSparkFile, serializeSparkFile, sparkMediaKind } from '../../../src/lib/sparkStore.js';
@@ -99,7 +100,7 @@ router.post('/api/sparks/link', express.json(), async (req, res) => {
     // Only files this account can actually read.
     await drive.getFileMetadata(accessToken, folderId);
     await drive.getFileMetadata(accessToken, sparkFileId);
-    const key = await sealData({ r: session.refreshToken, f: folderId, s: sparkFileId }, { password: config.sessionSecret, ttl: 0 });
+    const key = await sealData({ r: session.refreshToken, f: folderId, s: sparkFileId, d: await linkedDrives(req, res) }, { password: config.sessionSecret, ttl: 0 });
     res.json({ key });
   } catch (err) {
     if (err.code === 'unauthenticated' || err.code === 'invalid_grant') res.status(401).json({ error: 'Not signed in' });
@@ -157,7 +158,7 @@ router.post('/api/sparks/upload-session', express.json(), requireLinkKey, async 
       folder = await drive.ensureChildFolder(req.accessToken, req.link.f, ATTACHMENTS_FOLDER);
       attachmentFolders.set(req.link.f, folder);
     }
-    res.json({ url: await drive.startUpload(req.accessToken, folder, name, mimeType, size) });
+    res.json({ url: await drive.startUpload(await tokenForFolder(req.accessToken, req.link.d, folder), folder, name, mimeType, size) });
   } catch (err) {
     attachmentFolders.delete(req.link.f);
     fail(res, err, 'Spark upload failed');

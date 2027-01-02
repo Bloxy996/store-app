@@ -2452,6 +2452,18 @@ export default function App() {
     },
     [openFileInPane, activePaneId]
   );
+  // Back from adding a drive (server/src/routes/auth.js): show the result.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get('drive');
+    if (!result || !folder) return;
+    url.searchParams.delete('drive');
+    window.history.replaceState({}, '', url);
+    openSettings('store');
+    if (result === 'same') window.alert('That is the account you are signed in with. Pick a different one.');
+    else if (result === 'full') window.alert('No more drives can be added. Remove one first.');
+    else if (result !== 'added') window.alert('Could not add the drive.');
+  }, [folder, openSettings]);
   const settingsPage = useMemo(
     () => ({
       tab: settingsTab,
@@ -2459,9 +2471,15 @@ export default function App() {
       appearance: { accent: accentColor, onChange: setAccentColor, themeMode, onThemeMode: setThemeMode, showMentions, onShowMentions: toggleMentions },
       schema: frontmatterSchema,
       onSchema: setFrontmatterSchema,
-      store: { folderName: folder?.name, onChangeFolder: handlePickFolder }
+      store: {
+        folderName: folder?.name,
+        onChangeFolder: handlePickFolder,
+        drives: folder && !isProxy(token)
+          ? { rootId: folder.id, folders: sync.foldersMeta, files: sync.filesMeta, internalFolder: sync.internalFolder, internalFolders: sync.internalFolders, internalFiles: sync.internalFiles }
+          : null
+      }
     }),
-    [settingsTab, accentColor, themeMode, showMentions, toggleMentions, frontmatterSchema, folder?.name, handlePickFolder]
+    [token, folder, sync.foldersMeta, sync.filesMeta, sync.internalFolder, sync.internalFolders, sync.internalFiles, settingsTab, accentColor, themeMode, showMentions, toggleMentions, frontmatterSchema, folder?.name, handlePickFolder]
   );
   // What Chat's lookups read besides notes and sparks (features/chat/chatTools.js).
   const chatLookups = useMemo(

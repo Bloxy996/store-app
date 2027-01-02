@@ -10,13 +10,6 @@ A task lives in exactly one section; verified tasks are deleted.
   fix what it finds, then add the next repeat of this audit so the task keeps
   recurring each time it is done.
 
-- **Multi-drive support.** Don't base the app on signing into one Google
-  Drive: instead the user can add Google Drives as storage spaces for
-  different parts of their store (notes, sparks, attachments, etc.
-  could live in different drives). Needs a fuller plan before design
-  starts — this is a large architecture change touching auth,
-  `lib/driveApi.js` and everything keyed to one vault.
-
 - **Open several scopes at once.** You should still be able to open
   things from General, Drafts and game projects at the same time (e.g.
   notes from different scopes side by side in panes) — guard this as
@@ -32,6 +25,15 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Multi-drive support.** (Node tests with stubbed Google calls and the web
+  build passed. Not tried against real Google accounts, so sharing, file
+  ownership and "Move existing" are unconfirmed.)
+  1. Settings → Store → Drives → Add a Google Drive and pick a second account
+     (add it as a test user if the OAuth app is in testing).
+  2. Give Sparks that drive, save an image spark, and check in Drive that the
+     picture is owned by the second account and still shows in the app.
+  3. Delete that spark; then try Move existing on a small folder and reload.
 
 - **Apps Script mode with every feature.** (165 Node tests passed,
   including mocked Apps Script proxy/phone routes; production web build

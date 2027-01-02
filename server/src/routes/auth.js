@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 
 import { config } from '../config.js';
+import * as drive from '../driveClient.js';
+import { linkedDrives, slots } from '../drives.js';
 import { buildAuthUrl, ensureFreshAccessToken, exchangeCodeForTokens, revokeToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
 
@@ -49,6 +51,34 @@ router.get('/auth/login', (req, res) => {
   res.redirect(buildAuthUrl(state));
 });
 
+// Same round-trip, but the account picked becomes an extra storage drive.
+router.get('/auth/add-drive', async (req, res) => {
+  cleanupExpiredStates();
+  const requested = typeof req.query.returnTo === 'string' ? req.query.returnTo : '';
+  const returnTo = isAllowedReturnTo(requested) ? requested : config.frontendUrls[0];
+  const state = crypto.randomBytes(16).toString('hex');
+  // Bound to this browser's sign-in, so nobody else's callback link can add a drive.
+  const owner = (await getSession(req, res)).refreshToken;
+  pendingStates.set(state, { returnTo, createdAt: Date.now(), addDrive: true, owner });
+  res.redirect(buildAuthUrl(state, 'consent select_account'));
+});
+
+// 'added', or why not: 'same' (the signed-in account), 'full', 'error'.
+async function addDrive(req, res, tokens, owner) {
+  const session = await getSession(req, res);
+  if (!owner || session.refreshToken !== owner) return 'error';
+  const main = await drive.accountEmail(await ensureFreshAccessToken(session));
+  const email = await drive.accountEmail(tokens.access_token);
+  if (email === main) return 'same';
+  const all = await slots(req, res);
+  const slot = all.find((s) => s.email === email) || all.find((s) => !s.refreshToken);
+  if (!slot) return 'full';
+  slot.email = email;
+  slot.refreshToken = tokens.refresh_token;
+  await slot.save();
+  return 'added';
+}
+
 router.get('/auth/callback', async (req, res) => {
   const { code, state, error } = req.query;
   const pending = typeof state === 'string' ? pendingStates.get(state) : null;
@@ -68,6 +98,12 @@ router.get('/auth/callback', async (req, res) => {
       // later than re-auth immediately, so fail loudly here rather than
       // storing a session that will 401 on first token refresh.
       res.redirect(withAuth(returnTo, 'error'));
+      return;
+    }
+    if (pending.addDrive) {
+      const url = new URL(returnTo);
+      url.searchParams.set('drive', await addDrive(req, res, tokens, pending.owner));
+      res.redirect(url.toString());
       return;
     }
     const session = await getSession(req, res);
@@ -91,6 +127,13 @@ router.post('/auth/logout', async (req, res) => {
   const session = await getSession(req, res);
   await revokeToken(session.refreshToken);
   session.destroy();
+  if ((await linkedDrives(req, res)).length) {
+    for (const slot of await slots(req, res)) {
+      if (!slot.refreshToken) continue;
+      await revokeToken(slot.refreshToken);
+      slot.destroy();
+    }
+  }
   res.json({ ok: true });
 });
 
