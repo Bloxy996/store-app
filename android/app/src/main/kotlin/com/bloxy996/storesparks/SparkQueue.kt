@@ -385,6 +385,7 @@ object SparkQueue {
             if (spark.getString("id") !in ids) rest.put(spark) else files(spark).forEach { File(it.getString("path")).delete() }
         }
         queuePrefs(context).edit().putString("queue", rest.toString()).commit()
+        prefs(context).edit().putBoolean("widgetNeedsRecentSync", true).apply()
         SparkWidgetProvider.renderAll(context)
     }
 
@@ -484,6 +485,10 @@ object SparkQueue {
             return false
         } finally {
             progress.edit().putBoolean("flushing", false).apply()
+            if (p.getBoolean("widgetNeedsRecentSync", false)) {
+                p.edit().remove("widgetNeedsRecentSync").apply()
+                SparkWidgetProvider.refresh(context)
+            }
         }
     }
 
