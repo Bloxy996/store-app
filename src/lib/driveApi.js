@@ -287,6 +287,9 @@ async function driveGetFileBlob(token, fileId) {
       const legacy = await proxyJson(await proxyGet(token, { action: 'getBlob', id: fileId }));
       return new Blob([bytesFromBase64(legacy.base64)], { type: legacy.mimeType });
     }
+    if (knownSize && first.size && Number(first.size) !== knownSize) {
+      throw new Error('Drive fetch failed (file changed while downloading)');
+    }
     const total = knownSize || Number(first.size) || first.bytes.length;
     const parts = new Array(Math.max(1, Math.ceil(total / chunkBytes)));
     parts[0] = first.bytes;
