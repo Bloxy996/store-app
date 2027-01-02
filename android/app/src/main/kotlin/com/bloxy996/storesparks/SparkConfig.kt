@@ -36,12 +36,14 @@ fun withAppUrl(open: (String) -> Unit) {
 // The server a link may point the queue at must be reached over this.
 const val SPARK_API_SCHEME = "https://"
 
-// The native floating panel as its own small window: what the widget, the
+// The native floating panel as its own small window: what the widget's add button, the
 // tile and the launcher screen open. (The bubble shows the same panel as
 // an overlay instead, see SparkAccessibilityService.)
 fun Context.panelIntent(): Intent =
     Intent(this, SparkPanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 // The web capture sheet (Chrome).
-fun Context.captureIntent(): Intent =
-    Intent(this, SparkCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+fun Context.captureIntent(mode: String? = null): Intent =
+    Intent(this, SparkCaptureActivity::class.java)
+        .putExtra("sheetMode", mode)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

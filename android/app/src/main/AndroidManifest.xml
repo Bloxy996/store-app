@@ -53,7 +53,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- The native floating panel as a window (widget, tile, launcher). -->
+        <!-- The native floating panel as a window (widget add button, tile, launcher). -->
         <activity
             android:name=".SparkPanelActivity"
             android:exported="false"

@@ -27,7 +27,7 @@ function leave(host) {
 }
 
 function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getBody, onSubmit, suggestSimilar, saveSparks, deleteSpark }) {
-  const [mode, setMode] = useState('add'); // 'add' | 'find'
+  const [mode, setMode] = useState(new URLSearchParams(window.location.search).get('mode') === 'find' ? 'find' : 'add'); // 'add' | 'find'
   const [shared, setShared] = useState(null);
   useEffect(() => {
     if (SHARED_SCREENSHOT) takeShared().then(setShared, () => {});

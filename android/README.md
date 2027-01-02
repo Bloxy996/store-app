@@ -37,9 +37,22 @@ store directory.
 
 ## 1. The widget
 
-Long-press your home screen → Widgets → Store Sparks. Tap it, it opens the
-sheet. `SparkWidgetProvider.kt`. It looks like an "Add a spark…" bar, but
-Android widgets can't hold a text field, so typing happens in the sheet.
+Long-press your home screen → Widgets → Store Sparks. The resizable widget
+(`SparkWidgetProvider.kt`) shows the newest sparks, including ones still in
+the phone's send queue, with their category, age, media count and
+waiting/sending/failed state. **+** opens the native capture panel, ↻ reads
+the store again, and tapping a spark opens the web sheet's Find/edit view.
+Its **Tasks** and **Notes** buttons show the shared open-task and
+special-note counts and open those sections of the launcher screen.
+
+Android widgets can't hold a text field or run a network request in their
+render pass, so the visible rows are a read-through cache. `SparkWidgetSync.kt`
+refreshes them from `/api/sparks/recent`, `/api/tasks` and
+`/api/special-notes` when the widget is added, every 30 minutes, after a
+sync/change in the app, or when ↻ is tapped. Offline it keeps the last good
+rows and says so. The server reads both `spark.txt` and the newest
+`spark-inbox-*.txt` files for `/api/sparks/recent`, so a just-sent phone
+capture appears before the web app has folded it into the main list.
 
 ## 2. The Quick Settings tile
 

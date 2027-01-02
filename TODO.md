@@ -39,14 +39,6 @@ A task lives in exactly one section; verified tasks are deleted.
   filtering by scope/project and enough ordering or grouping to make the
   view useful rather than a raw search result.
 
-- **Sparks widget on the Home page.** Turn Home into a configurable
-  widget area. Its first new widget should capture sparks inline (text
-  first, with the media actions that fit the Home page) and show recent
-  or untriaged sparks; the existing shared tasks and special notes
-  should become widgets alongside it, with room for recent files and
-  project shortcuts. Keep the layout lightweight on phones and decide
-  the exact first widget set while implementing it.
-
 ## Pending
 
 _(none)_

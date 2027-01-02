@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Store Sparks</string>
-    <string name="widget_label">Add a spark…</string>
-    <string name="widget_description">Tap to add a spark in a floating panel over any app.</string>
+    <string name="widget_description">Recent sparks with quick capture, shared tasks and special notes.</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_add">Add spark</string>
+    <string name="widget_tasks">Tasks</string>
+    <string name="widget_notes">Notes</string>
+    <string name="widget_syncing">Syncing…</string>
+    <string name="widget_empty">No sparks yet — tap + to capture one</string>
+    <plurals name="widget_tasks_count">
+        <item quantity="one">%d open</item>
+        <item quantity="other">%d open</item>
+    </plurals>
+    <plurals name="widget_notes_count">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
     <string name="tile_label">Add spark</string>
     <string name="open_full_app">Open full app</string>
     <string name="main_intro">Capture sparks from anywhere. Link this phone once, turn on the floating bubble, then tap it over any app.</string>

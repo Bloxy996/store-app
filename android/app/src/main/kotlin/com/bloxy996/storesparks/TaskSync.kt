@@ -23,6 +23,7 @@ object TaskSync {
 
     private fun saveCache(context: Context, tasks: JSONArray) {
         SparkQueue.prefs(context).edit().putString("tasksCache", tasks.toString()).apply()
+        SparkWidgetProvider.renderAll(context)
     }
 
     fun load(context: Context, done: (JSONArray?, String?) -> Unit) {
