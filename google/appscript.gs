@@ -591,13 +591,24 @@ function handlePhone_(body) {
   if (!link) return phoneResult_(401, { error: 'Not linked' });
   try {
     const payload = phonePayload_(body);
-    switch (body.path) {
+    const rawPath = String(body.path || '');
+    const queryText = rawPath.includes('?') ? rawPath.slice(rawPath.indexOf('?') + 1) : '';
+    const path = rawPath.split('?')[0];
+    const query = {};
+    queryText.split('&').forEach((part) => {
+      if (!part) return;
+      const bits = part.split('=');
+      query[decodeURIComponent(bits[0])] = decodeURIComponent(bits.slice(1).join('=') || '');
+    });
+    switch (path) {
       case '/api/sparks/append':
         return phoneAppendSparks_(link, payload);
       case '/api/sparks/upload-session':
         return phoneSparkUploadSession_(link, payload);
       case '/api/sparks/categories':
         return phoneSparkCategories_(link);
+      case '/api/sparks/recent':
+        return phoneRecentSparks_(link, Number(query.limit));
       case '/api/tasks':
         return phoneResult_(200, { tasks: visibleTasks_(readTasksPhone_(link).tasks) });
       case '/api/tasks/mutate':
@@ -720,6 +731,76 @@ function phoneSparkCategories_(link) {
   });
   const categories = Object.keys(latest).sort((a, b) => latest[b] - latest[a]);
   return phoneResult_(200, { categories });
+}
+
+
+function parseSparkLinesPhone_(raw) {
+  if (!raw) return [];
+  return String(raw).split('\n').map((line) => line.replace(/\r$/, '')).filter((line) => line.trim()).map((line) => {
+    const parts = line.split('\t');
+    const rest = parts.slice(5);
+    const meta = {};
+    if (rest.length > 1 && rest[0] && rest[0].indexOf('~') === 0) {
+      rest.shift().slice(1).split(';').forEach((pair) => {
+        const at = pair.indexOf('=');
+        if (at > 0) meta[pair.slice(0, at)] = pair.slice(at + 1);
+      });
+    }
+    const ids = (text) => String(text || '').split(',').map((one) => one.trim()).filter(Boolean);
+    return {
+      id: parts[0] || '',
+      createdAt: Number(parts[1]) || 0,
+      category: parts[2] || '',
+      linkedFileIds: ids(parts[3]),
+      imageFileIds: ids(parts[4]),
+      audioFileIds: ids(meta.a),
+      videoFileIds: ids(meta.v),
+      tags: cleanPhoneTags_(String(meta.t || '').split(',')),
+      untriaged: meta.u === '1',
+      text: rest.join('\t')
+    };
+  });
+}
+
+function sparkMediaKindPhone_(spark) {
+  if ((spark.videoFileIds || []).length) return 'video';
+  if ((spark.audioFileIds || []).length) return 'audio';
+  if ((spark.imageFileIds || []).length) return 'image';
+  return '';
+}
+
+// The widget's recent rows mirror server/src/routes/sparks.js: spark.txt
+// plus the newest not-yet-folded phone inbox files, with attachment ids
+// reduced to a kind and count before they leave the script.
+function phoneRecentSparks_(link, limit) {
+  limit = Math.max(1, Math.min(30, Math.floor(Number(limit) || 12)));
+  const inboxFiles = listStoreFiles_([link.f])
+    .filter((file) => file.name && file.name.indexOf(SPARK_INBOX_PREFIX) === 0 && file.name.slice(-4) === '.txt')
+    .sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')))
+    .slice(0, 20);
+  const bodies = [DriveApp.getFileById(link.s).getBlob().getDataAsString('UTF-8')].concat(
+    inboxFiles.map((file) => DriveApp.getFileById(file.id).getBlob().getDataAsString('UTF-8'))
+  );
+  const seen = {};
+  const sparks = [];
+  bodies.forEach((body) => parseSparkLinesPhone_(body).forEach((spark) => {
+    if (!spark.id || seen[spark.id]) return;
+    seen[spark.id] = true;
+    sparks.push(spark);
+  }));
+  sparks.sort((a, b) => b.createdAt - a.createdAt);
+  return phoneResult_(200, {
+    sparks: sparks.slice(0, limit).map((spark) => ({
+      id: spark.id,
+      createdAt: spark.createdAt,
+      category: spark.category,
+      text: spark.text,
+      tags: spark.tags || [],
+      untriaged: !!spark.untriaged,
+      mediaKind: sparkMediaKindPhone_(spark),
+      mediaCount: (spark.imageFileIds || []).length + (spark.audioFileIds || []).length + (spark.videoFileIds || []).length
+    }))
+  });
 }
 
 // ---------------------------------------------------------------------------

@@ -253,6 +253,13 @@ test('phone keys need no master secret and append media sparks as inbox files', 
   assert.ok(inbox);
   assert.match(inbox.content, /spark-one\t10\tinbox\/media\t\timagexxxxx/);
   assert.match(inbox.content, /~u=1;t=tag;a=audioxxxxx;v=videoxxxxx/);
+
+  const recent = post(context, { action: 'phone', key: linked.key, method: 'GET', path: '/api/sparks/recent?limit=8' });
+  assert.equal(recent.status, 200);
+  assert.equal(recent.body.sparks[0].id, 'spark-one');
+  assert.equal(recent.body.sparks[0].mediaKind, 'video');
+  assert.equal(recent.body.sparks[0].mediaCount, 3);
+  assert.equal(recent.body.sparks[0].mediaFileIds, undefined);
 });
 
 test('phone task mutations create the shared task file without the master secret', () => {
