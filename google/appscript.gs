@@ -1031,7 +1031,8 @@ function noteListPhone_(link, data) {
   const byId = {};
   offlineMirrorNotesPhone_(data).filter((note) => isNoteNamePhone_(note.name)).forEach((note) => {
     try {
-      if (isWithinVaultPhone_(link, note.id)) byId[note.id] = { id: note.id, name: note.name, bookmark: false, offline: true };
+      const meta = getMetadata_(note.id);
+      if (!meta.trashed && isWithinVaultPhone_(link, note.id)) byId[note.id] = { id: note.id, name: note.name, bookmark: false, offline: true };
     } catch (err) {
       // Missing/trashed mirror rows drop out with the note.
     }
@@ -1039,7 +1040,7 @@ function noteListPhone_(link, data) {
   bookmarkedIdsPhone_(data).forEach((id) => {
     try {
       const meta = getMetadata_(id);
-      if (!isNoteNamePhone_(meta.name) || !isWithinVaultPhone_(link, id)) return;
+      if (meta.trashed || !isNoteNamePhone_(meta.name) || !isWithinVaultPhone_(link, id)) return;
       const existing = byId[id] || { id };
       byId[id] = { id, name: meta.name || existing.name || 'Untitled.md', bookmark: true, offline: !!existing.offline };
     } catch (err) {
@@ -1055,7 +1056,7 @@ function requireSpecialIdPhone_(link, id) {
   bookmarkedIdsPhone_(data).forEach((noteId) => { ids[noteId] = true; });
   offlineMirrorNotesPhone_(data).forEach((note) => { ids[note.id] = true; });
   const meta = getMetadata_(id);
-  if (!ids[id] || !isNoteNamePhone_(meta.name) || !isWithinVaultPhone_(link, id)) {
+  if (!ids[id] || meta.trashed || !isNoteNamePhone_(meta.name) || !isWithinVaultPhone_(link, id)) {
     const err = new Error('Not a special note');
     err.status = 404;
     throw err;
