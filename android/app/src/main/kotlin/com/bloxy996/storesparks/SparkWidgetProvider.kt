@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import java.util.UUID
 import org.json.JSONArray
 
 // The home-screen widget. RemoteViews cannot host a text field, so the
@@ -28,7 +29,7 @@ class SparkWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) refresh(context)
+        if (intent.action == ACTION_REFRESH && intent.getStringExtra(EXTRA_REFRESH_TOKEN) == refreshToken(context)) refresh(context)
     }
 
     private data class WidgetSpark(
@@ -44,7 +45,22 @@ class SparkWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.bloxy996.storesparks.widget.REFRESH"
+        private const val EXTRA_REFRESH_TOKEN = "refreshToken"
         private const val ROW_COUNT = 6
+
+        // The widget receiver is exported for the launcher's system update
+        // broadcasts, so its refresh action carries a phone-private token.
+        // Another installed app cannot read it and therefore cannot use the
+        // exported receiver to make the linked phone sync on demand.
+        @Synchronized
+        private fun refreshToken(context: Context): String {
+            val prefs = SparkQueue.prefs(context)
+            val saved = prefs.getString("widgetRefreshToken", null)
+            if (!saved.isNullOrEmpty()) return saved
+            val token = UUID.randomUUID().toString()
+            prefs.edit().putString("widgetRefreshToken", token).apply()
+            return token
+        }
 
         fun refresh(context: Context) = SparkWidgetSync.refresh(context)
 
@@ -68,7 +84,9 @@ class SparkWidgetProvider : AppWidgetProvider() {
             val refreshIntent = PendingIntent.getBroadcast(
                 context,
                 11,
-                Intent(context, SparkWidgetProvider::class.java).setAction(ACTION_REFRESH),
+                Intent(context, SparkWidgetProvider::class.java)
+                    .setAction(ACTION_REFRESH)
+                    .putExtra(EXTRA_REFRESH_TOKEN, refreshToken(context)),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_refresh, refreshIntent)
