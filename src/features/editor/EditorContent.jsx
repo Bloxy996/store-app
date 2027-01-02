@@ -7,6 +7,7 @@ import { SparkFileMentions } from '../sparks/SparkFileMentions.jsx';
 import { CodeMirrorNoteEditor } from './CodeMirrorNoteEditor.jsx';
 import { NoteTitleField } from './NoteTitleField.jsx';
 import { parseFrontmatter } from '../../lib/markdownParse.js';
+import { toggleMarkdownTask } from '../../lib/noteTasks.js';
 import { renderMarkdownBlocks } from '../../lib/markdownRender.jsx';
 
 // Code-split: most sessions spend their whole time in plain markdown notes
@@ -24,6 +25,7 @@ const HomeView = lazy(() => import('../projects/HomeView.jsx').then((m) => ({ de
 const CodexView = lazy(() => import('../codex/CodexView.jsx').then((m) => ({ default: m.CodexView })));
 const ChatView = lazy(() => import('../chat/ChatView.jsx').then((m) => ({ default: m.ChatView })));
 const SettingsView = lazy(() => import('../settings/SettingsView.jsx').then((m) => ({ default: m.SettingsView })));
+const NoteTasksView = lazy(() => import('../tasks/NoteTasksView.jsx').then((m) => ({ default: m.NoteTasksView })));
 const SparksPanel = lazy(() => import('../sparks/SparksPanel.jsx').then((m) => ({ default: m.SparksPanel })));
 const ImageUtilityView = lazy(() => import('../imageutil/ImageUtilityView.jsx').then((m) => ({ default: m.ImageUtilityView })));
 const AssetLibraryView = lazy(() => import('../assetlib/AssetLibraryView.jsx').then((m) => ({ default: m.AssetLibraryView })));
@@ -246,6 +248,14 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     );
   }
 
+  if (file.kind === 'notetasks') {
+    return (
+      <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
+        <NoteTasksView {...handlers.noteTasksPage} />
+      </Suspense>
+    );
+  }
+
   if (file.kind === 'settings') {
     return (
       <Suspense fallback={<div className="note-loading-bar" aria-hidden="true" />}>
@@ -304,7 +314,13 @@ function EditorContent({ file, content, onChange, linkIndex, phantomRecords, han
     const prefixLen = content.length - body.length;
     onChange(content.slice(0, prefixLen) + newBody);
   };
-  const readingHandlers = { ...handlers, onMutateBlock, getBody };
+  const onToggleTask = (lineIndex) => {
+    if (lineIndex == null) return;
+    const prefix = content.slice(0, content.length - body.length);
+    const frontmatterLines = prefix ? prefix.split('\n').length - 1 : 0;
+    onChange(toggleMarkdownTask(content, lineIndex + frontmatterLines));
+  };
+  const readingHandlers = { ...handlers, onMutateBlock, onToggleTask, getBody };
 
   return (
     <div className="editor-panes">
