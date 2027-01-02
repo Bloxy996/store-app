@@ -35,7 +35,7 @@ _(none)_
 
 ## Verify
 
-- **Apps Script mode with every feature.** (162 Node tests passed,
+- **Apps Script mode with every feature.** (165 Node tests passed,
   including mocked Apps Script proxy/phone routes; production web build
   passed; Android `assembleDebug` passed. Not tried against a real
   Apps Script deployment, Google Drive or Android device.)
