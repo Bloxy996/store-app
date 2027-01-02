@@ -281,7 +281,7 @@ const clearSharedMark = (accessToken, id, email) =>
   driveJson(accessToken, fileUrl(id, 'fields=id'), 'Drive folder update failed', 'PATCH', { properties: { [sharedKey(email)]: null } });
 
 async function listFoldersWith(accessToken, key) {
-  const q = encodeURIComponent(`properties has { key='${key}' and value='1' } and trashed = false`);
+  const q = encodeURIComponent(`properties has { key='${key.replace(/['\\]/g, '\\$&')}' and value='1' } and trashed = false`);
   const url = `${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('nextPageToken,files(id,properties)')}&pageSize=1000&${DRIVE_ALL_DRIVES}`;
   const files = [];
   let page = '';
