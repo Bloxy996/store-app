@@ -558,7 +558,7 @@ export default function App() {
           setBuffers((prev) => (prev[fileId] ? { ...prev, [fileId]: { ...prev[fileId], saving: false } } : prev));
           return;
         }
-        if (buf && buf.modifiedTime !== undefined) {
+        if (buf && buf.baseContent !== undefined) {
           const isNote = sync.filesMeta.find((f) => f.id === fileId)?.kind === 'note';
           const r = await checkSaveConflict({ token, fileId, buf, value, isNote });
           // Typed more during the check — a newer save is already queued; this one is stale.
@@ -813,16 +813,49 @@ export default function App() {
     (task) => {
       const run = async () => {
         const buf = buffersRef.current[task.fileId];
-        let current = buf && !buf.loading && !buf.loadError ? buf.content : vaultIndex.getBody(task.fileId);
-        if (!current && token) current = await driveGetFileContent(token, task.fileId);
-        const next = toggleMarkdownTask(current, task.lineIndex);
+        if (buf?.dirty) throw new Error('the note has unsaved changes open in the editor; save it first');
+        if (offline.offlineFileIds.has(task.fileId) && (await offline.hasOfflineDirtyContent(task.fileId))) {
+          throw new Error('the note has unsynced offline changes; sync them first');
+        }
+        let current;
+        if (buf && !buf.loading && !buf.loadError) {
+          current = buf.content;
+        } else if (token) {
+          // A closed note is read fresh, never from the vault index (which can
+          // lag Drive), and seeded as a clean base so saveNow's conflict check
+          // still runs. modifiedTime is deliberately unknown: conflict.js then
+          // compares content instead of trusting a stale timestamp pair.
+          current = await driveGetFileContent(token, task.fileId);
+          vaultIndex.updateBody(task.fileId, current);
+          if (!buffersRef.current[task.fileId]) {
+            const seeded = { content: current, baseContent: current, dirty: false, saving: false, loading: false };
+            buffersRef.current = { ...buffersRef.current, [task.fileId]: seeded };
+            setBuffers((prev) => (prev[task.fileId] ? prev : { ...prev, [task.fileId]: seeded }));
+          }
+        } else {
+          current = offline.offlineFileIds.has(task.fileId) ? await offline.getOfflineContent(task.fileId) : vaultIndex.getBody(task.fileId);
+        }
+        // The click's row can be stale by the time a fresh note body arrives.
+        // Never flip whichever checkbox happens to occupy its old line now;
+        // when it moved or vanished, refuse and let the refreshed index retry.
+        const latestBuf = buffersRef.current[task.fileId];
+        if (latestBuf?.dirty) throw new Error('the note has unsaved changes open in the editor; save it first');
+        if (latestBuf && !latestBuf.loading && !latestBuf.loadError) current = latestBuf.content;
+        const parsed = parseNoteTasks(current);
+        const sameTask = (candidate) => candidate && candidate.text === task.text && candidate.checked === task.checked;
+        const lineIndex = task.lineIndex;
+        if (!sameTask(parsed.find((candidate) => candidate.lineIndex === lineIndex))) {
+          vaultIndex.updateBody(task.fileId, current);
+          throw new Error('the note changed since this task list was built; try again');
+        }
+        const next = toggleMarkdownTask(current, lineIndex);
         if (next !== current) await writeNoteText(task.fileId, next);
       };
       const queued = (noteTaskWrites.current.get(task.fileId) || Promise.resolve()).catch(() => {}).then(run);
       noteTaskWrites.current.set(task.fileId, queued);
       return queued;
     },
-    [token, vaultIndex.getBody, writeNoteText]
+    [token, vaultIndex, offline, writeNoteText]
   );
 
   const noteTasksPage = useMemo(

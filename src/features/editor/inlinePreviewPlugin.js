@@ -17,7 +17,7 @@ import { scanDelimitedBlocks } from './delimitedBlocks.js';
 // Ordered markers accept both `1.`/`1)` and zero-padded forms like `01)`
 // (any run of digits); lettered markers accept `a)`/`A.` etc.
 function listPrefixLen(text) {
-  const task = /^(\s*[-*+]\s+\[(?: |x|X)\]\s*)/.exec(text);
+  const task = /^(\s*[-*+]\s+\[(?: |x|X)\](?:\s+|$))/.exec(text);
   if (task) return task[1].length;
   const ordered = /^(\s*\d+[.)]\s+)/.exec(text);
   if (ordered) return ordered[1].length;
