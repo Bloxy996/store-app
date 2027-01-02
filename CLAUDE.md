@@ -167,6 +167,7 @@ that way.
 | Frontmatter schema (device-local properties) | `lib/frontmatterSchema.js` |
 | Note types (one list for Codex and `type:` autocomplete, in `.store/workspace.json`) | `lib/workspace.js` kinds; folded into the schema by `schemaWithNoteTypes` |
 | Writing one frontmatter property | `lib/markdownParse.js`'s `setFrontmatterProperty` |
+| Note checkbox tasks (`- [ ]` parsing/flipping) | `lib/noteTasks.js` (reading view, editor clicks, TASK queries and the Note tasks page) |
 | Three-way text merge for sync conflicts | `lib/merge3.js` (used by `lib/conflict.js`) |
 | Projects / General / Drafts scope (Drafts: unfinished write-ups in an app-managed `.drafts/` folder at the vault root, made on first use; its scope id is `drafts`) | `lib/workspace.js` + `hooks/useWorkspace.js` |
 | Spark line format, categories | `lib/sparkStore.js` |

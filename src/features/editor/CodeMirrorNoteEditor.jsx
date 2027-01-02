@@ -11,6 +11,7 @@ import { frontmatterCompletionSource } from './frontmatterCompletion.js';
 import { buildInlinePreviewPlugin } from './inlinePreviewPlugin.js';
 import { slashCommandSource } from './slashCommands.js';
 import { wikilinkTagCompletionSource } from './wikilinkCompletion.js';
+import { taskCheckboxSpan } from '../../lib/noteTasks.js';
 
 
 // ---------------------------------------------------------------------------
@@ -78,6 +79,20 @@ function CodeMirrorNoteEditor({ fileId, content, onChange, linkIndex, phantomRec
           ...historyKeymap
         ]),
         markdownEditing(),
+        EditorView.domEventHandlers({
+          mousedown: (event, view) => {
+            if (event.button !== 0) return false;
+            const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (pos == null) return false;
+            const line = view.state.doc.lineAt(pos);
+            const span = taskCheckboxSpan(line.text);
+            if (!span || pos < line.from + span.from || pos > line.from + span.to) return false;
+            event.preventDefault();
+            const at = line.from + span.from + 1;
+            view.dispatch({ changes: { from: at, to: at + 1, insert: span.checked ? ' ' : 'x' } });
+            return true;
+          }
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             const text = update.state.doc.toString();

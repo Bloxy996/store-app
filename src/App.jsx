@@ -6,7 +6,7 @@ import { ResizeHandle } from './components/ResizeHandle.jsx';
 import { StatusBar } from './components/StatusBar.jsx';
 import { useAppUpdate } from './hooks/useAppUpdate.js';
 import { useClaudeUsageAlerts } from './hooks/useClaudeUsageAlerts.js';
-import { IconAudio, IconBook, IconHome, IconTimeline, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconImage, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight } from './components/icons.jsx';
+import { IconAudio, IconBook, IconHome, IconTimeline, IconLibrary, IconListTree, IconCanvasKind, IconDatabase, IconEye, IconFilePlus, IconFolder, IconFolderPlus, IconGraph, IconHelp, IconImage, IconLogOut, IconPanelLeft, IconRefresh, IconSearch, IconSettings, IconSplitHorizontal, IconSplitVertical, IconStar, IconTag, IconVectorKind, IconX, IconZap, IconMessage, IconPanelRight, IconCheckSquare } from './components/icons.jsx';
 import { useAccentColor } from './features/accent/accentColor.js';
 import { useThemeMode } from './features/theme/themeMode.js';
 import { BookmarksPanel } from './features/bookmarks/BookmarksPanel.jsx';
@@ -17,7 +17,7 @@ import { GRAPH_PANE_FILE, GRAPH_PANE_FILE_ID } from './features/graph/graphPaneF
 import { ASSET_LIBRARY_FILE, ASSET_LIBRARY_FILE_ID } from './features/assetlib/assetLibraryPaneFile.js';
 import { newId } from './features/diagram/useDiagram.js';
 import { BUILT_IN_TIMELINE, emptyTimeline, mergeTimelines, parseTimeline } from './features/timeline/timelineState.js';
-import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, IMAGE_UTILITY_FILE, IMAGE_UTILITY_FILE_ID, SEGMENTS_FILE, SEGMENTS_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID } from './features/projects/workspacePaneFiles.js';
+import { CHAT_FILE, CHAT_FILE_ID, CODEX_FILE, CODEX_FILE_ID, HOME_FILE, HOME_FILE_ID, IMAGE_UTILITY_FILE, IMAGE_UTILITY_FILE_ID, SEGMENTS_FILE, SEGMENTS_FILE_ID, SETTINGS_FILE, SETTINGS_FILE_ID, SPARKS_FILE, SPARKS_FILE_ID, TIMELINE_FILE, TIMELINE_FILE_ID, NOTE_TASKS_FILE, NOTE_TASKS_FILE_ID } from './features/projects/workspacePaneFiles.js';
 import { ScopeSwitcher } from './features/projects/ScopeSwitcher.jsx';
 import { useWorkspace } from './hooks/useWorkspace.js';
 import { CODEX_FOLDER_NAME, DRAFTS_FOLDER_NAME, DRAFTS_SCOPE, GENERAL_SCOPE, PROJECTS_FOLDER_NAME, buildScope, cleanKinds, cleanWords, codexEntryTemplate, codexKindsFor } from './lib/workspace.js';
@@ -71,6 +71,7 @@ import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileConte
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { extractTags, removeFrontmatterProperty, setFrontmatterProperty } from './lib/markdownParse.js';
+import { parseNoteTasks, toggleMarkdownTask } from './lib/noteTasks.js';
 import { moveTabInTree, moveTabToSplit, restorePaneTree, sortPinnedFirst, collectLeaves, findLeaf, getFirstLeaf, makeLeaf, makeTab, removeLeafFromTree, splitLeafInTree, updateLeaf, updateSplitSizes } from './lib/paneTree.js';
 import { buildPagesIndex } from './lib/queryEngine.js';
 import { STORE_META, classifyKind, extensionForKind, fileExtension, opensInEditorPane } from './lib/vaultConfig.js';
@@ -89,7 +90,7 @@ const SCOPE_STORAGE_PREFIX = 'store_scope_';
 const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
-const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID, SEGMENTS_FILE_ID, IMAGE_UTILITY_FILE_ID]);
+const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID, SEGMENTS_FILE_ID, IMAGE_UTILITY_FILE_ID, NOTE_TASKS_FILE_ID]);
 const LocalSegmentsView = lazy(() => import('./features/song/SegmentsView.jsx').then((m) => ({ default: m.SegmentsView })));
 const DIAGRAM_SKELETONS = {
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
@@ -399,6 +400,7 @@ export default function App() {
     map.set(TIMELINE_FILE_ID, TIMELINE_FILE);
     map.set(SEGMENTS_FILE_ID, SEGMENTS_FILE);
     map.set(IMAGE_UTILITY_FILE_ID, IMAGE_UTILITY_FILE);
+    map.set(NOTE_TASKS_FILE_ID, NOTE_TASKS_FILE);
     return map;
   }, [sync.filesMeta, sync.internalFiles]);
   filesByIdRef.current = filesById;
@@ -728,6 +730,7 @@ export default function App() {
   // Sets one frontmatter property of a note from outside the editor (the
   // Codex table). Throws when the note has unsaved edits or the save fails.
   const propertyWrites = useRef(new Map()); // fileId -> the last queued write, so two cell edits of one note run in turn
+  const noteTaskWrites = useRef(new Map()); // same serialization for checkbox flips from the Tasks page/query blocks
   const setNoteProperty = useCallback(
     (fileId, key, value) => {
       const run = async () => {
@@ -777,6 +780,62 @@ export default function App() {
       linkIndex: { ...sync.linkIndex, records: missingDrafts ? [] : sync.linkIndex.records.filter((r) => selected.fileIds.has(r.id)) }
     };
   }, [allSpaceNames, folder, scope.id, sync.foldersMeta, sync.filesMeta, sync.linkIndex, workspaceStore.workspace.timelines]);
+
+  // Checkbox tasks inside notes, across General, Drafts and every project.
+  // Each space gets its own buildScope pass because a file's scope is a
+  // property of the workspace folders, not of the file itself.
+  const noteTaskRows = useMemo(() => {
+    const spaces = allSpaceNames.map((space) => {
+      const selected = buildScope(space.id, folder, sync.foldersMeta, sync.filesMeta);
+      const emptyDrafts = space.id === DRAFTS_SCOPE && !selected.draftsRootId;
+      return { ...space, fileIds: emptyDrafts ? new Set() : selected.fileIds };
+    });
+    const rows = [];
+    sync.filesMeta.forEach((file) => {
+      if (file.kind !== 'note') return;
+      const owner = spaces.find((space) => space.fileIds.has(file.id));
+      if (!owner) return;
+      parseNoteTasks(vaultIndex.getBody(file.id)).forEach((task) => {
+        rows.push({
+          ...task,
+          fileId: file.id,
+          fileName: file.name.replace(/\.md$/i, ''),
+          scopeId: owner.id,
+          scopeName: owner.name
+        });
+      });
+    });
+    return rows.sort((a, b) => a.fileName.localeCompare(b.fileName) || a.lineIndex - b.lineIndex);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allSpaceNames, folder, sync.foldersMeta, sync.filesMeta, vaultIndex.getBody, vaultIndex.version]);
+
+  const toggleNoteTask = useCallback(
+    (task) => {
+      const run = async () => {
+        const buf = buffersRef.current[task.fileId];
+        let current = buf && !buf.loading && !buf.loadError ? buf.content : vaultIndex.getBody(task.fileId);
+        if (!current && token) current = await driveGetFileContent(token, task.fileId);
+        const next = toggleMarkdownTask(current, task.lineIndex);
+        if (next !== current) await writeNoteText(task.fileId, next);
+      };
+      const queued = (noteTaskWrites.current.get(task.fileId) || Promise.resolve()).catch(() => {}).then(run);
+      noteTaskWrites.current.set(task.fileId, queued);
+      return queued;
+    },
+    [token, vaultIndex.getBody, writeNoteText]
+  );
+
+  const noteTasksPage = useMemo(
+    () => ({
+      spaces: allSpaceNames,
+      tasks: noteTaskRows,
+      indexing: vaultIndex,
+      ensureIndexed: vaultIndex.ensureIndexed,
+      onOpenNote: (id) => openFileInPane(activePaneId, id),
+      onToggleTask: toggleNoteTask
+    }),
+    [allSpaceNames, noteTaskRows, vaultIndex, toggleNoteTask, openFileInPane, activePaneId]
+  );
 
   const applyCompiledChanges = useCallback(
     async (xmlTextOrParsed) => {
@@ -2526,7 +2585,9 @@ export default function App() {
         setSparkTagRequest(request);
         openFileInPane(activePaneId, SPARKS_FILE_ID);
       },
+      onToggleNoteTask: toggleNoteTask,
       taskList,
+      noteTasksPage,
       sparksPage,
       imageUtility,
       chatPage,
@@ -2563,6 +2624,8 @@ export default function App() {
       getOpenContent,
       sparks.sparksByFileId,
       taskList,
+      noteTasksPage,
+      toggleNoteTask,
       sparksPage,
       imageUtility,
       chatPage,
@@ -2595,6 +2658,7 @@ export default function App() {
       { id: 'open-segments', label: 'Open Music segments', icon: <IconAudio size={15} />, run: () => openFileInPane(activePaneId, SEGMENTS_FILE_ID) },
       { id: 'new-song', label: 'Create new song (MIDI editor)', icon: <IconAudio size={15} />, run: () => handleCreateDiagramIn(scope.rootId, 'song') },
       { id: 'open-home', label: 'Open Home and projects', icon: <IconHome size={15} />, run: () => openFileInPane(activePaneId, HOME_FILE_ID) },
+      { id: 'open-note-tasks', label: 'Open note tasks', icon: <IconCheckSquare size={15} />, run: () => openFileInPane(activePaneId, NOTE_TASKS_FILE_ID) },
       { id: 'open-chat', label: 'Open Chat (ask your store)', icon: <IconMessage size={15} />, run: () => openFileInPane(activePaneId, CHAT_FILE_ID) },
       { id: 'open-sparks', label: 'Open Sparks', icon: <IconZap size={15} />, run: () => openFileInPane(activePaneId, SPARKS_FILE_ID) },
       { id: 'open-image-utility', label: 'Open image utility', icon: <IconImage size={15} />, run: () => openFileInPane(activePaneId, IMAGE_UTILITY_FILE_ID) },
@@ -2727,6 +2791,10 @@ export default function App() {
           onOpenGraph={() => openGraphInPane()}
           onOpenAssetLibrary={() => {
             openFileInPane(activePaneId, ASSET_LIBRARY_FILE_ID);
+            setMobileDockOpen(false);
+          }}
+          onOpenNoteTasks={() => {
+            openFileInPane(activePaneId, NOTE_TASKS_FILE_ID);
             setMobileDockOpen(false);
           }}
           onOpenHome={() => {
