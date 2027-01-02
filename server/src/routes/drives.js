@@ -75,6 +75,7 @@ router.delete('/api/drives/:email', requireAuth, async (req, res) => {
       if (slot.email !== req.params.email) continue;
       for (const f of await drive.listSharedFolders(req.accessToken, slot.email)) {
         await drive.unshare(req.accessToken, f.id, slot.email);
+        await drive.clearSharedMark(req.accessToken, f.id, slot.email);
         if (f.properties?.storeDrive === slot.email) await drive.setFolderAssignment(req.accessToken, f.id, null);
       }
       slot.destroy();

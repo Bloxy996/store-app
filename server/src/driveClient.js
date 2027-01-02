@@ -276,6 +276,10 @@ const setFolderAssignment = (accessToken, id, drive) =>
     properties: { storeDrive: drive, storeAssigned: drive && '1', ...(drive && drive !== 'main' && { [sharedKey(drive)]: '1' }) }
   });
 
+// Other collaborators can read properties: don't keep a removed address.
+const clearSharedMark = (accessToken, id, email) =>
+  driveJson(accessToken, fileUrl(id, 'fields=id'), 'Drive folder update failed', 'PATCH', { properties: { [sharedKey(email)]: null } });
+
 async function listFoldersWith(accessToken, key) {
   const q = encodeURIComponent(`properties has { key='${key}' and value='1' } and trashed = false`);
   const url = `${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('nextPageToken,files(id,properties)')}&pageSize=1000&${DRIVE_ALL_DRIVES}`;
@@ -325,6 +329,7 @@ export {
   setFolderAssignment,
   listAssignedFolders,
   listSharedFolders,
+  clearSharedMark,
   unshare,
   shareWith,
   transferOwnership,
