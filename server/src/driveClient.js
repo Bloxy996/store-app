@@ -270,13 +270,24 @@ const getOwnership = (accessToken, id) => driveJson(accessToken, fileUrl(id, 'fi
 // A null value removes a property.
 const setFolderAssignment = (accessToken, id, drive) =>
   driveJson(accessToken, fileUrl(id, 'fields=id'), 'Drive folder update failed', 'PATCH', {
-    properties: { storeDrive: drive, storeAssigned: drive && '1' }
+    // storeShared stays, so removing a drive finds every folder it was given.
+    properties: { storeDrive: drive, storeAssigned: drive && '1', ...(drive && drive !== 'main' && { storeShared: '1' }) }
   });
 
-async function listAssignedFolders(accessToken) {
-  const q = encodeURIComponent("properties has { key='storeAssigned' and value='1' } and trashed = false");
-  const url = `${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('files(id,properties)')}&pageSize=1000&${DRIVE_ALL_DRIVES}`;
+async function listFoldersWith(accessToken, key) {
+  const q = encodeURIComponent(`properties has { key='${key}' and value='1' } and trashed = false`);
+  const url = `${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('nextPageToken,files(id,properties)')}&pageSize=1000&${DRIVE_ALL_DRIVES}`;
   return (await driveJson(accessToken, url, 'Drive folder list failed')).files || [];
+}
+const listAssignedFolders = (accessToken) => listFoldersWith(accessToken, 'storeAssigned');
+const listSharedFolders = (accessToken) => listFoldersWith(accessToken, 'storeShared');
+
+async function unshare(accessToken, id, email) {
+  const { permissions = [] } = await driveJson(accessToken, fileUrl(`${id}/permissions`, 'fields=permissions(id,emailAddress)'), 'Drive sharing read failed');
+  const found = permissions.find((p) => p.emailAddress?.toLowerCase() === email.toLowerCase());
+  if (!found) return;
+  const res = await fetch(fileUrl(`${id}/permissions/${found.id}`, ''), { method: 'DELETE', headers: authHeaders(accessToken) });
+  if (!res.ok) throw driveError(res, 'Drive unsharing failed');
 }
 
 const shareWith = (accessToken, id, email, extra = {}) =>
@@ -296,6 +307,8 @@ export {
   getOwnership,
   setFolderAssignment,
   listAssignedFolders,
+  listSharedFolders,
+  unshare,
   shareWith,
   transferOwnership,
   listFolderTree,
