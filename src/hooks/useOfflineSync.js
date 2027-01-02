@@ -24,6 +24,7 @@ function useOfflineSync(token, folder, sync) {
   useEffect(() => { refreshDirty(); }, [folder?.id, refreshDirty]);
 
   const getOfflineContent = useCallback(async (fileId) => (await idbGet(STORE_OFFLINE_NOTES, fileId))?.content ?? null, []);
+  const hasOfflineDirtyContent = useCallback(async (fileId) => !!(await idbGet(STORE_OFFLINE_NOTES, fileId))?.dirty, []);
   const setOfflineContent = useCallback(async (fileId, content, { dirty = false } = {}) => {
     const old = await idbGet(STORE_OFFLINE_NOTES, fileId);
     const file = sync.filesMeta.find((f) => f.id === fileId);
@@ -98,6 +99,6 @@ function useOfflineSync(token, folder, sync) {
     setPendingConflicts((old) => old.filter((c) => c.fileId !== fileId)); refreshDirty();
   }, [pendingConflicts, token, refreshCacheAfterSave, sync, refreshDirty]);
   useEffect(() => { if (isOnline && dirtyRows.length) reconcileNow().catch(() => {}); }, [isOnline]); // intentionally sync on reconnect
-  return { offlineRoots, offlineFileIds, offlineFolderIds, isOnline, toggleOfflineRoot, getOfflineContent, setOfflineContent, refreshCacheAfterSave, hasUnsyncedOfflineEdits: dirtyRows.length, pendingConflicts, reconcileNow, resolveConflict };
+  return { offlineRoots, offlineFileIds, offlineFolderIds, isOnline, toggleOfflineRoot, getOfflineContent, hasOfflineDirtyContent, setOfflineContent, refreshCacheAfterSave, hasUnsyncedOfflineEdits: dirtyRows.length, pendingConflicts, reconcileNow, resolveConflict };
 }
 export { useOfflineSync };

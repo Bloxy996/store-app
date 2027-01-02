@@ -10,7 +10,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 
 // ---------------------------------------------------------------------------
 // The web capture sheet (Find, edit, screenshots), reached from the
-// floating panel's More button. Invisible itself: it opens the PWA's
+// floating panel's More button and the home-screen widget's spark rows. Invisible itself: it opens the PWA's
 // capture form (`?embed=spark`) as a *partial Custom Tab* — a Chrome
 // bottom sheet drawn over whatever app you're in. A Custom Tab shares
 // Chrome's cookies and storage, so it's already signed in with your vault
@@ -92,6 +92,7 @@ class SparkCaptureActivity : Activity() {
         // startActivityForResult (or a bound session); launchUrl() would open
         // it full-screen. Results are unused — closing is handled in onResume.
         @Suppress("DEPRECATION")
-        startActivityForResult(tab.intent.setData(Uri.parse("$site?embed=spark")), 0)
+        val mode = if (intent.getStringExtra("sheetMode") == "find") "&mode=find" else ""
+        startActivityForResult(tab.intent.setData(Uri.parse("$site?embed=spark$mode")), 0)
     }
 }

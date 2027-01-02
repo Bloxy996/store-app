@@ -33,6 +33,7 @@ test('toggleMarkdownTask flips only the checkbox mark on the chosen line', () =>
   assert.equal(toggleMarkdownTask(text, 3), text);
   assert.equal(toggleMarkdownTask(text, 2, false), '# Plan\n- [ ] first\n- [ ] second\n');
   assert.equal(toggleMarkdownTask('- [ ]', 0), '- [x]');
+  assert.equal(toggleMarkdownTask('- [ ]\r\n- [x] second\r\n', 0), '- [x]\r\n- [x] second\r\n');
 });
 
 test('taskCheckboxSpan gives the clickable marker range', () => {

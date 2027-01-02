@@ -83,8 +83,10 @@ caching, or anything else that's a better fit there than in the browser.
   — use them for new UI instead of restating button/field CSS.
 - **Android companion:** `android/` — standalone Gradle project. Its
   accessibility service draws a floating bubble that opens a native
-  capture panel; the widget and Quick Settings tile open the same panel.
-  The panel queues sparks on the phone and posts them to the server
+  capture panel; the Quick Settings tile opens the same panel, while the
+  home-screen widget shows cached recent sparks plus task/special-note
+  quick actions and its add button opens the panel. The panel queues sparks
+  on the phone and posts them to the server
   (3.9, "Phone link"). The older Chrome sheet (`?embed=spark`) stays for
   Find, edit and image sparks. `deploy.yml` (builds `dist` on every push to `main` and publishes it to
   GitHub Pages, alongside the Vercel deploy; Pages' source must be
@@ -299,7 +301,8 @@ load/save outside the main sync loop. UI:
 sidebar panel: pseudo-file `__sparks__`, kind `sparks`, per 3.6; opened
 from the Home card, the activity bar or `handlers.onOpenSparks`, with
 its props in `handlers.sparksPage`) + `SparkCaptureForm.jsx`
-(capture — also behind the `#/spark-quick-add` deep link, and
+(capture — also a configurable Home-page widget and behind the
+`#/spark-quick-add` deep link, and
 `SparkQuickCapture.jsx`, the compact `?embed=spark` view the Android
 entry points show in a floating Custom Tab sheet; `server/src/routes/
 auth.js` appends `?auth=` via the URL API so sign-in survives that query).
@@ -309,8 +312,11 @@ Phone link: the Android panel has no browser session, so
 `server/src/routes/sparks.js` gives it a key (`POST /api/sparks/link`,
 cookie-authed: the refresh token, the `.store` folder id and
 `spark.txt`'s id sealed with
-`SESSION_SECRET`) and accepts `POST /api/sparks/append` and
-`GET /api/sparks/categories` with that key as a Bearer token. An image, audio or video spark from the panel
+`SESSION_SECRET`) and accepts `POST /api/sparks/append`,
+`GET /api/sparks/categories` and `GET /api/sparks/recent` with that key as
+a Bearer token. The recent route reads `spark.txt` plus the newest inbox
+files and returns only widget-safe metadata (never attachment ids); the
+widget renders it from a phone-local cache beside still-queued sparks. An image, audio or video spark from the panel
 (photo, screenshot, picked file, microphone or phone-sound recording, camera video, screen recording:
 `SparkMediaActivity.kt`, `SparkRecordService.kt`) first uploads each file
 through `POST /api/sparks/upload-session` (a one-time Drive upload URL

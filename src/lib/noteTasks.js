@@ -2,16 +2,17 @@
 // shared by reading view, the cross-note Tasks page and tests; fenced code
 // and frontmatter are skipped so examples do not become real tasks.
 
-const TASK_RE = /^(\s*[-*+]\s+\[)( |x|X)(\]\s*)(.*)$/;
+const TASK_RE = /^(\s*[-*+]\s+\[)( |x|X)(\])(?:(\s+)(.*))?$/;
 
-function taskLine(line) {
+function taskLine(rawLine) {
+  const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
   const m = TASK_RE.exec(line);
   if (!m) return null;
   return {
     prefix: m[1],
     checked: m[2].toLowerCase() === 'x',
-    suffix: m[3],
-    text: m[4],
+    suffix: m[3] + (m[4] || ''),
+    text: m[5] || '',
     markAt: m[1].length
   };
 }
@@ -54,11 +55,12 @@ function parseNoteTasks(content) {
 function toggleMarkdownTask(content, lineIndex, checked) {
   const lines = String(content || '').split('\n');
   const line = lines[lineIndex];
+  const hadCr = line?.endsWith('\r') || false;
   const task = line == null ? null : taskLine(line);
   if (!task) return String(content || '');
   const nextChecked = checked == null ? !task.checked : !!checked;
   if (nextChecked === task.checked) return String(content || '');
-  lines[lineIndex] = `${task.prefix}${nextChecked ? 'x' : ' '}${task.suffix}${task.text}`;
+  lines[lineIndex] = `${task.prefix}${nextChecked ? 'x' : ' '}${task.suffix}${task.text}${hadCr ? '\r' : ''}`;
   return lines.join('\n');
 }
 

@@ -22,6 +22,7 @@ object SpecialNoteSync {
 
     private fun saveCache(context: Context, notes: JSONArray) {
         SparkQueue.prefs(context).edit().putString("specialNotesCache", notes.toString()).apply()
+        SparkWidgetProvider.renderAll(context)
     }
 
     private fun credentials(context: Context): Pair<String, String>? {

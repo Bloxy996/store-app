@@ -53,7 +53,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- The native floating panel as a window (widget, tile, launcher). -->
+        <!-- The native floating panel as a window (widget add button, tile, launcher). -->
         <activity
             android:name=".SparkPanelActivity"
             android:exported="false"
@@ -144,8 +144,8 @@
           android:exported="true" is required here (and enforced since
           Android 12) because the widget host — the launcher — is what
           fires the APPWIDGET_UPDATE broadcast this receiver listens for;
-          it's not a general-purpose exported surface, it only reacts to
-          that one system broadcast (see SparkWidgetProvider.kt).
+          it's not a general-purpose exported surface: its refresh action needs a
+          phone-private token (see SparkWidgetProvider.kt).
         -->
         <receiver
             android:name=".SparkWidgetProvider"

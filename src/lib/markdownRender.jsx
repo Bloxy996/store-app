@@ -542,7 +542,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
     const ol = line.match(/^\s*(\d+)([.)])\s+(.*)$/);
     const letterList = !ol && line.match(/^\s*([A-Za-z])([.)])\s+(.*)$/);
     const hr = /^(-{3,}|\*{3,})$/.test(line.trim());
-    const taskUl = line.match(/^\s*[-*+]\s+\[( |x|X)\]\s*(.*)$/);
+    const taskUl = line.match(/^\s*[-*+]\s+\[( |x|X)\](?:\s+(.*?))?\r?$/);
     const toggleOpen = line.match(/^\+\+\+\s?(.*)$/);
     const columnsOpen = line.trim().match(/^:::columns-([234])\s*$/);
     const tabsOpen = line.trim().match(/^:::tabs\s*$/);
@@ -768,7 +768,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
       codeLang = line.trim().slice(3).trim().toLowerCase();
     } else if (taskUl) {
       flushQuote();
-      listBuffer.push({ type: 'task', indent: indentLevel(line), checked: taskUl[1].toLowerCase() === 'x', text: taskUl[2], lineIndex: sourceLineNos[idx] });
+      listBuffer.push({ type: 'task', indent: indentLevel(line), checked: taskUl[1].toLowerCase() === 'x', text: taskUl[2] || '', lineIndex: sourceLineNos[idx] });
     } else if (hr) {
       flushList();
       flushQuote();
