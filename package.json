@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "A minimalist file store that reads/writes directly to Google Drive. Nothing kept locally.",
+  "description": "A local-first file store with optional Google Drive cloud storage.",
   "scripts": {
     "dev": "vite",
     "test": "node --test",

@@ -162,7 +162,9 @@ screen.
 ### Linking the phone (once)
 
 The panel can't use Chrome's sign-in, so it saves through the server with
-a key. Open the Store Sparks icon → **Link phone**. The web app opens at
+a key. Phone linking needs the web store to use Google Drive or Apps Script
+cloud storage; a local-only vault stays in one browser and cannot sync to
+the companion. Open the Store Sparks icon → **Link phone**. The web app opens at
 `?link=phone`; tap **Link phone** there and it hands the key back through
 `storesparks://link`, addressed to this app's package. The key only lands
 if it carries the one-time code the app opened the page with, within 10

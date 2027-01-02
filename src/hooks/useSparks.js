@@ -258,6 +258,7 @@ function useSparks(token, folder, sync) {
   }, [token, loaded, busy, inboxKey, inboxRetry, sync.internalFolder?.id, persist, startBusy, endBusy]);
 
   const linkPhone = useCallback(async () => {
+    if (token?.local) throw new Error('Linking a phone needs Google Drive or Apps Script cloud storage.');
     const { folderId, sparkFileId } = await ensureSparkFile();
     let key;
     let api;
@@ -274,7 +275,7 @@ function useSparks(token, folder, sync) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ folderId, sparkFileId })
       });
-      if (!res.ok) throw new Error(res.status === 401 ? 'Sign in with Google first.' : 'Could not link the phone.');
+      if (!res.ok) throw new Error(res.status === 401 ? 'Connect Google Drive storage first.' : 'Could not link the phone.');
       ({ key } = await res.json());
       api = new URL(BACKEND_URL || '/', window.location.href).toString().replace(/\/$/, '');
     }

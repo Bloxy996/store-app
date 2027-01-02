@@ -9,14 +9,18 @@ const getOnline = () => navigator.onLine;
 const assetKind = (kind) => !opensInEditorPane(kind);
 
 function useOfflineSync(token, folder, sync) {
-  const isOnline = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+  const browserOnline = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+  const localBackend = !!(token && token.local);
+  const isOnline = browserOnline || localBackend;
   const [offlineRoots, setOfflineRoots] = useState([]);
   const [dirtyRows, setDirtyRows] = useState([]);
   const [pendingConflicts, setPendingConflicts] = useState([]);
   const priorIds = useRef(new Set());
   const { offlineFileIds, offlineFolderIds } = useMemo(
-    () => resolveOfflineIds(offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id),
-    [offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id]
+    () => (localBackend
+      ? { offlineFileIds: new Set(), offlineFolderIds: new Set() }
+      : resolveOfflineIds(offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id)),
+    [localBackend, offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id]
   );
   const refreshDirty = useCallback(async () => setDirtyRows((await idbGetAll(STORE_OFFLINE_NOTES)).filter((r) => r.dirty)), []);
 
@@ -59,6 +63,10 @@ function useOfflineSync(token, folder, sync) {
 
   const reconcileNow = useCallback(async (onlyIds) => {
     if (!token || !isOnline) return { ok: false, message: 'Reconnect before syncing offline changes.' };
+    // Offline rows belong to the cloud vault that produced them. The local
+    // backend is always writable and never creates them, so leave any saved
+    // cloud edits untouched until that cloud vault is active again.
+    if (localBackend) return { ok: true };
     const rows = (await idbGetAll(STORE_OFFLINE_NOTES)).filter((r) => r.dirty && (!onlyIds || onlyIds.has(r.fileId)));
     const conflicts = [];
     for (const row of rows) {
@@ -74,9 +82,10 @@ function useOfflineSync(token, folder, sync) {
       }
     }
     if (conflicts.length) setPendingConflicts((old) => [...old.filter((c) => !conflicts.some((n) => n.fileId === c.fileId)), ...conflicts]); refreshDirty(); return { ok: !conflicts.length };
-  }, [token, isOnline, sync, folder?.id, refreshCacheAfterSave, refreshDirty]);
+  }, [token, isOnline, localBackend, sync, folder?.id, refreshCacheAfterSave, refreshDirty]);
 
   const toggleOfflineRoot = useCallback(async (id, type, on) => {
+    if (localBackend) return { ok: false, message: 'Local storage is already available offline.' };
     const existing = offlineRoots.some((r) => r.id === id && r.type === type);
     if (!on || existing) {
       const covered = resolveOfflineIds(offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id).offlineFileIds;
@@ -86,7 +95,7 @@ function useOfflineSync(token, folder, sync) {
     }
     const next = on ? (existing ? offlineRoots : [...offlineRoots, { id, type }]) : offlineRoots.filter((r) => !(r.id === id && r.type === type));
     setOfflineRoots(next); if (folder?.id) await idbPut(STORE_META, { key: `offlineRoots:${folder.id}`, value: next }); return { ok: true };
-  }, [offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id, isOnline, reconcileNow]);
+  }, [localBackend, offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id, isOnline, reconcileNow]);
 
   const resolveConflict = useCallback(async (fileId, action) => {
     const conflict = pendingConflicts.find((c) => c.fileId === fileId); if (!conflict || !token) return;
@@ -99,6 +108,6 @@ function useOfflineSync(token, folder, sync) {
     setPendingConflicts((old) => old.filter((c) => c.fileId !== fileId)); refreshDirty();
   }, [pendingConflicts, token, refreshCacheAfterSave, sync, refreshDirty]);
   useEffect(() => { if (isOnline && dirtyRows.length) reconcileNow().catch(() => {}); }, [isOnline]); // intentionally sync on reconnect
-  return { offlineRoots, offlineFileIds, offlineFolderIds, isOnline, toggleOfflineRoot, getOfflineContent, hasOfflineDirtyContent, setOfflineContent, refreshCacheAfterSave, hasUnsyncedOfflineEdits: dirtyRows.length, pendingConflicts, reconcileNow, resolveConflict };
+  return { offlineRoots, offlineFileIds, offlineFolderIds, isOnline, toggleOfflineRoot, getOfflineContent, hasOfflineDirtyContent, setOfflineContent, refreshCacheAfterSave, hasUnsyncedOfflineEdits: localBackend ? 0 : dirtyRows.length, pendingConflicts, reconcileNow, resolveConflict };
 }
 export { useOfflineSync };

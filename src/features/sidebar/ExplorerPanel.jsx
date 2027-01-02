@@ -84,7 +84,7 @@ function AddMenuPanel({ onNewNote, onNewDatabase, onNewCanvas, onNewDiagram, onN
         onClick={() => run(() => (canUpload ? fileInputRef.current?.click() : null))}
       >
         <IconUpload size={15} />
-        <span>Upload files{!canUpload ? ' (needs Google sign-in)' : ''}</span>
+        <span>Upload files{!canUpload ? ' (needs connected storage)' : ''}</span>
       </button>
       <input
         ref={fileInputRef}
@@ -154,7 +154,7 @@ function TreeItemMenuPanel({ isFolder, isRoot, isSelected, onToggleSelect, onOpe
           onClick={() => run(() => (canUpload ? fileInputRef.current?.click() : null))}
         >
           <IconUpload size={14} />
-          <span>Upload files{!canUpload ? ' (needs Google sign-in)' : ''}</span>
+          <span>Upload files{!canUpload ? ' (needs connected storage)' : ''}</span>
         </button>
       )}
       {isFolder && !isRoot && <span className="tree-menu-panel-divider" />}
@@ -600,7 +600,7 @@ const ExplorerPanel = React.memo(function ExplorerPanel({
   const dropNodes = (e, targetId) => {
     if (hasDroppedFiles(e)) {
       // From the computer: upload into the folder dropped on.
-      if (!canUpload) window.alert('Uploading files needs Google sign-in.');
+      if (!canUpload) window.alert('Uploading files needs connected storage.');
       else onDropUpload(targetId, readDroppedEntries(e.dataTransfer));
       return;
     }

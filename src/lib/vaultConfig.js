@@ -2,26 +2,11 @@
 
 
 /* ============================================================================
- * VAULT — a markdown notebook that reads/writes .md files directly to and
- * from Google Drive. Architectural rule enforced throughout this file:
- *
- *   Note CONTENT is NEVER written to disk on this device. It lives only in
- *   React state / in-memory caches for as long as the browser tab is open,
- *   and is streamed to/from Drive over the REST API. IndexedDB is used
- *   exclusively as a *transient* cache for: (a) file metadata/modifiedTime,
- *   and (b) the derived wikilink graph — never for raw note bodies.
- *   Clearing IndexedDB never loses data, because Drive remains the single
- *   source of truth.
- *
- *   Images follow the same rule: only their metadata (id/name/modifiedTime)
- *   is cached in IndexedDB. Image bytes are fetched on demand (when actually
- *   viewed or embedded) and kept only as in-memory blob URLs for the current
- *   session — never persisted.
- *
- *   The in-memory full-text search / tag index (see useVaultIndex) is the
- *   same idea taken one step further: note bodies are held in a RAM-only
- *   Map (module scope, never IndexedDB) so full-text search works without
- *   ever touching disk. It's rebuilt from Drive every time the page loads.
+ * VAULT — a local-first markdown notebook. With no storage space attached,
+ * note and media bytes are the source of truth in this browser's IndexedDB
+ * (lib/localDrive.js). When the user attaches Google Drive, the same file
+ * operations are backed by Drive instead; the IndexedDB stores configured
+ * here then act as the metadata/content cache described in CLAUDE.md 3.1.
  * ==========================================================================*/
 
 // ---------------------------------------------------------------------------
@@ -32,11 +17,11 @@
 // Drive REST calls and the OAuth sign-in redirect go through this origin
 // now; the frontend itself no longer calls googleapis.com or holds a
 // Google token (see driveApi.js / hooks/useAuth.js).
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
+const BACKEND_URL = import.meta.env?.VITE_BACKEND_URL;
 
-const API_KEY = import.meta.env.VITE_GOOGLE_API_KEY; // optional, used by Picker
+const API_KEY = import.meta.env?.VITE_GOOGLE_API_KEY; // optional, used by Picker
 
-const APP_ID = import.meta.env.VITE_GOOGLE_APP_ID; // optional, used by Picker
+const APP_ID = import.meta.env?.VITE_GOOGLE_APP_ID; // optional, used by Picker
 
 // NOTE on scope: drive.file only grants access to files the app itself
 // creates (or individual files the user explicitly picks one-by-one).

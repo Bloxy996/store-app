@@ -68,6 +68,7 @@ import { SPARK_FOLDER_NAME, ideaNoteTemplate, mediaIds, mergeCategoryOrder, spar
 import { SORT_KINDS } from './lib/sparkSorts.js';
 import { rankMedia } from './lib/mediaSimilarity.js';
 import { driveCreateFile, driveCreateFolder, driveGetFileBlob, driveGetFileContent, driveMoveItem, driveRenameItem, driveTrashItem, driveUntrashItem, driveUpdateFileContent, driveUploadBinary, isProxy, openFolderPicker } from './lib/driveApi.js';
+import { LOCAL_TOKEN, LOCAL_VAULT_FOLDER } from './lib/localDrive.js';
 import { idbGet, idbPut } from './lib/indexedDb.js';
 import { resolveLinkTarget } from './lib/linkGraph.js';
 import { extractTags, removeFrontmatterProperty, setFrontmatterProperty } from './lib/markdownParse.js';
@@ -91,7 +92,6 @@ const IDEAS_FOLDER_NAME = 'Ideas';
 const SPARK_IMAGES_FOLDER = 'Spark images';
 const IDEAS_INDEX_NOTE = '# Ideas index\n\nEvery idea note, newest first. Notes get here from the Sparks page ("Make note").\n\n```query\nTABLE status, topics\nFROM "Ideas"\nWHERE kind = "idea"\nSORT file.mtime DESC\n```\n';
 const PSEUDO_FILE_IDS = new Set([GRAPH_PANE_FILE_ID, ASSET_LIBRARY_FILE_ID, HOME_FILE_ID, CODEX_FILE_ID, SPARKS_FILE_ID, CHAT_FILE_ID, SETTINGS_FILE_ID, TIMELINE_FILE_ID, SEGMENTS_FILE_ID, IMAGE_UTILITY_FILE_ID, NOTE_TASKS_FILE_ID]);
-const LocalSegmentsView = lazy(() => import('./features/song/SegmentsView.jsx').then((m) => ({ default: m.SegmentsView })));
 const DIAGRAM_SKELETONS = {
   timeline: { version: 1, tracks: [{ id: 'main', name: 'Main', from: '' }], events: [] },
   song: { version: 1, bpm: 110, lanes: 4, patterns: [], clips: [], recordings: [] }
@@ -99,20 +99,22 @@ const DIAGRAM_SKELETONS = {
 
 export default function App() {
   useClaudeUsageAlerts();
-  const { token: googleToken, authReady, signIn, signOut: signOutGoogle, hasEverSignedIn } = useBackendAuth();
+  const { token: googleToken, authReady, signIn, signOut: signOutGoogle } = useBackendAuth();
   const { proxyToken, signInProxy, signOutProxy } = useProxyAuth();
-  const token = googleToken || proxyToken;
+  const [folder, setFolder] = useState(null);
+  const storageType = folder?.type || 'local';
+  const token = storageType === 'google' ? googleToken : storageType === 'proxy' ? proxyToken : LOCAL_TOKEN;
+  const applyPickedFolderRef = useRef(null);
   const signOut = useCallback(() => {
     signOutGoogle();
     signOutProxy();
+    applyPickedFolderRef.current?.(LOCAL_VAULT_FOLDER, 'local');
   }, [signOutGoogle, signOutProxy]);
 
   const [showProxyFolderPicker, setShowProxyFolderPicker] = useState(false);
   const [themeMode, setThemeMode] = useThemeMode();
   const [accentColor, setAccentColor] = useAccentColor(themeMode);
-  const [folder, setFolder] = useState(null);
   const [folderRestoring, setFolderRestoring] = useState(true);
-  const [cachedFolderExists, setCachedFolderExists] = useState(false);
   const sync = useVaultSync(token, folder);
   const syncRef = useRef(sync);
   syncRef.current = sync;
@@ -123,7 +125,6 @@ export default function App() {
   const taskList = useTasks(token, folder, sync, sparks.ensureStoreFolder);
   const specialNotesStore = useSpecialNotes(token, folder, sync, sparks.ensureStoreFolder);
   const segments = useSegments(token, folder, sync);
-  const [showLocalSegments, setShowLocalSegments] = useState(false);
   const chats = useChats(token, folder, sync, sparks.ensureStoreFolder);
   const sparkSimilarity = useSparkSimilarity(sparks.sparks, token);
   const sparkSorts = useSparkSorts({ token, sparks: sparks.sparks, ready: sparks.loaded && !sparks.busy, storeId: folder?.id, internalFiles: sync.internalFiles, ensureStoreFolder: sparks.ensureStoreFolder });
@@ -283,12 +284,28 @@ export default function App() {
   // only needs to be read once, synchronously, when a pick is made.
   const paletteForceNewTabRef = useRef(false);
 
-  // Restore the last-selected vault folder (an ID string, not note content).
+  // Restore the explicitly chosen storage space. Vault folders saved before
+  // local-first startup have no type; they are preserved under a legacy key
+  // but no longer decide where the app opens. Local storage is always the
+  // default now, so nobody hits a sign-in wall first.
   useEffect(() => {
-    idbGet(STORE_META, 'vaultFolder').then((rec) => {
-      if (rec) { setFolder(rec.value); setCachedFolderExists(true); }
+    let cancelled = false;
+    (async () => {
+      const rec = await idbGet(STORE_META, 'vaultFolder');
+      const saved = rec?.value;
+      if (cancelled) return;
+      if (saved?.type) {
+        setFolder(saved);
+      } else {
+        if (saved) idbPut(STORE_META, { key: 'legacyVaultFolder', value: saved });
+        setFolder(LOCAL_VAULT_FOLDER);
+        idbPut(STORE_META, { key: 'vaultFolder', value: LOCAL_VAULT_FOLDER });
+      }
       setFolderRestoring(false);
-    });
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Kick off a diff-sync whenever we have both a token and a folder.
@@ -297,16 +314,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, folder?.id]);
 
-  // Used both for the first-time folder prompt and for switching vaults
-  // later from the ribbon. Resets editor + sync state so nothing from the
-  // previous vault lingers on screen.
+  // Used for switching storage spaces. Resets editor + sync state so nothing
+  // from the previous vault lingers on screen.
   const applyPickedFolder = useCallback(
-    (picked) => {
+    (picked, type = picked.type || 'google') => {
+      const next = { ...picked, type };
       sync.resetVault();
       releaseImageUrlCache();
-      setFolder(picked);
-      idbPut(STORE_META, { key: 'vaultFolder', value: picked });
-      setCachedFolderExists(true);
+      setFolder(next);
+      idbPut(STORE_META, { key: 'vaultFolder', value: next });
       setBuffers({});
       saveTimers.current = {};
       setPaneTree(makeLeaf(null));
@@ -318,23 +334,51 @@ export default function App() {
     [sync]
   );
 
+  const pickGoogleFolder = useCallback(async () => {
+    if (!googleToken) {
+      signIn();
+      return;
+    }
+    const picked = await openFolderPicker(googleToken);
+    if (picked) applyPickedFolder(picked, 'google');
+  }, [googleToken, signIn, applyPickedFolder]);
+
+  // OAuth is a full-page redirect. When it was started from Settings → Store,
+  // resume that flow by opening the Drive folder picker after the return.
+  useEffect(() => {
+    const startedAt = Number(localStorage.getItem('vault_connect_drive_intent'));
+    if (!startedAt) return;
+    if (!googleToken) return;
+    localStorage.removeItem('vault_connect_drive_intent');
+    if (Date.now() - startedAt < 10 * 60 * 1000) pickGoogleFolder();
+  }, [googleToken, pickGoogleFolder]);
+
   const handlePickFolder = useCallback(async () => {
-    if (!token) return;
-    if (isProxy(token)) {
+    if (storageType === 'proxy') {
       setShowProxyFolderPicker(true);
       return;
     }
-    const picked = await openFolderPicker(token);
-    if (picked) applyPickedFolder(picked);
-  }, [token, applyPickedFolder]);
+    await pickGoogleFolder();
+  }, [storageType, pickGoogleFolder]);
 
   const handleProxyFolderPicked = useCallback(
     (picked) => {
       setShowProxyFolderPicker(false);
-      applyPickedFolder(picked);
+      applyPickedFolder(picked, 'proxy');
     },
     [applyPickedFolder]
   );
+
+  const connectProxy = useCallback(
+    (url, secret) => {
+      if (url && secret) signInProxy(url, secret);
+      setShowProxyFolderPicker(true);
+    },
+    [signInProxy]
+  );
+
+  const useLocalStorage = useCallback(() => applyPickedFolder(LOCAL_VAULT_FOLDER, 'local'), [applyPickedFolder]);
+  applyPickedFolderRef.current = applyPickedFolder;
 
   // Layout restore: the pane tree (splits, tabs, pins) is saved per vault
   // folder in localStorage and put back once that vault's file list is
@@ -597,6 +641,24 @@ export default function App() {
     },
     [token, sync, vaultIndex, offline]
   );
+
+  const flushDirtyBuffers = useCallback(async () => {
+    const dirty = Object.entries(buffersRef.current).filter(([, buf]) => buf?.dirty);
+    const results = await Promise.all(dirty.map(([fileId, buf]) => {
+      if (saveTimers.current[fileId]) clearTimeout(saveTimers.current[fileId]);
+      return saveNow(fileId, buf.content);
+    }));
+    return results.every(Boolean);
+  }, [saveNow]);
+
+  const connectGoogle = useCallback(async () => {
+    localStorage.setItem('vault_connect_drive_intent', String(Date.now()));
+    if (await flushDirtyBuffers()) {
+      signIn();
+    } else {
+      localStorage.removeItem('vault_connect_drive_intent');
+    }
+  }, [flushDirtyBuffers, signIn]);
 
   // Conflict banner actions. All three first re-base the buffer onto what's
   // in Drive now (so the next save's conflict check passes), then differ in
@@ -1962,7 +2024,7 @@ export default function App() {
   // hidden inside the database's JSON.
   const uploadAttachmentFile = useCallback(
     async (parentId, file) => {
-      if (!token) throw new Error('Uploading requires Google sign-in.');
+      if (!token) throw new Error('Uploading requires connected storage.');
       const created = await driveUploadBinary(token, parentId, file);
       const kind = classifyKind(created.name, created.mimeType);
       sync.registerNewFile({
@@ -2473,13 +2535,30 @@ export default function App() {
       onSchema: setFrontmatterSchema,
       store: {
         folderName: folder?.name,
-        onChangeFolder: handlePickFolder,
-        drives: folder && !isProxy(token)
-          ? { rootId: folder.id, folders: sync.foldersMeta, files: sync.filesMeta, internalFolder: sync.internalFolder, internalFolders: sync.internalFolders, internalFiles: sync.internalFiles }
+        onChangeFolder: storageType === 'local' ? null : handlePickFolder,
+        spaces: {
+          activeType: storageType,
+          authReady,
+          googleConnected: !!googleToken,
+          proxyConnected: !!proxyToken,
+          onUseLocal: useLocalStorage,
+          onConnectGoogle: connectGoogle,
+          onPickGoogleFolder: pickGoogleFolder,
+          onConnectProxy: connectProxy
+        },
+        drives: folder && googleToken
+          ? {
+              rootId: storageType === 'google' ? folder.id : null,
+              folders: storageType === 'google' ? sync.foldersMeta : [],
+              files: storageType === 'google' ? sync.filesMeta : [],
+              internalFolder: storageType === 'google' ? sync.internalFolder : null,
+              internalFolders: storageType === 'google' ? sync.internalFolders : [],
+              internalFiles: storageType === 'google' ? sync.internalFiles : []
+            }
           : null
       }
     }),
-    [token, folder, sync.foldersMeta, sync.filesMeta, sync.internalFolder, sync.internalFolders, sync.internalFiles, settingsTab, accentColor, themeMode, showMentions, toggleMentions, frontmatterSchema, folder?.name, handlePickFolder]
+    [token, folder, storageType, authReady, googleToken, proxyToken, useLocalStorage, connectGoogle, pickGoogleFolder, connectProxy, sync.foldersMeta, sync.filesMeta, sync.internalFolder, sync.internalFolders, sync.internalFiles, settingsTab, accentColor, themeMode, showMentions, toggleMentions, frontmatterSchema, folder?.name, handlePickFolder]
   );
   // What Chat's lookups read besides notes and sparks (features/chat/chatTools.js).
   const chatLookups = useMemo(
@@ -2529,30 +2608,29 @@ export default function App() {
   // The `#/spark-quick-add` deep link (above) lands on the Sparks page. It
   // waits for the saved layout to be put back, which would otherwise
   // replace the tab it just opened.
-  const signinBlocking = !folderRestoring && !token && (offline.isOnline || !hasEverSignedIn || !cachedFolderExists);
   const clearDeepLinkHash = () => window.history.replaceState(null, '', window.location.pathname + window.location.search);
   const quickSparkOpenedRef = useRef(false);
   useEffect(() => {
-    if (!quickSparkRequested || quickSparkOpenedRef.current || signinBlocking) return;
+    if (!quickSparkRequested || quickSparkOpenedRef.current) return;
     // A vault with no files has no layout to restore; a finished sync says so.
     const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
     if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
     quickSparkOpenedRef.current = true;
     openFileInPane(activePaneId, SPARKS_FILE_ID);
     clearDeepLinkHash();
-  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length, signinBlocking]);
+  }, [quickSparkRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
 
   // The `#/image-utility` deep link (above) lands on the image utility,
   // after the saved layout just like the spark quick-add link.
   const imageUtilityOpenedRef = useRef(false);
   useEffect(() => {
-    if (!imageUtilityRequested || imageUtilityOpenedRef.current || signinBlocking) return;
+    if (!imageUtilityRequested || imageUtilityOpenedRef.current) return;
     const nothingToRestore = sync.cacheLoaded && !!sync.lastSyncedAt && sync.filesMeta.length === 0;
     if (!folder?.id || (layoutReadyFor !== folder.id && !nothingToRestore)) return;
     imageUtilityOpenedRef.current = true;
     openFileInPane(activePaneId, IMAGE_UTILITY_FILE_ID);
     clearDeepLinkHash();
-  }, [imageUtilityRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length, signinBlocking]);
+  }, [imageUtilityRequested, openFileInPane, activePaneId, folder?.id, layoutReadyFor, sync.cacheLoaded, sync.lastSyncedAt, sync.filesMeta.length]);
 
   // Content of a vector file that is open in a tab, unsaved edits included,
   // so an embed of it (LinkEmbeds.jsx's VectorEmbed) shows what the editor
@@ -2774,29 +2852,21 @@ export default function App() {
       },
       { id: 'settings', label: 'Open settings', icon: <IconSettings size={15} />, run: () => openSettings() },
       { id: 'help', label: 'Open help', icon: <IconHelp size={15} />, run: () => openSettings('shortcuts') },
-      { id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder },
-      { id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }
+      ...(storageType === 'local'
+        ? [{ id: 'cloud-storage', label: 'Connect cloud storage', icon: <IconFolder size={15} />, run: () => openSettings('store') }]
+        : [{ id: 'change-folder', label: 'Change store folder', icon: <IconFolder size={15} />, run: handlePickFolder }]),
+      ...(googleToken || proxyToken ? [{ id: 'sign-out', label: 'Sign out', icon: <IconLogOut size={15} />, run: signOut }] : [])
     ];
-  }, [scope.rootId, folder, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, signOut, openGraphInPane, openSettings]);
+  }, [scope.rootId, folder, storageType, handleCreateNoteIn, handleCreateDatabaseIn, handleCreateCanvasIn, handleCreateDiagramIn, openFileInPane, handleCreateVectorIn, handleCreateFolderIn, activePaneId, splitPane, paneTree, toggleTabMode, sync, handlePickFolder, googleToken, proxyToken, signOut, openGraphInPane, openSettings]);
 
   const handlePaletteCommand = useCallback((cmd) => {
     setPaletteMode(null);
     cmd.run();
   }, []);
 
-  if (!folderRestoring && !token && (offline.isOnline || !hasEverSignedIn || !cachedFolderExists)) {
-    if (showLocalSegments) return <Suspense fallback={null}><LocalSegmentsView library={segments} onBack={() => setShowLocalSegments(false)} /></Suspense>;
-    return <OnboardingFlow step="signin" onSignIn={signIn} ready={authReady} onSignInProxy={signInProxy} onOpenLocalSegments={() => setShowLocalSegments(true)} />;
-  }
-  if (folderRestoring) {
+  if (folderRestoring || !folder) {
     const { label, pct } = loadingStepProps({ phase: 'opening', loaded: 0, total: 0 });
     return <OnboardingFlow step="loading" loadingLabel={label} loadingPct={pct} />;
-  }
-  if (!folder) {
-    if (showProxyFolderPicker) {
-      return <OnboardingFlow step="proxy-folder" proxyToken={token} onProxyFolderPick={handleProxyFolderPicked} />;
-    }
-    return <OnboardingFlow step="folder" onPickFolder={handlePickFolder} />;
   }
   if (!sync.cacheLoaded) {
     const { label, pct } = loadingStepProps({ phase: 'opening', loaded: 0, total: 0 });
@@ -2878,7 +2948,7 @@ export default function App() {
           }}
           onSync={() => sync.syncNow()}
           syncing={sync.syncing}
-          onSignOut={signOut}
+          onSignOut={googleToken || proxyToken ? signOut : null}
         />
         <div className="side-dock" style={{ width: sideDockWidth }}>
           <ScopeSwitcher
@@ -3181,7 +3251,7 @@ export default function App() {
       )}
       {showProxyFolderPicker && (
         <ProxyFolderBrowser
-          token={token}
+          token={proxyToken}
           onPick={handleProxyFolderPicked}
           onCancel={() => setShowProxyFolderPicker(false)}
           variant="modal"

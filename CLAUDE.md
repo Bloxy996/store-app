@@ -6,12 +6,13 @@ Task tracking lives in `TODO.md` (workflow: section 9), not here.
 
 ## 1. What this project is
 
-**store** (lowercase) — a note/file app that reads and writes `.md` notes
+**store** (lowercase) — a local-first note/file app for `.md` notes
 (and `.base` database, `.canvas` board, `.vec` vector art,
-`.timeline`, `.song` MIDI song files) to the
-user's Google Drive. React SPA + PWA, backed by a real Node/Express
-server (`server/`) — see section 2's "Hosting" bullet for where it
-deploys. The backend is not limited to being an OAuth relay — it's a
+`.timeline`, `.song` MIDI song files). It opens into browser-local
+storage with no sign-in; the user can attach Google Drive storage from
+Settings when they want cloud sync. React SPA + PWA, backed by a real
+Node/Express server (`server/`) — see section 2's "Hosting" bullet for
+where it deploys. The backend is not limited to being an OAuth relay — it's a
 normal app server and fair game for new routes, server-side logic,
 caching, or anything else that's a better fit there than in the browser.
 
@@ -21,8 +22,11 @@ caching, or anything else that's a better fit there than in the browser.
   `vite-plugin-pwa` handles the service worker/manifest.
 - **Editor:** CodeMirror 6, driving a live "WYSIWYG-ish" markdown editor
   (`features/editor/`).
-- **Storage:** Google Drive REST API (`drive.file` scope) holds vault
-  content. IndexedDB and an in-memory `Map` are used as caches (3.1).
+- **Storage:** local IndexedDB is the default vault (`lib/localDrive.js`).
+  Optional Google Drive spaces use the Drive REST API through the backend
+  or an Apps Script proxy. `lib/driveApi.js` dispatches the same file
+  operations across those backends; IndexedDB and an in-memory `Map` are
+  caches for Drive-backed vaults (3.1).
 - **Backend (`server/`):** Node/Express. Holds the OAuth refresh token
   server-side and proxies `/api/drive/*` calls for the frontend
   (session-cookie authed — see `server/README.md`). This is its current
@@ -105,32 +109,40 @@ caching, or anything else that's a better fit there than in the browser.
 
 ### 3.1 Local storage of note content
 
-Historically this app avoided writing note content to disk except when a
-file/folder is marked "Available offline" (`hooks/useOfflineSync.js`,
-`lib/offlineRules.js`, the `STORE_OFFLINE_NOTES`/`STORE_OFFLINE_ASSETS`
-IndexedDB stores). That's still the default behavior, but it's a design
-choice, not a hard constraint — if a feature benefits from caching more
-(content-derived data, prefetching, offline-first behavior beyond the
-current opt-in, server-side caching in `server/`) go ahead, just keep
-`hooks/useOfflineSync.js`'s unsynced-edit warning working for offline
-files so people don't silently lose local edits. App settings
-(accent color, frontmatter schema, graph view settings) live in
-`localStorage`.
+Store is local-first. With no cloud space attached, the vault folder is the
+virtual `local` root and file/folder metadata plus note/media bytes live in
+the dedicated `store-local-vault` IndexedDB database (`lib/localDrive.js`).
+That database is the source of truth, not a cache: clearing it deletes the
+local vault. The active vault record stored under `STORE_META`'s
+`vaultFolder` carries a `type` (`local`, `google`, or `proxy`); legacy
+typeless Drive folder records are kept as `legacyVaultFolder` but no longer
+decide where startup goes.
+
+For a Drive-backed vault, note content primarily lives in Drive. IndexedDB
+and offline rules remain caches there: files/folders marked "Available
+offline" use `hooks/useOfflineSync.js`, `lib/offlineRules.js`, and the
+`STORE_OFFLINE_NOTES`/`STORE_OFFLINE_ASSETS` stores. Keep
+`useOfflineSync.js`'s unsynced-edit warning working for offline files so
+people don't silently lose local edits. App settings (accent color,
+frontmatter schema, graph view settings) live in `localStorage` in both
+modes.
 
 Every note's body is also kept in IndexedDB (`STORE_BODIES`, written by
-`useVaultIndex.js`'s `rememberBody` with the Drive `modifiedTime` it was
-read at, seeded back by `seedBodiesFromDevice`), so a page load only
-fetches notes that changed. Longer rows are gzip-compressed
-(`lib/bodyEncoding.js`) and rows for files Drive no longer lists are
+`useVaultIndex.js`'s `rememberBody` with the storage backend's
+`modifiedTime` it was read at, seeded back by `seedBodiesFromDevice`), so a
+page load only fetches notes that changed. Longer rows are gzip-compressed
+(`lib/bodyEncoding.js`) and rows for files the backend no longer lists are
 pruned. It is cleared on sign-out and vault switch.
 
 ### 3.2 Drive access layer
 
-Frontend Drive REST calls go through `lib/driveApi.js`; backend Drive
-calls go through `server/src/driveClient.js`. Keeping Drive calls
-centralized in those two files (rather than scattered `fetch`s) makes it
-easy to see everywhere Drive is touched — worth keeping as a pattern,
-not a rule to route around.
+Frontend storage calls go through `lib/driveApi.js`, despite the Drive
+name: it dispatches among local IndexedDB (`lib/localDrive.js`), the
+backend's Google relay, and Apps Script proxy mode. Backend Drive calls go
+through `server/src/driveClient.js`. Keeping storage calls centralized in
+those files (rather than scattered `fetch`s) makes it easy to see
+everywhere persistence is touched — worth keeping as a pattern, not a rule
+to route around.
 
 File bytes do not pass through the server: `driveApi.js` downloads from
 Google with a short-lived token from `/auth/picker-token` (the relay routes

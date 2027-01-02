@@ -444,8 +444,8 @@ function SparkImportPanel({ sparks, saveSparks, uploadImages, onDone, onJob, ini
           <label className="spark-import-option">
             <input type="checkbox" checked={skipKnown} onChange={(e) => setSkipKnown(e.target.checked)} /> Skip lines that are already sparks
           </label>
-          <label className="spark-import-option" title={canUpload ? '' : 'Uploading images needs Google sign-in'}>
-            <input type="checkbox" checked={withImages && canUpload} disabled={!canUpload} onChange={(e) => setWithImages(e.target.checked)} /> Import images{!canUpload && ' (needs Google sign-in)'}
+          <label className="spark-import-option" title={canUpload ? '' : 'Uploading images needs connected storage'}>
+            <input type="checkbox" checked={withImages && canUpload} disabled={!canUpload} onChange={(e) => setWithImages(e.target.checked)} /> Import images{!canUpload && ' (needs connected storage)'}
           </label>
           <label className="spark-import-option">
             <input type="checkbox" checked={combineImages} onChange={(e) => setCombineImages(e.target.checked)} /> Combine uncaptioned images into one spark per heading

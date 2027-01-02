@@ -417,6 +417,7 @@ function useVaultSync(token, folder) {
     setLinksByFileId(new Map());
     setBacklinkIndex(new Map());
     setSyncError('');
+    setLastSyncedAt(null);
     setCacheLoaded(false);
     releaseSearchIndex();
   }, []);
