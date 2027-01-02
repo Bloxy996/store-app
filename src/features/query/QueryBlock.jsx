@@ -138,7 +138,7 @@ function QueryBlock({ raw, handlers, linkIndex }) {
                   type="checkbox"
                   checked={t.checked}
                   readOnly={!handlers?.onToggleNoteTask}
-                  onChange={() => handlers.onToggleNoteTask?.({ fileId: page.file.id, lineIndex: t.lineIndex })}
+                  onChange={() => handlers.onToggleNoteTask?.({ fileId: page.file.id, lineIndex: t.lineIndex, text: t.text, checked: t.checked })}
                 />
                 <span className={t.checked ? 'task-done' : ''}>{t.text}</span>
               </div>
