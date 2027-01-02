@@ -21,9 +21,10 @@ Services token-client flow (see `CLAUDE.md` section 2 for why).
   never store or log the token. To undo the trade-off, drop `downloadDirect`
   in `src/lib/driveApi.js` (downloads then count against the host's
   transfer allowance again).
-- The Apps Script proxy mode (`isProxy`/`proxy*` in `driveApi.js`) is
-  untouched — it's a separate, still-supported way to run store without
-  standing up this server at all.
+- The Apps Script proxy mode (`isProxy`/`proxy*` in `driveApi.js`) is a
+  separate, still-supported way to run store without standing up this
+  server at all; its deployment covers the same Drive-backed operations
+  and the Android phone routes itself.
 - Note **content** still never touches this server's disk — requests are
   proxied through in memory (or streamed, for `/blob`), matching the
   zero-local-storage rule in `CLAUDE.md` section 3.1. This server has

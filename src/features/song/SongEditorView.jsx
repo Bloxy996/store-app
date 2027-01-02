@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { IconDownload, IconPlus, IconRedo, IconTrash, IconUndo, IconUpload, IconX } from '../../components/icons.jsx';
-import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
+import { driveGetFileBlob } from '../../lib/driveApi.js';
 import { detectPitches, monoForPitch, pitchesToNotes } from '../../lib/pitchDetect.js';
 import { newId, useDiagramDoc } from '../diagram/useDiagram.js';
 import { createSongAudio, decodeSample } from './songAudio.js';
@@ -177,7 +177,7 @@ function SongEditorView({ file, content, onChange, loading, handlers }) {
   const shownBars = Math.max(16, Math.ceil(totalBars) + 8, Math.ceil(window.innerWidth / BAR_W));
   const patternRows = useMemo(() => (pattern ? rowsFor(pattern) : []), [pattern]);
   const rows = activeDrag?.rows ?? patternRows;
-  const canSaveAudio = !!handlers?.token && !isProxy(handlers.token) && !!file.parents?.[0];
+  const canSaveAudio = !!handlers?.token && !!file.parents?.[0];
 
   useEffect(() => () => audio.dispose(), [audio]);
 

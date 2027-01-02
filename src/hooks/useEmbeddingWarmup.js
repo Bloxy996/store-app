@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { driveGetFileBlob, driveGetFileContent, driveDeleteItem, driveUploadBinary, isProxy } from '../lib/driveApi.js';
+import { driveGetFileBlob, driveGetFileContent, driveDeleteItem, driveUploadBinary } from '../lib/driveApi.js';
 import { isPhone } from '../lib/device.js';
 import { READABLE_KINDS, fileText } from '../lib/fileText.js';
 import { buildPassages } from '../lib/passages.js';
@@ -34,8 +34,7 @@ import { cachedDoc, loadDocs } from './useVaultIndex.js';
 //     (they are regenerable internal data), which also drops vectors of
 //     text that no longer exists without leaving them in Drive trash.
 // The model's name is in the prefix; files for another model are ignored.
-// Nothing is shared through the Apps Script proxy (no binary upload) or
-// before `.store` exists.
+// Nothing is shared before `.store` exists.
 const SHARED_PREFIX = 'embeddings-arctic-s-';
 const SHARE_MIN = 25;
 const TIDY_ABOVE = 24;
@@ -76,7 +75,7 @@ async function upload(token, folderId, buffers) {
 
 // `texts`: what to read now. `allTexts`: every text of the store.
 async function warmStore({ token, storeFolderId, sharedFiles, texts, allTexts = texts }) {
-  const share = !!storeFolderId && !isProxy(token);
+  const share = !!storeFolderId;
   if (!share) return runSimilarityJob('warm', { texts });
 
   sharedFiles = sharedFiles.filter((f) => !binnedHere.has(f.id));

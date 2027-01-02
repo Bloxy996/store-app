@@ -2071,7 +2071,7 @@ export default function App() {
         }
       }
       if (moved.length) sync.moveMany(moved, targetFolderId);
-      if (failure) window.alert(failure.code === 'proxy-unsupported' ? failure.message : `Couldn't move: ${failure.message}`);
+      if (failure) window.alert(`Couldn't move: ${failure.message}`);
     },
     [token, sync, folder]
   );
@@ -2288,7 +2288,7 @@ export default function App() {
       categoryTree: sparks.categoryTree,
       busy: sparks.busy,
       addSparkCapture: sparks.addSparkCapture,
-      uploadSparkImages: isProxy(token) ? null : sparks.uploadSparkImages,
+      uploadSparkImages: sparks.uploadSparkImages,
       deleteSpark: sparks.deleteSpark,
       saveSparks: sparks.saveSparks,
       renameCategory: renameSparkCategoryPath,
@@ -2394,6 +2394,7 @@ export default function App() {
     () => ({
       onOpenSettings: openSettings,
       tree,
+      token,
       storeId: folder?.id || '',
       scopeId: scope.rootId,
       lookups: chatLookups,
@@ -2492,7 +2493,7 @@ export default function App() {
         setMobileDockOpen(false);
       },
       uploadAttachment: uploadAttachmentFile,
-      uploadFiles: token && !isProxy(token) && folder ? (parentId, files) => handleUploadFiles(parentId || scope.rootId, files) : null,
+      uploadFiles: token && folder ? (parentId, files) => handleUploadFiles(parentId || scope.rootId, files) : null,
       allTags,
       tagsByFileId,
       linksByFileId: sync.linksByFileId,
@@ -2808,7 +2809,7 @@ export default function App() {
                 onDelete={handleDeleteNode}
                 onDeleteMany={handleDeleteMany}
                 onMoveNodes={handleMoveNodes}
-                canUpload={!isProxy(token)}
+                canUpload
                 bookmarks={bookmarks}
                 onToggleBookmark={toggleBookmark}
                 onToggleOffline={handleToggleOffline}

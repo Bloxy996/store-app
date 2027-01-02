@@ -526,6 +526,9 @@ object SparkQueue {
     // linked to, until one answers. A key works on any that share
     // SESSION_SECRET; "not linked" only counts once all of them were reached.
     fun request(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {
+        // Apps Script phone keys are not server keys: they are answered only
+        // by the linked Web App, through its single doPost endpoint.
+        if (key.startsWith("as1")) return callAppsScript(api, key, method, path, body)
         val servers = listOf(SPARK_APP_URL, BuildConfig.FALLBACK_API, api)
             .map { it.trimEnd('/') }.filter { it.startsWith(SPARK_API_SCHEME) }.distinct()
         var refused: Pair<Int, String>? = null
@@ -545,6 +548,58 @@ object SparkQueue {
         }
         error?.let { throw it }
         return refused ?: down!!
+    }
+
+    // Apps Script exposes one URL rather than REST paths. The path and the
+    // semantic method travel inside this small envelope; the script answers
+    // {status, body} because its own HTTP status is always the web app's.
+    private fun callAppsScript(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {
+        val payload = JSONObject()
+            .put("action", "phone")
+            .put("key", key)
+            .put("method", method)
+            .put("path", path)
+        if (body != null) payload.put("body", body)
+        val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+        var target = api.trimEnd('/')
+        repeat(3) {
+            val conn = URL(target).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 15000
+                conn.readTimeout = 90000
+                conn.instanceFollowRedirects = false
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(bytes) }
+                val status = conn.responseCode
+                if (status in 300..399) {
+                    val location = conn.getHeaderField("Location")
+                    if (!location.isNullOrEmpty()) {
+                        target = URL(URL(target), location).toString()
+                        return@repeat
+                    }
+                }
+                val text = (if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                if (status !in 200..299) return status to text
+                return try {
+                    val envelope = JSONObject(text)
+                    if (!envelope.has("status")) return 502 to text
+                    val responseBody = when (val value = envelope.opt("body")) {
+                        is JSONObject -> value.toString()
+                        is JSONArray -> value.toString()
+                        null -> "{}"
+                        else -> value.toString()
+                    }
+                    envelope.getInt("status") to responseBody
+                } catch (e: Exception) {
+                    502 to text
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return 502 to ""
     }
 
     private fun call(api: String, key: String, method: String, path: String, body: String?): Pair<Int, String> {

@@ -10,15 +10,6 @@ A task lives in exactly one section; verified tasks are deleted.
   fix what it finds, then add the next repeat of this audit so the task keeps
   recurring each time it is done.
 
-- **Apps Script mode with every feature.** Using the Apps Script proxy
-  should lose nothing compared with Google sign-in. Missing today: uploads
-  (pictures, audio, video, files), moving items, showing and correctly
-  saving databases, boards, drawings, songs, chats and projects
-  (`google/appscript.gs` only lists notes and images and writes everything
-  as Markdown), and the phone link. A script that hands the browser a Google
-  token would give most of this, but whoever held its address and secret
-  would have the whole Drive; weigh that first.
-
 - **Multi-drive support.** Don't base the app on signing into one Google
   Drive: instead the user can add Google Drives as storage spaces for
   different parts of their store (notes, sparks, attachments, etc.
@@ -56,6 +47,21 @@ _(none)_
 _(none)_
 
 ## Verify
+
+- **Apps Script mode with every feature.** (162 Node tests passed,
+  including mocked Apps Script proxy/phone routes; production web build
+  passed; Android `assembleDebug` passed. Not tried against a real
+  Apps Script deployment, Google Drive or Android device.)
+  1. Redeploy the current `google/appscript.gs` as a new Web App version,
+     sign in through the Apps Script proxy and create or open a database,
+     board, drawing, song, chat and project. Edit and save each, reload,
+     and confirm it reopens correctly.
+  2. Upload an image, audio file, video and another file in the file tree
+     or Sparks; move files and folders; reload and confirm everything is
+     in place and media plays.
+  3. Link the Android companion, save a spark with media, use shared tasks
+     and a special note, then sign out of proxy mode and confirm the phone
+     link stops working.
 
 - **Shared checkbox tasks and special notes.** One checkbox task list shared
   between the PWA Home page and the Sparks Android app: add with one optional
@@ -107,7 +113,7 @@ _(none)_
 - **Image utility app.** (Node tests cover crop/cleanup/erase/name logic;
   production build passed; local generated-image demo clicked through crop,
   drawing, text and OCR. Store images and camera need a signed-in real
-  device. Android `compileDebugKotlin` passed; its unit-test dependency
+  device. Android `assembleDebug` passed; its unit-test dependency
   download was rate-limited by Maven Central.)
   1. Open the picture icon in the left bar (or command palette → Open image
      utility).

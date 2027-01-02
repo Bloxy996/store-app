@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconCheck, IconCopy, IconDownload, IconEraser, IconImage, IconLoader, IconPen, IconSearch, IconType, IconUpload, IconX } from '../../components/icons.jsx';
 import { clampRect, cleanupPixels, editedImageName, eraseStrokePoints } from '../../lib/imageEdit.js';
-import { driveGetFileBlob, isProxy } from '../../lib/driveApi.js';
+import { driveGetFileBlob } from '../../lib/driveApi.js';
 import { canCaptureScreen, takeScreenshot } from '../../lib/screenCapture.js';
 import { CategoryField } from '../sparks/SparkCaptureForm.jsx';
 
@@ -326,7 +326,7 @@ function ImageUtilityView({ token, storeImages = [], sparks = [], addSparkCaptur
       setStatus('');
     }
   };
-  const canUseStore = !!token && !isProxy(token);
+  const canUseStore = !!token;
 
   return (
     <div className="imageutil-page">
@@ -336,7 +336,7 @@ function ImageUtilityView({ token, storeImages = [], sparks = [], addSparkCaptur
           <p className="muted">Open a picture, clean it up, mark it, copy its text, or save a selected part as an image spark.</p>
         </div>
         <div className="imageutil-sources">
-          <button className="ui-btn" disabled={!canUseStore} title={canUseStore ? 'Pick an image already in the store or attached to an image spark' : 'Store images need direct Google sign-in'} onClick={() => setStoreOpen((v) => !v)}>
+          <button className="ui-btn" disabled={!canUseStore} title="Pick an image already in the store or attached to an image spark" onClick={() => setStoreOpen((v) => !v)}>
             <IconImage size={14} /> Store
           </button>
           <button className="ui-btn" onClick={() => localRef.current?.click()}><IconUpload size={14} /> This device</button>

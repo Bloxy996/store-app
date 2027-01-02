@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { IconZap } from '../../components/icons.jsx';
-import { isProxy } from '../../lib/driveApi.js';
 import { SHARED_SCREENSHOT, takeShared } from '../../lib/sharedScreenshot.js';
 import { CaptureReport, SparkCaptureForm } from './SparkCaptureForm.jsx';
 import { SparkFinder } from './SparkFinder.jsx';
@@ -32,10 +31,8 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
   useEffect(() => {
     if (SHARED_SCREENSHOT) takeShared().then(setShared, () => {});
   }, []);
-  // Without direct sign-in only the text can be taken. Kept the same object
-  // between renders: the form fills itself in once per object.
-  const proxied = isProxy(token);
-  const initial = useMemo(() => (shared && proxied ? { text: shared.text } : shared), [shared, proxied]);
+  // Kept the same object between renders: the form fills itself in once per object.
+  const initial = useMemo(() => shared, [shared]);
   const [saved, setSaved] = useState(false);
   const [report, setReport] = useState(null);
   return (
@@ -65,7 +62,7 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             getBody={getBody}
             busy={!loaded}
             autoFocus
-            canAttachImages={!isProxy(token)}
+            canAttachImages
             suggestSimilar={suggestSimilar}
             initial={initial}
             onSubmit={async (payload) => {
@@ -77,7 +74,6 @@ function SparkQuickCapture({ token, sparks, loaded, busy, error, filesMeta, getB
             }}
           />
           {!loaded && <div className="muted small">Loading your sparks…</div>}
-          {shared && isProxy(token) && shared.imageFiles.length + shared.audioFiles.length + shared.videoFiles.length > 0 && <div className="muted small">What was shared was not attached: pictures, audio and video require direct Google sign-in.</div>}
         </>
       )}
       {error && <div className="small" style={{ color: 'var(--danger)' }}>{error}</div>}
