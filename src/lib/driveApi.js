@@ -234,7 +234,14 @@ async function driveGetFileContent(token, fileId) {
 
 async function driveGetFileMetadata(token, fileId) {
   if (isProxy(token)) {
-    return proxyJson(await proxyGet(token, { action: 'getMetadata', id: fileId }));
+    try {
+      return await proxyJson(await proxyGet(token, { action: 'getMetadata', id: fileId }));
+    } catch (err) {
+      // Older Apps Script deployments predate metadata. Keep their legacy
+      // behavior (no fast-path timestamp) instead of breaking every save.
+      if (err.message === 'unknown action') return { id: fileId };
+      throw err;
+    }
   }
   const res = await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/metadata`, { credentials: 'include' });
   if (!res.ok) throw driveError(res, 'Drive metadata fetch failed');
@@ -271,7 +278,15 @@ async function driveGetFileBlob(token, fileId) {
     const metadata = await driveGetFileMetadata(token, fileId).catch(() => null);
     const knownSize = Number(metadata?.size) || 0;
     if (metadata?.size !== undefined && Number(metadata.size) === 0) return new Blob([], { type: metadata.mimeType || '' });
-    const first = await readPart(0, chunkBytes - 1);
+    let first;
+    try {
+      first = await readPart(0, chunkBytes - 1);
+    } catch (err) {
+      if (err.message !== 'unknown action') throw err;
+      // Older deployments only have the whole-file binary endpoint.
+      const legacy = await proxyJson(await proxyGet(token, { action: 'getBlob', id: fileId }));
+      return new Blob([bytesFromBase64(legacy.base64)], { type: legacy.mimeType });
+    }
     const total = knownSize || Number(first.size) || first.bytes.length;
     const parts = new Array(Math.max(1, Math.ceil(total / chunkBytes)));
     parts[0] = first.bytes;
