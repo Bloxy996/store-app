@@ -277,7 +277,14 @@ const setFolderAssignment = (accessToken, id, drive) =>
 async function listFoldersWith(accessToken, key) {
   const q = encodeURIComponent(`properties has { key='${key}' and value='1' } and trashed = false`);
   const url = `${DRIVE_FILES_URL}?q=${q}&fields=${encodeURIComponent('nextPageToken,files(id,properties)')}&pageSize=1000&${DRIVE_ALL_DRIVES}`;
-  return (await driveJson(accessToken, url, 'Drive folder list failed')).files || [];
+  const files = [];
+  let page = '';
+  do {
+    const data = await driveJson(accessToken, page ? `${url}&pageToken=${encodeURIComponent(page)}` : url, 'Drive folder list failed');
+    files.push(...(data.files || []));
+    page = data.nextPageToken;
+  } while (page);
+  return files;
 }
 const listAssignedFolders = (accessToken) => listFoldersWith(accessToken, 'storeAssigned');
 const listSharedFolders = (accessToken) => listFoldersWith(accessToken, 'storeShared');
