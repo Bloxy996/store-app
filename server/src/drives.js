@@ -36,27 +36,16 @@ async function driveToken({ r }) {
   return access_token;
 }
 
-const folderCache = new Map(); // `token folderId` -> { at, value }
-const FOLDER_TTL_MS = 60 * 1000;
-
+// Read fresh each time: a cached parent would outlive a move.
 async function assignedDrive(accessToken, folderId) {
   let id = folderId;
   for (let depth = 0; id && depth < 20; depth++) {
-    const key = `${accessToken} ${id}`;
-    let hit = folderCache.get(key);
-    if (!hit || Date.now() - hit.at > FOLDER_TTL_MS) {
-      const meta = await drive.getFolderAssignment(accessToken, id);
-      hit = { at: Date.now(), value: { drive: meta.properties?.storeDrive, parent: meta.parents?.[0] } };
-      if (folderCache.size > 2000) folderCache.clear();
-      folderCache.set(key, hit);
-    }
-    if (hit.value.drive) return hit.value.drive;
-    id = hit.value.parent;
+    const meta = await drive.getFolderAssignment(accessToken, id);
+    if (meta.properties?.storeDrive) return meta.properties.storeDrive;
+    id = meta.parents?.[0];
   }
   return MAIN;
 }
-
-const forgetAssignments = () => folderCache.clear();
 
 // The token a new file in this folder is created with. A drive that isn't
 // linked here, or whose access was removed, leaves the file in the main one.
@@ -91,4 +80,4 @@ async function asOwner(accessToken, drives, action) {
   }
 }
 
-export { MAX_DRIVES, MAIN, slots, linkedDrives, driveToken, forgetAssignments, tokenForFolder, asOwner };
+export { MAX_DRIVES, MAIN, slots, linkedDrives, driveToken, tokenForFolder, asOwner };

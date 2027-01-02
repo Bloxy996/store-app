@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 
 import * as drive from '../driveClient.js';
-import { MAIN, driveToken, forgetAssignments, linkedDrives, slots } from '../drives.js';
+import { MAIN, driveToken, linkedDrives, slots } from '../drives.js';
 import { requireAuth } from './drive.js';
 
 const router = Router();
@@ -35,7 +35,6 @@ router.post('/api/drives/assign', requireAuth, express.json(), async (req, res) 
     }
     if (to && to !== MAIN) await drive.shareWith(req.accessToken, folderId, to);
     await drive.setFolderAssignment(req.accessToken, folderId, to);
-    forgetAssignments();
     res.json({ ok: true });
   } catch (err) {
     fail(res, err, 'Could not assign the folder');
@@ -80,7 +79,6 @@ router.delete('/api/drives/:email', requireAuth, async (req, res) => {
       }
       slot.destroy();
     }
-    forgetAssignments();
     res.json({ ok: true });
   } catch (err) {
     fail(res, err, 'Could not remove the drive');
