@@ -15,7 +15,7 @@ async function checkSaveConflict({ token, fileId, buf, value, isNote }) {
   if (!isProxy(token)) {
     // Fast path: one tiny metadata call; unchanged timestamp = no conflict.
     remoteModified = (await driveGetFileMetadata(token, fileId)).modifiedTime;
-    if (remoteModified && remoteModified === buf.modifiedTime) return { status: 'clean' };
+    if (remoteModified && buf.modifiedTime !== undefined && remoteModified === buf.modifiedTime) return { status: 'clean' };
   }
   const remote = await driveGetFileContent(token, fileId);
   if (remote === buf.baseContent || remote === value) return { status: 'clean' };
