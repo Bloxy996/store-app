@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo } from 'react';
 
 import { resolveLinkTarget } from '../../lib/linkGraph.js';
 import { getFieldValue, runVaultQuery } from '../../lib/queryEngine.js';
+import { parseNoteTasks } from '../../lib/noteTasks.js';
 
 // The database table (sortable, editable cells); the plain table below shows until it has loaded.
 const QueryTable = lazy(() => import('./QueryTable.jsx'));
@@ -117,16 +118,10 @@ function QueryBlock({ raw, handlers, linkIndex }) {
   }
 
   if (query.type === 'TASK') {
-    const taskLineRe = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/;
     const groups = rows
       .map((page) => {
         const body = handlers?.getBody ? handlers.getBody(page.file.id) : '';
-        const tasks = (body || '')
-          .split('\n')
-          .map((l) => l.match(taskLineRe))
-          .filter(Boolean)
-          .map((m) => ({ checked: /[xX]/.test(m[1]), text: m[2] }));
-        return { page, tasks };
+        return { page, tasks: parseNoteTasks(body) };
       })
       .filter((g) => g.tasks.length);
     if (!groups.length) return <div className="query-block query-block-empty muted">No results.</div>;
@@ -139,7 +134,12 @@ function QueryBlock({ raw, handlers, linkIndex }) {
             </div>
             {tasks.map((t, i) => (
               <div className="task-line" key={i}>
-                <input type="checkbox" checked={t.checked} readOnly />
+                <input
+                  type="checkbox"
+                  checked={t.checked}
+                  readOnly={!handlers?.onToggleNoteTask}
+                  onChange={() => handlers.onToggleNoteTask?.({ fileId: page.file.id, lineIndex: t.lineIndex })}
+                />
                 <span className={t.checked ? 'task-done' : ''}>{t.text}</span>
               </div>
             ))}
