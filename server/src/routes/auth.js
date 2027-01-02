@@ -74,6 +74,7 @@ async function addDrive(req, res, tokens, owner) {
   const slot = all.find((s) => s.email === email) || all.find((s) => !s.refreshToken);
   if (!slot) return 'full';
   slot.email = email;
+  slot.main = main;
   slot.refreshToken = tokens.refresh_token;
   await slot.save();
   return 'added';
@@ -107,6 +108,11 @@ router.get('/auth/callback', async (req, res) => {
       return;
     }
     const session = await getSession(req, res);
+    // Drives added under another account don't carry over to this one.
+    if ((await linkedDrives(req, res)).length) {
+      const main = await drive.accountEmail(tokens.access_token);
+      for (const slot of await slots(req, res)) if (slot.refreshToken && slot.main !== main) slot.destroy();
+    }
     session.refreshToken = tokens.refresh_token;
     session.accessToken = tokens.access_token;
     session.accessTokenExpiresAt = Date.now() + Math.max(0, (tokens.expires_in || 3600) - 60) * 1000;
