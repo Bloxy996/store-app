@@ -571,21 +571,26 @@ object SparkQueue {
         if (body != null) payload.put("body", body)
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
         var target = api.trimEnd('/')
+        var requestMethod = "POST"
         repeat(3) {
             val conn = URL(target).openConnection() as HttpURLConnection
             try {
-                conn.requestMethod = "POST"
+                conn.requestMethod = requestMethod
                 conn.connectTimeout = 15000
                 conn.readTimeout = 90000
                 conn.instanceFollowRedirects = false
-                conn.doOutput = true
+                conn.doOutput = requestMethod == "POST"
                 conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(bytes) }
+                if (requestMethod == "POST") conn.outputStream.use { it.write(bytes) }
                 val status = conn.responseCode
                 if (status in 300..399) {
                     val location = conn.getHeaderField("Location")
                     if (!location.isNullOrEmpty()) {
                         target = URL(URL(target), location).toString()
+                        // Apps Script answers a POST with a redirect to the
+                        // one-time ContentService result URL, which is read
+                        // back with GET rather than by posting again.
+                        requestMethod = "GET"
                         return@repeat
                     }
                 }
