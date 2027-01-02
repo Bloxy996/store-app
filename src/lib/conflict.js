@@ -1,4 +1,4 @@
-import { driveGetFileContent, driveGetFileMetadata, isProxy } from './driveApi.js';
+import { driveGetFileContent, driveGetFileMetadata } from './driveApi.js';
 import { merge3 } from './merge3.js';
 
 // Run just before an autosave writes to Drive: has someone else changed the
@@ -12,11 +12,9 @@ import { merge3 } from './merge3.js';
 // (JSON/.vec/etc.) can't be line-merged safely, so they go straight to a choice.
 async function checkSaveConflict({ token, fileId, buf, value, isNote }) {
   let remoteModified;
-  if (!isProxy(token)) {
-    // Fast path: one tiny metadata call; unchanged timestamp = no conflict.
-    remoteModified = (await driveGetFileMetadata(token, fileId)).modifiedTime;
-    if (remoteModified && buf.modifiedTime !== undefined && remoteModified === buf.modifiedTime) return { status: 'clean' };
-  }
+  // Fast path: one tiny metadata call; unchanged timestamp = no conflict.
+  remoteModified = (await driveGetFileMetadata(token, fileId)).modifiedTime;
+  if (remoteModified && buf.modifiedTime !== undefined && remoteModified === buf.modifiedTime) return { status: 'clean' };
   const remote = await driveGetFileContent(token, fileId);
   if (remote === buf.baseContent || remote === value) return { status: 'clean' };
   let merged = null;

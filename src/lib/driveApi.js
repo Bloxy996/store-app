@@ -57,11 +57,10 @@ async function downloadDirect(fileId, retry = true) {
 // --- Apps Script proxy support -------------------------------------------
 // token is either a bearer-token string (direct Google OAuth, existing
 // behavior) or an { proxy: true, url, secret } object (Apps Script proxy).
-// Each drive*() function below branches on this. Proxy mode is read/write
-// for text notes, folders, and metadata, but does not support binary
-// uploads or moving items between folders — the deployed Apps Script only
-// exposes create/rename/trash actions, so those two features degrade
-// gracefully with a clear message instead of silently failing.
+// Each drive*() function below branches on this. With the current
+// google/appscript.gs deployment, proxy mode has the same Drive capabilities
+// as backend sign-in: arbitrary file kinds, binary upload/download, moves,
+// metadata, and permanent deletion of app-internal files.
 function isProxy(token) {
   return !!(token && typeof token === 'object' && token.proxy);
 }
@@ -92,10 +91,23 @@ async function proxyPost(token, body) {
   return data;
 }
 
+async function proxyJson(res) {
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+function bytesFromBase64(base64) {
+  const binary = atob(base64 || '');
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 
 async function driveBrowseFolders(token, parentId) {
   const res = await proxyGet(token, { action: 'browse', parent: parentId || 'root' });
-  const data = await res.json();
+  const data = await proxyJson(res);
   return data.folders || [];
 }
 
@@ -107,9 +119,7 @@ async function driveBrowseFolders(token, parentId) {
 async function driveResolveFolder(token, idOrUrl) {
   const id = extractDriveFolderId(idOrUrl);
   const res = await proxyGet(token, { action: 'resolveFolder', id });
-  const data = await res.json();
-  if (data.error) throw new Error(data.error);
-  return data; // { id, name }
+  return proxyJson(res); // { id, name }
 }
 
 
@@ -146,7 +156,7 @@ function driveError(res, label) {
 async function driveListFolderTree(token, rootFolderId) {
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'listFolderTree', root: rootFolderId });
-    return (await res.json()).folders || [];
+    return (await proxyJson(res)).folders || [];
   }
   // The BFS itself now runs server-side (server/src/driveClient.js) — same
   // logic, moved so the browser doesn't need a bearer token to drive it.
@@ -159,15 +169,15 @@ async function driveListFolderTree(token, rootFolderId) {
 }
 
 
-// Lists every note (.md) AND image file across the given folder ids in one
+// Lists every real file across the given folder ids in one
 // pass — a single Drive query covers both kinds (rather than two separate
 // listing round-trips), and chunks of folder ids are queried concurrently.
 async function driveListVaultContentInFolders(token, folderIds) {
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'listStoreFiles', folders: folderIds.join(',') });
-    // The proxy only tells images from notes; classify here so .base,
-    // .canvas, .vec and .flow files keep their own editors.
-    return ((await res.json()).files || []).map((f) => ({ ...f, kind: classifyKind(f.name, f.mimeType) }));
+    // The proxy returns Drive's metadata; classify here so .base,
+    // .canvas, .vec, media and every other file kind keep their own editor.
+    return ((await proxyJson(res)).files || []).map((f) => ({ ...f, kind: classifyKind(f.name, f.mimeType) }));
   }
   // Any real file (notes, images, video, audio, PDFs, zips, whatever) syncs
   // now — only Google's native app types (Docs/Sheets/Slides/etc, which
@@ -188,7 +198,7 @@ async function driveListVaultContentInFolders(token, folderIds) {
 
 
 // Returns the full vault contents: every subfolder record, and every
-// note/image file across the root + all subfolders.
+// file across the root + all subfolders.
 async function driveListVaultFiles(token, rootFolderId) {
   const folders = await driveListFolderTree(token, rootFolderId);
   const folderIds = [rootFolderId, ...folders.map((f) => f.id)];
@@ -224,10 +234,14 @@ async function driveGetFileContent(token, fileId) {
 
 async function driveGetFileMetadata(token, fileId) {
   if (isProxy(token)) {
-    // The deployed proxy has no metadata action. Reconciliation is
-    // metadata-light in proxy mode by necessity, not a bug.
-    await driveGetFileContent(token, fileId);
-    return { id: fileId };
+    try {
+      return await proxyJson(await proxyGet(token, { action: 'getMetadata', id: fileId }));
+    } catch (err) {
+      // Older Apps Script deployments predate metadata. Keep their legacy
+      // behavior (no fast-path timestamp) instead of breaking every save.
+      if (err.message === 'unknown action') return { id: fileId };
+      throw err;
+    }
   }
   const res = await fetch(`${BACKEND_DRIVE_URL}/file/${fileId}/metadata`, { credentials: 'include' });
   if (!res.ok) throw driveError(res, 'Drive metadata fetch failed');
@@ -253,12 +267,44 @@ async function mapInOrder(items, limit, fn) {
 // fetched on demand only (see the constant comment on FETCH_CONCURRENCY).
 async function driveGetFileBlob(token, fileId) {
   if (isProxy(token)) {
-    const res = await proxyGet(token, { action: 'getBlob', id: fileId });
-    const data = await res.json();
-    const binary = atob(data.base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new Blob([bytes], { type: data.mimeType });
+    // Apps Script responses are size-limited, so binary files arrive in
+    // ranged base64 parts and are reassembled here. Four MiB keeps each
+    // response comfortably small while limiting round trips.
+    const chunkBytes = 4 * 1024 * 1024;
+    const readPart = async (start, end) => {
+      const data = await proxyJson(await proxyGet(token, { action: 'getBlobRange', id: fileId, start, end }));
+      return { ...data, bytes: bytesFromBase64(data.base64) };
+    };
+    const metadata = await driveGetFileMetadata(token, fileId).catch(() => null);
+    const knownSize = Number(metadata?.size) || 0;
+    if (metadata?.size !== undefined && Number(metadata.size) === 0) return new Blob([], { type: metadata.mimeType || '' });
+    let first;
+    try {
+      first = await readPart(0, chunkBytes - 1);
+    } catch (err) {
+      if (err.message !== 'unknown action') throw err;
+      // Older deployments only have the whole-file binary endpoint.
+      const legacy = await proxyJson(await proxyGet(token, { action: 'getBlob', id: fileId }));
+      return new Blob([bytesFromBase64(legacy.base64)], { type: legacy.mimeType });
+    }
+    if (knownSize && first.size && Number(first.size) !== knownSize) {
+      throw new Error('Drive fetch failed (file changed while downloading)');
+    }
+    const total = knownSize || Number(first.size) || first.bytes.length;
+    const parts = new Array(Math.max(1, Math.ceil(total / chunkBytes)));
+    parts[0] = first.bytes;
+    if (total > chunkBytes) {
+      const starts = [];
+      for (let at = chunkBytes; at < total; at += chunkBytes) starts.push(at);
+      const rest = await mapInOrder(starts, 3, (at) => readPart(at, Math.min(at + chunkBytes, total) - 1));
+      rest.forEach((part, i) => {
+        if ((first.etag && part.etag && part.etag !== first.etag) || (first.size && part.size && part.size !== first.size)) {
+          throw new Error('Drive fetch failed (file changed while downloading)');
+        }
+        parts[i + 1] = part.bytes;
+      });
+    }
+    return new Blob(parts.filter(Boolean), { type: first.mimeType });
   }
   const direct = await downloadDirect(fileId);
   if (direct) return direct.blob();
@@ -316,12 +362,13 @@ async function driveUpdateFileContent(token, fileId, content) {
 
 // `ext`/`mimeType` default to plain markdown notes; database creation passes
 // ext='base', mimeType='application/json' so the same multipart-upload
-// plumbing (and the same proxy action) can create either page kind.
+// plumbing (and the same proxy action) can create either page kind. The
+// extension is decided here, never inside the proxy.
 async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md', mimeType = 'text/markdown') {
   const suffix = `.${ext}`;
   const name = rawName.toLowerCase().endsWith(suffix) ? rawName : `${rawName}${suffix}`;
   if (isProxy(token)) {
-    return proxyPost(token, { action: 'createFile', folderId, name, content });
+    return proxyPost(token, { action: 'createFile', folderId, name, content, mimeType });
   }
   // The multipart request body is now assembled server-side
   // (driveClient.js's createFile) — the browser just sends the plain
@@ -339,25 +386,34 @@ async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md
 
 // Uploads an arbitrary local File/Blob (used by the sidebar's "Upload
 // files" action) preserving its real MIME type and bytes exactly — unlike
-// driveCreateFile above, which always writes UTF-8 markdown text. Direct
+// driveCreateFile above, which writes UTF-8 text.
 
 async function driveUploadBinary(token, folderId, file) {
-  if (isProxy(token)) {
-    const err = new Error('Uploading files requires direct Google sign-in (not supported via the Apps Script proxy).');
-    err.code = 'proxy-unsupported';
-    throw err;
-  }
   const mimeType = file.type || 'application/octet-stream';
   // Bytes go straight to Google through a one-time upload URL: the host
   // limits both the size of a request and the total that passes through it.
-  const session = await fetch(`${BACKEND_DRIVE_URL}/file/upload-session`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ folderId, name: file.name, mimeType, size: file.size })
-  });
-  if (!session.ok) throw driveError(session, 'Drive upload failed');
-  const { url } = await session.json();
+  // Apps Script opens the same kind of Drive session without exposing its
+  // OAuth token; the URL itself authorizes only this upload.
+  let url;
+  if (isProxy(token)) {
+    ({ url } = await proxyPost(token, {
+      action: 'startUpload',
+      folderId,
+      name: file.name,
+      mimeType,
+      size: file.size,
+      origin: window.location.origin
+    }));
+  } else {
+    const session = await fetch(`${BACKEND_DRIVE_URL}/file/upload-session`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderId, name: file.name, mimeType, size: file.size })
+    });
+    if (!session.ok) throw driveError(session, 'Drive upload failed');
+    ({ url } = await session.json());
+  }
   const put = await fetch(url, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: file });
   if (!put.ok) throw driveError(put, 'Drive upload failed');
   return put.json();
@@ -396,13 +452,10 @@ async function driveRenameItem(token, id, newName) {
 
 
 // Moves a file or folder to a new parent folder — powers drag-and-drop
-// reorganization in the sidebar. Direct OAuth only (see isProxy note
-// above); the Apps Script proxy has no "move" action.
+// reorganization in the sidebar.
 async function driveMoveItem(token, id, newParentId, oldParentId) {
   if (isProxy(token)) {
-    const err = new Error('Moving items requires direct Google sign-in (not supported via the Apps Script proxy).');
-    err.code = 'proxy-unsupported';
-    throw err;
+    return proxyPost(token, { action: 'move', id, newParentId, oldParentId });
   }
   const res = await fetch(`${BACKEND_DRIVE_URL}/item/${id}/move`, {
     method: 'PATCH',
@@ -436,9 +489,7 @@ async function driveTrashItem(token, id) {
 // unreferenced: unlike driveTrashItem there is no recovery copy in Drive.
 async function driveDeleteItem(token, id) {
   if (isProxy(token)) {
-    const err = new Error('Permanent deletion requires direct Google sign-in.');
-    err.code = 'proxy-unsupported';
-    throw err;
+    return proxyPost(token, { action: 'delete', id });
   }
   const res = await fetch(`${BACKEND_DRIVE_URL}/item/${id}`, {
     method: 'DELETE',

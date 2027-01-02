@@ -60,9 +60,12 @@ caching, or anything else that's a better fit there than in the browser.
   unless something genuinely needs a library with no JS/browser
   equivalent.
 - **Auth:** Google Identity Services via the backend's authorization-code
-  flow (`hooks/useAuth.js`). An older client-only "proxy" mode (Apps
-  Script relay) also still exists — `lib/driveApi.js`'s
-  `isProxy`/`proxy*` functions.
+  flow (`hooks/useAuth.js`). A client-only Apps Script proxy mode also
+  exists — `lib/driveApi.js`'s `isProxy`/`proxy*` functions and
+  `google/appscript.gs`. It covers the same Drive-backed features. Its shared secret is the master credential; file
+  bytes use one-time Drive upload URLs and ranged downloads, and Android
+  uses separate restricted `as1` phone keys stored hashed in Script
+  Properties rather than that secret.
 - **Hosting:** Vercel — frontend as a static build + backend as one
   serverless function (`server/api/index.js`) in the same project, via
   the root `vercel.json`. GitHub Pages serves a second copy of the
@@ -497,9 +500,9 @@ reply's commands into one proposal; a 429 that names a wait
 (`err.retryAfter`, set by `askModel`) is waited out and retried.
 
 Outside links: `lib/outsideLinks.js` lists the web addresses a proposal
-would add (`newOutsideLinks`) and asks `POST /api/links/check`
-(`server/src/routes/links.js`: signed-in only, public addresses only,
-never a private network) whether each loads. `ChatView.jsx` does this for
+would add (`newOutsideLinks`) and asks the backend's `POST
+/api/links/check` or the Apps Script `checkLinks` action (public
+addresses only, never a private network) whether each loads. `ChatView.jsx` does this for
 every pending proposal, holds Apply meanwhile, and takes a link whose page
 does not exist out of the changes (`dropLinks`). A new command that
 carries text must be added to both functions.

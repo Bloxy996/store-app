@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { releaseImageUrlCache } from './useDriveImageUrl.js';
 import { releaseSearchIndex } from './useVaultIndex.js';
 import { BACKEND_URL } from '../lib/vaultConfig.js';
-import { forgetAccessToken } from '../lib/driveApi.js';
+import { forgetAccessToken, proxyPost } from '../lib/driveApi.js';
 
 
 // ---------------------------------------------------------------------------
@@ -117,11 +117,14 @@ function useProxyAuth() {
   }, []);
 
   const signOutProxy = useCallback(() => {
+    // Phone keys are restricted Apps Script credentials rather than OAuth
+    // tokens, so revoke them explicitly before forgetting the master secret.
+    if (proxyToken) proxyPost(proxyToken, { action: 'revokePhoneLinks' }).catch(() => {});
     localStorage.removeItem('vault_proxy_config');
     releaseImageUrlCache();
     releaseSearchIndex();
     setProxyToken(null);
-  }, []);
+  }, [proxyToken]);
 
   return { proxyToken, signInProxy, signOutProxy };
 }

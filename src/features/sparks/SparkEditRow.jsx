@@ -10,7 +10,7 @@ import { SparkImagePicker, imagesFromPaste } from './SparkImages.jsx';
 // videos (text is the caption). `onSave(changes, newImageFiles, newClipFiles,
 // clipField, splitMedia)` gets the changed fields (`clipField`: 'audioFileIds' or
 // 'videoFileIds', where the new clips go); the caller uploads the new files, appends their ids and splits the result when asked. `uploadImages` being
-// absent (no direct Google sign-in) leaves pictures removable only.
+// absent leaves pictures removable only.
 function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddImages, onSave, onCancel }) {
   // The spark as it was when editing began.
   const [spark0] = useState(spark);
@@ -59,8 +59,8 @@ function SparkEditRow({ spark, sparks, token, filesMeta, getBody, busy, canAddIm
 
   return (
     <div className="spark-edit-row">
-      {isImage && <SparkImagePicker token={token} ids={imageIds} files={imageFiles} onIds={setImageIds} onFiles={setImageFiles} disabled={!canAddImages} disabledWhy="Adding images requires direct Google sign-in" />}
-      {isAudio && <SparkAudioPicker kind={isVideo ? 'video' : 'audio'} token={token} ids={audioIds} files={audioFiles} onIds={setAudioIds} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAddImages} disabledWhy="Adding audio and video requires direct Google sign-in" />}
+      {isImage && <SparkImagePicker token={token} ids={imageIds} files={imageFiles} onIds={setImageIds} onFiles={setImageFiles} disabled={!canAddImages} disabledWhy="Adding images is not available here" />}
+      {isAudio && <SparkAudioPicker kind={isVideo ? 'video' : 'audio'} token={token} ids={audioIds} files={audioFiles} onIds={setAudioIds} onFiles={setAudioFiles} onRecording={setRecording} disabled={!canAddImages} disabledWhy="Adding audio and video is not available here" />}
       <textarea
         className="spark-textarea"
         rows={2}

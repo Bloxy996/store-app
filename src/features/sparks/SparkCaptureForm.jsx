@@ -333,9 +333,9 @@ function SparkCaptureForm({ sparks, filesMeta, getBody, onSubmit, busy, autoFocu
       )}
       <div className="spark-capture-actions">
         {/* A spark holds pictures, clips or videos, one kind; a take that is running already counts as its kind. */}
-        {!hasAudio && !hasVideo && !recording && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images require direct Google sign-in" />}
-        {!imageFiles.length && !hasVideo && recording !== 'video' && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={(on) => setRecording((r) => (on ? 'audio' : r === 'audio' ? '' : r))} disabled={!canAttachImages} disabledWhy="Audio requires direct Google sign-in" />}
-        {!imageFiles.length && !hasAudio && recording !== 'audio' && <SparkAudioPicker kind="video" files={videoFiles} onFiles={setVideoFiles} onRecording={(on) => setRecording((r) => (on ? 'video' : r === 'video' ? '' : r))} disabled={!canAttachImages} disabledWhy="Video requires direct Google sign-in" />}
+        {!hasAudio && !hasVideo && !recording && <SparkImagePicker files={imageFiles} onFiles={setImageFiles} disabled={!canAttachImages} disabledWhy="Images are not available here" />}
+        {!imageFiles.length && !hasVideo && recording !== 'video' && <SparkAudioPicker files={audioFiles} onFiles={setAudioFiles} onRecording={(on) => setRecording((r) => (on ? 'audio' : r === 'audio' ? '' : r))} disabled={!canAttachImages} disabledWhy="Audio is not available here" />}
+        {!imageFiles.length && !hasAudio && recording !== 'audio' && <SparkAudioPicker kind="video" files={videoFiles} onFiles={setVideoFiles} onRecording={(on) => setRecording((r) => (on ? 'video' : r === 'video' ? '' : r))} disabled={!canAttachImages} disabledWhy="Video is not available here" />}
         <button className="btn-primary spark-add-btn" onClick={handleSubmit} disabled={!canSubmit}>
           {submitting ? <IconLoader size={14} /> : null} Add
         </button>

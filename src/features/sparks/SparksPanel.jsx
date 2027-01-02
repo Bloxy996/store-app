@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { IconAudio, IconVideo, IconChevronDown, IconEraser, IconCheck, IconDownload, IconEdit, IconImage, IconInbox, IconLink2, IconLoader, IconPlus, IconSearch, IconSliders, IconTrash, IconUpload, IconX, IconZap } from '../../components/icons.jsx';
-import { isProxy } from '../../lib/driveApi.js';
 import { addSparkTags, allSparkTags, cleanCategoryPath, dedupeSparks, filterSparkCategoryTree, hasSparkTag, isAudioSpark, isImageSpark, isTextSpark, isVideoSpark, makeSparkId, removeSparkTag, shiftCategoryOrder, splitMediaSparks, mergeSparkCopies } from '../../lib/sparkStore.js';
 import { NEAR_TITLE, likenessLabel, sortMembers, sortPositions } from '../../lib/sparkSorts.js';
 import { searchMembers, searchPositions } from '../../lib/sparkSearches.js';
@@ -418,7 +417,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             getBody={getBody}
             busy={!loaded}
             autoFocus={autoOpenCapture}
-            canAttachImages={!isProxy(token) && !!uploadSparkImages}
+            canAttachImages={!!uploadSparkImages}
             suggestSimilar={similarity?.suggestSimilar}
             onSubmit={async (payload) => {
               setCaptureError('');
@@ -436,7 +435,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
       )}
       {importOpen && (
         <Suspense fallback={null}>
-          <SparkImportPanel sparks={sparks} saveSparks={saveSparks} triage={triage} uploadImages={isProxy(token) ? null : uploadSparkImages} onDone={() => setImportOpen(false)} onJob={setImportJob} />
+          <SparkImportPanel sparks={sparks} saveSparks={saveSparks} triage={triage} uploadImages={uploadSparkImages} onDone={() => setImportOpen(false)} onJob={setImportJob} />
         </Suspense>
       )}
       {page && job && (
@@ -773,7 +772,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
                 {visible.slice(0, shown).map((s, i) =>
                   editingId === s.id ? (
                     <div className="spark-image-edit" key={s.id}>
-                      <SparkEditRow spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files, added, field, split) => saveEdit(s.id, changes, files, added, field, split)} onCancel={() => setEditingId(null)} />
+                      <SparkEditRow spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!!uploadSparkImages} onSave={(changes, files, added, field, split) => saveEdit(s.id, changes, files, added, field, split)} onCancel={() => setEditingId(null)} />
                     </div>
                   ) : (
                     <SparkImageCard
@@ -805,7 +804,7 @@ const SparksPanel = React.memo(function SparksPanel({ token, sparks, loaded = tr
             {clips &&
               visible.slice(0, shown).map((s, i) =>
                 editingId === s.id ? (
-                  <SparkEditRow key={s.id} spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!isProxy(token) && !!uploadSparkImages} onSave={(changes, files, added, field, split) => saveEdit(s.id, changes, files, added, field, split)} onCancel={() => setEditingId(null)} />
+                  <SparkEditRow key={s.id} spark={s} sparks={sparks} token={token} filesMeta={filesMeta} getBody={getBody} busy={busy} canAddImages={!!uploadSparkImages} onSave={(changes, files, added, field, split) => saveEdit(s.id, changes, files, added, field, split)} onCancel={() => setEditingId(null)} />
                 ) : (
                   <SparkAudioCard
                     kind={video ? 'video' : 'audio'}

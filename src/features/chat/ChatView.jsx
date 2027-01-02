@@ -343,7 +343,7 @@ function ChangeCard({ msg, onApply, onDismiss, onUndo }) {
             <div key={l.url} className={`chat-result ${l.state === 'gone' ? 'error' : ''}`}>
               {l.state === 'ok' ? <IconCheck size={12} /> : null}
               <a className="chat-change-path" href={l.url} target="_blank" rel="noreferrer noopener">{l.url}</a>
-              <span>{l.state === 'ok' ? 'Loads' : l.state === 'gone' ? 'No such page: link removed' : l.state === 'unknown' ? 'Could not be checked: open it yourself' : 'Not checked (needs Google sign-in)'}</span>
+              <span>{l.state === 'ok' ? 'Loads' : l.state === 'gone' ? 'No such page: link removed' : l.state === 'unknown' ? 'Could not be checked: open it yourself' : 'Not checked'}</span>
             </div>
           ))}
         </div>
@@ -382,7 +382,7 @@ function copyText(text) {
 
 // Databases, boards, flowcharts and timelines already downloaded, by file id.
 
-function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, getFileBlob, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
+function ChatView({ tree, token, storeId, scopeId, lookups, sparks, sparkCategories, chats, markdown, getBody, getFileContent, getFileBlob, ensureIndexed, indexReady, onApplyChanges, onUndoChanges, onOpenNote, onOpenSparks, onOpenSettings, pasteRequest, onPasteRequestHandled }) {
   const [messages, setMessages] = useState(() =>
     savedFor !== storeId
       ? []
@@ -528,7 +528,7 @@ function ChatView({ tree, storeId, scopeId, lookups, sparks, sparkCategories, ch
       }
       linkChecks.current.add(m.id);
       patch(m.id, { links: 'checking' });
-      checkOutsideLinks(urls).then((res) => {
+      checkOutsideLinks(urls, token).then((res) => {
         linkChecks.current.delete(m.id);
         const links = res || urls.map((url) => ({ url, state: 'unchecked' }));
         const kept = dropLinks(m.changes, links.filter((l) => l.state === 'gone').map((l) => l.url));

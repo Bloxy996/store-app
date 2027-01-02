@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BACKEND_URL } from '../lib/vaultConfig.js';
 import { mapWithConcurrency, withRetry } from '../lib/concurrency.js';
 import { driveCreateFile, driveCreateFolder, driveDeleteItem, driveGetFileContent, driveUpdateFileContent,
-  driveUploadBinary, isProxy } from '../lib/driveApi.js';
+  driveUploadBinary, isProxy, proxyPost } from '../lib/driveApi.js';
 import {
   SPARK_ATTACHMENTS_FOLDER_NAME,
   SPARK_CATEGORY_ORDER_FILE_NAME,
@@ -115,7 +115,8 @@ function useSparks(token, folder, sync) {
       .catch((err) => {
         if (cancelled) return;
         setError(err.message || 'Failed to load sparks');
-        setLoaded(true);
+        // Keep `loaded` false: treating this as an empty spark list would let
+        // attachment cleanup delete media that the unread list still uses.
       });
     return () => {
       cancelled = true;
@@ -258,15 +259,25 @@ function useSparks(token, folder, sync) {
 
   const linkPhone = useCallback(async () => {
     const { folderId, sparkFileId } = await ensureSparkFile();
-    const res = await fetch(`${BACKEND_URL}/api/sparks/link`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folderId, sparkFileId })
-    });
-    if (!res.ok) throw new Error(res.status === 401 ? 'Sign in with Google first.' : 'Could not link the phone.');
-    const { key } = await res.json();
-    const api = new URL(BACKEND_URL || '/', window.location.href).toString().replace(/\/$/, '');
+    let key;
+    let api;
+    if (isProxy(token)) {
+      // In proxy mode the Apps Script deployment itself is the phone's API.
+      // The key it returns is restricted to the phone routes; the master
+      // proxy secret stays in the browser.
+      ({ key } = await proxyPost(token, { action: 'createPhoneLink', folderId, sparkFileId }));
+      api = token.url.replace(/\/$/, '');
+    } else {
+      const res = await fetch(`${BACKEND_URL}/api/sparks/link`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderId, sparkFileId })
+      });
+      if (!res.ok) throw new Error(res.status === 401 ? 'Sign in with Google first.' : 'Could not link the phone.');
+      ({ key } = await res.json());
+      api = new URL(BACKEND_URL || '/', window.location.href).toString().replace(/\/$/, '');
+    }
     // `state` is the one-time code the Android app opened this page with;
     // it only accepts a link that carries it back. An intent: URL names
     // the app's package, so no other app claiming storesparks:// gets the key.
@@ -301,7 +312,7 @@ function useSparks(token, folder, sync) {
   const cleanupTried = useRef(new Set());
   useEffect(() => cleanupTried.current.clear(), [folder?.id]);
   useEffect(() => {
-    if (!token || isProxy(token) || !loaded || busy || inboxKey || !sync.internalFolder?.id) return;
+    if (!token || !loaded || busy || inboxKey || !sync.internalFolder?.id) return;
     const attachmentsFolder = (sync.internalFolders || []).find((f) => f.name === SPARK_ATTACHMENTS_FOLDER_NAME && f.parents?.[0] === sync.internalFolder.id);
     if (!attachmentsFolder) return;
     const orphans = orphanSparkAttachments(

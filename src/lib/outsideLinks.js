@@ -1,6 +1,7 @@
 // Links to pages outside the store that a proposed change would add, and
 // whether each loads (asked of the store's server: server/src/routes/links.js).
 import { BACKEND_URL } from './vaultConfig.js';
+import { isProxy, proxyPost } from './driveApi.js';
 
 // An address may hold one level of brackets, as Wikipedia's do: …/Roguelike_(genre)
 const URL_RE = /https?:\/\/[^\s<>"'`\])(]+(?:\([^\s<>"'`()]*\)[^\s<>"'`\])(]*)*/g;
@@ -91,18 +92,24 @@ function dropLinks(changes, urls) {
 }
 
 // -> [{ url, state }] with state 'ok', 'gone' or 'unknown'; null when the server could not be asked.
-async function checkOutsideLinks(urls) {
+async function checkOutsideLinks(urls, token) {
   const out = [];
   try {
     for (let i = 0; i < urls.length; i += MAX_CHECKED) {
-      const res = await fetch(`${BACKEND_URL || ''}/api/links/check`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urls: urls.slice(i, i + MAX_CHECKED) })
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
+      const part = urls.slice(i, i + MAX_CHECKED);
+      let data;
+      if (isProxy(token)) {
+        data = await proxyPost(token, { action: 'checkLinks', urls: part });
+      } else {
+        const res = await fetch(`${BACKEND_URL || ''}/api/links/check`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls: part })
+        });
+        if (!res.ok) return null;
+        data = await res.json();
+      }
       if (!Array.isArray(data.results)) return null;
       out.push(...data.results);
     }

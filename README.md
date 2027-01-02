@@ -39,7 +39,9 @@ use the included Apps Script proxy to avoid setting up OAuth entirely.
 
 If you prefer not to manage OAuth client credentials, you can deploy
 the included Google Apps Script as a proxy. It runs under your own
-Google identity, so visitors never need their own OAuth grant.
+Google identity, so visitors never need their own OAuth grant. The proxy
+supports the same Drive-backed store features as Google sign-in: every file kind,
+uploads/downloads, moves, deletion and phone linking.
 
 1. Open `google/appscript.gs` in the Apps Script editor.
 2. In the left sidebar, click Services (+) and add the **Drive API**
@@ -55,6 +57,14 @@ Google identity, so visitors never need their own OAuth grant.
    enter the URL and your secret. Test by visiting
    `<WebAppURL>?action=ping&secret=<your secret>` – you should see
    `{"ok":true}`.
+
+The shared secret is the only thing protecting a web deployment open to
+"Anyone": anyone who learns both it and the script address can use the
+script's Drive access. Keep both private. Large uploads do not expose the
+script's Google token; the script opens a one-time Drive upload address
+and the browser or phone sends bytes straight there. **Link phone** gives
+Android a separate restricted key for spark, task and special-note routes;
+signing out of proxy mode revokes those keys.
 
 Whenever you edit `appscript.gs`, you must push a new version of the
 deployment for changes to take effect.

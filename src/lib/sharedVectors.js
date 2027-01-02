@@ -1,4 +1,4 @@
-import { driveGetFileContent, driveTrashItem, driveUploadBinary, isProxy } from './driveApi.js';
+import { driveGetFileContent, driveTrashItem, driveUploadBinary } from './driveApi.js';
 import { runMediaJob as run, setMediaSharing } from './mediaSimilarity.js';
 
 // ---------------------------------------------------------------------------
@@ -9,7 +9,7 @@ import { runMediaJob as run, setMediaSharing } from './mediaSimilarity.js';
 // files a device imports the shared ones it hasn't taken; afterwards it
 // uploads the vectors none of them holds. Past TIDY_ABOVE files they are
 // rewritten as few. A failure only means a file is read again, so nothing
-// here throws. Not shared through the Apps Script proxy.
+// here throws.
 // ---------------------------------------------------------------------------
 const PREFIX = 'media-vectors-';
 const PER_FILE = 500;
@@ -20,7 +20,7 @@ let store = null; // { token, folderId, files }
 const binned = new Set();
 
 function setSharedStore(token, folderId, internalFiles) {
-  if (!token || !folderId || isProxy(token)) store = null;
+  if (!token || !folderId) store = null;
   else store = { token, folderId, files: internalFiles.filter((f) => f.name.startsWith(PREFIX) && f.parents?.[0] === folderId) };
   setMediaSharing(store && { pull: pullShared, push: pushShared });
 }

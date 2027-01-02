@@ -4,7 +4,7 @@
 const CHAT_FILE_SUFFIX = '.chat.json';
 const REASONING_KEPT = 20000; // a looping model can write far more than is worth keeping
 
-// The Apps Script proxy adds `.md` to every file it creates, so that tail is accepted too.
+// Older Apps Script proxies added `.md` to every file they created, so that tail is still accepted.
 const CHAT_FILE_RE = /\.chat\.json(\.md)?$/i;
 const isChatFile = (name) => CHAT_FILE_RE.test(name || '');
 const chatTitleOfFile = (name) => name.replace(CHAT_FILE_RE, '');
