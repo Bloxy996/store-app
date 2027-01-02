@@ -135,9 +135,8 @@ router.post('/auth/logout', async (req, res) => {
   session.destroy();
   if ((await linkedDrives(req, res)).length) {
     for (const slot of await slots(req, res)) {
-      if (!slot.refreshToken) continue;
-      await revokeToken(slot.refreshToken);
-      slot.destroy();
+      // Not revoked: that would end the account's sign-in everywhere.
+      if (slot.refreshToken) slot.destroy();
     }
   }
   res.json({ ok: true });

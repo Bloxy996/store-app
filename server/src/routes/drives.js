@@ -2,7 +2,6 @@ import express, { Router } from 'express';
 
 import * as drive from '../driveClient.js';
 import { MAIN, driveToken, forgetAssignments, linkedDrives, slots } from '../drives.js';
-import { revokeToken } from '../googleAuth.js';
 import { requireAuth } from './drive.js';
 
 const router = Router();
@@ -79,7 +78,6 @@ router.delete('/api/drives/:email', requireAuth, async (req, res) => {
       for (const f of folders) {
         if (f.properties?.storeDrive === slot.email) await drive.setFolderAssignment(req.accessToken, f.id, null);
       }
-      await revokeToken(slot.refreshToken);
       slot.destroy();
     }
     forgetAssignments();
