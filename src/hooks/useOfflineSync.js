@@ -9,14 +9,18 @@ const getOnline = () => navigator.onLine;
 const assetKind = (kind) => !opensInEditorPane(kind);
 
 function useOfflineSync(token, folder, sync) {
-  const isOnline = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+  const browserOnline = useSyncExternalStore(subscribeOnline, getOnline, () => true);
+  const localBackend = !!(token && token.local);
+  const isOnline = browserOnline || localBackend;
   const [offlineRoots, setOfflineRoots] = useState([]);
   const [dirtyRows, setDirtyRows] = useState([]);
   const [pendingConflicts, setPendingConflicts] = useState([]);
   const priorIds = useRef(new Set());
   const { offlineFileIds, offlineFolderIds } = useMemo(
-    () => resolveOfflineIds(offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id),
-    [offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id]
+    () => (localBackend
+      ? { offlineFileIds: new Set(), offlineFolderIds: new Set() }
+      : resolveOfflineIds(offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id)),
+    [localBackend, offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id]
   );
   const refreshDirty = useCallback(async () => setDirtyRows((await idbGetAll(STORE_OFFLINE_NOTES)).filter((r) => r.dirty)), []);
 
@@ -77,6 +81,7 @@ function useOfflineSync(token, folder, sync) {
   }, [token, isOnline, sync, folder?.id, refreshCacheAfterSave, refreshDirty]);
 
   const toggleOfflineRoot = useCallback(async (id, type, on) => {
+    if (localBackend) return { ok: false, message: 'Local storage is already available offline.' };
     const existing = offlineRoots.some((r) => r.id === id && r.type === type);
     if (!on || existing) {
       const covered = resolveOfflineIds(offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id).offlineFileIds;
@@ -86,7 +91,7 @@ function useOfflineSync(token, folder, sync) {
     }
     const next = on ? (existing ? offlineRoots : [...offlineRoots, { id, type }]) : offlineRoots.filter((r) => !(r.id === id && r.type === type));
     setOfflineRoots(next); if (folder?.id) await idbPut(STORE_META, { key: `offlineRoots:${folder.id}`, value: next }); return { ok: true };
-  }, [offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id, isOnline, reconcileNow]);
+  }, [localBackend, offlineRoots, sync.foldersMeta, sync.filesMeta, folder?.id, isOnline, reconcileNow]);
 
   const resolveConflict = useCallback(async (fileId, action) => {
     const conflict = pendingConflicts.find((c) => c.fileId === fileId); if (!conflict || !token) return;

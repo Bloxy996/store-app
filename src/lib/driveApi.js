@@ -1,4 +1,5 @@
 import { API_KEY, APP_ID, BACKEND_URL, classifyKind } from './vaultConfig.js';
+import { localCreateFile, localCreateFolder, localDeleteItem, localGetBlob, localGetContent, localGetMetadata, localListFolderTree, localListVaultContent, localMoveItem, localRenameItem, localTrashItem, localUntrashItem, localUpdateContent, localUploadBinary } from './localDrive.js';
 
 
 // ---------------------------------------------------------------------------
@@ -63,6 +64,10 @@ async function downloadDirect(fileId, retry = true) {
 // metadata, and permanent deletion of app-internal files.
 function isProxy(token) {
   return !!(token && typeof token === 'object' && token.proxy);
+}
+
+function isLocal(token) {
+  return !!(token && typeof token === 'object' && token.local);
 }
 
 
@@ -154,6 +159,7 @@ function driveError(res, label) {
 // only levels themselves are sequential (a child folder can't be queried
 // until its parent's id is known).
 async function driveListFolderTree(token, rootFolderId) {
+  if (isLocal(token)) return localListFolderTree(rootFolderId);
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'listFolderTree', root: rootFolderId });
     return (await proxyJson(res)).folders || [];
@@ -173,6 +179,7 @@ async function driveListFolderTree(token, rootFolderId) {
 // pass — a single Drive query covers both kinds (rather than two separate
 // listing round-trips), and chunks of folder ids are queried concurrently.
 async function driveListVaultContentInFolders(token, folderIds) {
+  if (isLocal(token)) return localListVaultContent(folderIds);
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'listStoreFiles', folders: folderIds.join(',') });
     // The proxy returns Drive's metadata; classify here so .base,
@@ -208,6 +215,7 @@ async function driveListVaultFiles(token, rootFolderId) {
 
 
 async function driveGetFileContent(token, fileId) {
+  if (isLocal(token)) return localGetContent(fileId);
   if (isProxy(token)) {
     const res = await proxyGet(token, { action: 'getContent', id: fileId });
     const text = await res.text();
@@ -233,6 +241,7 @@ async function driveGetFileContent(token, fileId) {
 
 
 async function driveGetFileMetadata(token, fileId) {
+  if (isLocal(token)) return localGetMetadata(fileId);
   if (isProxy(token)) {
     try {
       return await proxyJson(await proxyGet(token, { action: 'getMetadata', id: fileId }));
@@ -266,6 +275,7 @@ async function mapInOrder(items, limit, fn) {
 // Same request as above, but returns a Blob — used for images, which are
 // fetched on demand only (see the constant comment on FETCH_CONCURRENCY).
 async function driveGetFileBlob(token, fileId) {
+  if (isLocal(token)) return localGetBlob(fileId);
   if (isProxy(token)) {
     // Apps Script responses are size-limited, so binary files arrive in
     // ranged base64 parts and are reassembled here. Four MiB keeps each
@@ -346,6 +356,7 @@ async function driveGetFileBlob(token, fileId) {
 
 
 async function driveUpdateFileContent(token, fileId, content) {
+  if (isLocal(token)) return localUpdateContent(fileId, content);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'updateContent', id: fileId, content });
   }
@@ -367,6 +378,7 @@ async function driveUpdateFileContent(token, fileId, content) {
 async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md', mimeType = 'text/markdown') {
   const suffix = `.${ext}`;
   const name = rawName.toLowerCase().endsWith(suffix) ? rawName : `${rawName}${suffix}`;
+  if (isLocal(token)) return localCreateFile(folderId, name, content, mimeType);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'createFile', folderId, name, content, mimeType });
   }
@@ -389,6 +401,7 @@ async function driveCreateFile(token, folderId, rawName, content = '', ext = 'md
 // driveCreateFile above, which writes UTF-8 text.
 
 async function driveUploadBinary(token, folderId, file) {
+  if (isLocal(token)) return localUploadBinary(folderId, file);
   const mimeType = file.type || 'application/octet-stream';
   // Bytes go straight to Google through a one-time upload URL: the host
   // limits both the size of a request and the total that passes through it.
@@ -421,6 +434,7 @@ async function driveUploadBinary(token, folderId, file) {
 
 
 async function driveCreateFolder(token, parentId, name) {
+  if (isLocal(token)) return localCreateFolder(parentId, name);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'createFolder', parentId, name });
   }
@@ -437,6 +451,7 @@ async function driveCreateFolder(token, parentId, name) {
 
 // Renames a file or folder (metadata-only PATCH — content untouched).
 async function driveRenameItem(token, id, newName) {
+  if (isLocal(token)) return localRenameItem(id, newName);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'rename', id, newName });
   }
@@ -454,6 +469,7 @@ async function driveRenameItem(token, id, newName) {
 // Moves a file or folder to a new parent folder — powers drag-and-drop
 // reorganization in the sidebar.
 async function driveMoveItem(token, id, newParentId, oldParentId) {
+  if (isLocal(token)) return localMoveItem(id, newParentId);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'move', id, newParentId, oldParentId });
   }
@@ -473,6 +489,7 @@ async function driveMoveItem(token, id, newParentId, oldParentId) {
 // Trashing a folder hides its contents from listings too; the app treats
 // them as gone on the next sync without needing to trash each child.
 async function driveTrashItem(token, id) {
+  if (isLocal(token)) return localTrashItem(id);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'trash', id });
   }
@@ -488,6 +505,7 @@ async function driveTrashItem(token, id) {
 // Permanently deletes a file. Only use for internal files already confirmed
 // unreferenced: unlike driveTrashItem there is no recovery copy in Drive.
 async function driveDeleteItem(token, id) {
+  if (isLocal(token)) return localDeleteItem(id);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'delete', id });
   }
@@ -505,6 +523,7 @@ async function driveDeleteItem(token, id) {
 // from the current google/appscript.gs; an older deployed script answers
 // "unknown action", surfaced here as an error.
 async function driveUntrashItem(token, id) {
+  if (isLocal(token)) return localUntrashItem(id);
   if (isProxy(token)) {
     return proxyPost(token, { action: 'untrash', id });
   }
@@ -577,4 +596,4 @@ async function openFolderPicker(token) {
   });
 }
 
-export { forgetAccessToken, isProxy, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveDeleteItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };
+export { forgetAccessToken, isProxy, isLocal, proxyGet, proxyPost, driveBrowseFolders, driveResolveFolder, extractDriveFolderId, chunkArray, driveError, driveListFolderTree, driveListVaultContentInFolders, driveListVaultFiles, driveGetFileContent, driveGetFileMetadata, driveGetFileBlob, driveUpdateFileContent, driveCreateFile, driveUploadBinary, driveCreateFolder, driveRenameItem, driveMoveItem, driveTrashItem, driveDeleteItem, driveUntrashItem, loadScriptOnce, ensurePickerLoaded, openFolderPicker };

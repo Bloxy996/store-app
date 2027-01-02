@@ -70,9 +70,11 @@ const ActivityBar = React.memo(function ActivityBar({ activeView, onSetView, onO
         <button className="activity-btn" onClick={onSync} title="Sync store" disabled={syncing}>
           {syncing ? <IconLoader size={18} /> : <IconRefresh size={18} />}
         </button>
-        <button className="activity-btn" onClick={onSignOut} title="Sign out">
-          <IconLogOut size={18} />
-        </button>
+        {onSignOut && (
+          <button className="activity-btn" onClick={onSignOut} title="Sign out">
+            <IconLogOut size={18} />
+          </button>
+        )}
       </div>
     </div>
   );

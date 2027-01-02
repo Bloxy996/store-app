@@ -28,14 +28,16 @@ function DrivesSettings({ rootId, folders, files, internalFolder, internalFolder
     }
   };
 
-  const parts = [
-    { id: rootId, name: 'Whole store (notes and everything else)' },
-    ...(internalFolder ? [{ id: internalFolder.id, name: 'Sparks and their attachments' }] : []),
-    ...folders
-      .filter((f) => f.parents?.[0] === rootId || state?.assigned[f.id])
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((f) => ({ id: f.id, name: f.name }))
-  ];
+  const parts = rootId
+    ? [
+        { id: rootId, name: 'Whole store (notes and everything else)' },
+        ...(internalFolder ? [{ id: internalFolder.id, name: 'Sparks and their attachments' }] : []),
+        ...folders
+          .filter((f) => f.parents?.[0] === rootId || state?.assigned[f.id])
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((f) => ({ id: f.id, name: f.name }))
+      ]
+    : [];
 
   const moveExisting = (part) =>
     run(async () => {
@@ -60,10 +62,10 @@ function DrivesSettings({ rootId, folders, files, internalFolder, internalFolder
 
   return (
     <>
-      <div className="ui-label">Drives</div>
+      <div className="ui-label">Additional drives</div>
       <p className="muted">
-        Add other Google accounts as storage, then choose where new files in each part are saved. Your store stays
-        signed in to this account and looks the same; those files count against the other account's storage.
+        Add other Google accounts as storage. When the store uses a Google Drive folder, choose where new files in
+        each part are saved; those files count against the other account's storage while the store looks the same.
       </p>
       {state?.drives.map((d) => (
         <div className="settings-store-row" key={d.email}>
@@ -82,6 +84,7 @@ function DrivesSettings({ rootId, folders, files, internalFolder, internalFolder
         </button>
       </div>
       {state &&
+        rootId &&
         (state.drives.length > 0 || Object.keys(state.assigned).length > 0) &&
         parts.map((part) => {
           const value = state.assigned[part.id] || '';

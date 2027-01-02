@@ -138,7 +138,7 @@ function AssetLibraryView({ linkIndex, handlers }) {
     <div className="asset-library">
       <div className="asset-library-head">
         <h1 className="asset-library-title">Asset library</h1>
-        <button className="asset-library-upload" disabled={!canUpload || uploading} onClick={() => fileInput.current?.click()} title={canUpload ? `Upload to ${dir || 'the top level'}` : 'Uploading needs Google sign-in'}>
+        <button className="asset-library-upload" disabled={!canUpload || uploading} onClick={() => fileInput.current?.click()} title={canUpload ? `Upload to ${dir || 'the top level'}` : 'Uploading needs connected storage'}>
           <IconUpload size={14} /> {uploading ? 'Uploading…' : 'Upload'}
         </button>
         <input ref={fileInput} type="file" multiple hidden onChange={upload} />

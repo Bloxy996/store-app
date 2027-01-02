@@ -26,6 +26,23 @@ _(none)_
 
 ## Verify
 
+- **Local-first startup and optional cloud storage.** (172 Node tests
+  passed; production build passed. In Chrome on the production build, the app
+  opened straight into the local store with no sign-in, a note edit survived
+  reload, a spark survived reload, and Settings → Store → Drives showed the
+  local, Google OAuth and Apps Script choices. Real Google OAuth and a real
+  Apps Script deployment were not tried.)
+  1. Open the site in a browser with no Google sign-in: the app opens into
+     Local store rather than a sign-in page.
+  2. Make and edit a note and a spark, reload, and confirm both are still there.
+  3. Settings → Store → Drives: connect with Google, choose a Drive folder,
+     and confirm cloud files load; use Local storage and confirm the local
+     vault is still there.
+  4. Connect an Apps Script deployment from the same page, choose its Drive
+     folder, and confirm files load. With Google OAuth, add a second account
+     under Additional drives.
+
+
 - **Multi-drive support.** (Node tests with stubbed Google calls and the web
   build passed. Not tried against real Google accounts, so sharing, file
   ownership and "Move existing" are unconfirmed.)
