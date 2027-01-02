@@ -835,7 +835,24 @@ export default function App() {
         } else {
           current = offline.offlineFileIds.has(task.fileId) ? await offline.getOfflineContent(task.fileId) : vaultIndex.getBody(task.fileId);
         }
-        const next = toggleMarkdownTask(current, task.lineIndex);
+        // The click's row can be stale by the time a fresh note body arrives.
+        // Never flip whichever checkbox happens to occupy its old line now;
+        // follow an exactly matching task when it moved, otherwise refuse.
+        const latestBuf = buffersRef.current[task.fileId];
+        if (latestBuf?.dirty) throw new Error('the note has unsaved changes open in the editor; save it first');
+        if (latestBuf && !latestBuf.loading && !latestBuf.loadError) current = latestBuf.content;
+        const parsed = parseNoteTasks(current);
+        const sameTask = (candidate) => candidate && candidate.text === task.text && candidate.checked === task.checked;
+        let lineIndex = task.lineIndex;
+        if (!sameTask(parsed.find((candidate) => candidate.lineIndex === lineIndex))) {
+          const matches = parsed.filter((candidate) => sameTask(candidate));
+          if (matches.length !== 1) {
+            vaultIndex.updateBody(task.fileId, current);
+            throw new Error('the note changed since this task list was built; try again');
+          }
+          lineIndex = matches[0].lineIndex;
+        }
+        const next = toggleMarkdownTask(current, lineIndex);
         if (next !== current) await writeNoteText(task.fileId, next);
       };
       const queued = (noteTaskWrites.current.get(task.fileId) || Promise.resolve()).catch(() => {}).then(run);
