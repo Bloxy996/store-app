@@ -26,13 +26,11 @@ A task lives in exactly one section; verified tasks are deleted.
   starts — this is a large architecture change touching auth,
   `lib/driveApi.js` and everything keyed to one vault.
 
-- **Sparks widget on the Home page.** Turn Home into a configurable
-  widget area. Its first new widget should capture sparks inline (text
-  first, with the media actions that fit the Home page) and show recent
-  or untriaged sparks; the existing shared tasks and special notes
-  should become widgets alongside it, with room for recent files and
-  project shortcuts. Keep the layout lightweight on phones and decide
-  the exact first widget set while implementing it.
+- **Open several scopes at once.** You should still be able to open
+  things from General, Drafts and game projects at the same time (e.g.
+  notes from different scopes side by side in panes) — guard this as
+  workspace/scope UI evolves.
+
 
 ## Pending
 

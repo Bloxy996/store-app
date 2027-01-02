@@ -7,7 +7,7 @@ import { config } from '../config.js';
 import * as drive from '../driveClient.js';
 import { ensureFreshAccessToken, refreshAccessToken } from '../googleAuth.js';
 import { getSession } from '../session.js';
-import { serializeSparkFile } from '../../../src/lib/sparkStore.js';
+import { parseSparkFile, serializeSparkFile, sparkMediaKind } from '../../../src/lib/sparkStore.js';
 
 // ---------------------------------------------------------------------------
 // Sparks from the Android companion's native floating panel.
@@ -178,6 +178,45 @@ router.get('/api/sparks/categories', requireLinkKey, async (req, res) => {
     res.json({ categories: Array.from(latest.entries()).sort((a, b) => b[1] - a[1]).map(([c]) => c) });
   } catch (err) {
     fail(res, err, 'Spark categories failed');
+  }
+});
+
+// Newest sparks for the Android home-screen widget. This reads spark.txt
+// together with the newest inbox files so a capture is visible before the
+// web app has folded it into the main list. Attachment ids stay server-side:
+// the widget only needs their kind and count.
+router.get('/api/sparks/recent', requireLinkKey, async (req, res) => {
+  const limit = Math.max(1, Math.min(30, Number(req.query.limit) || 12));
+  try {
+    const files = await drive.listVaultContentInFolders(req.accessToken, [req.link.f]);
+    const inboxIds = files
+      .filter((f) => f.name?.startsWith('spark-inbox-') && f.name.endsWith('.txt'))
+      .sort((a, b) => (b.modifiedTime || '').localeCompare(a.modifiedTime || ''))
+      .slice(0, 20)
+      .map((f) => f.id);
+    const bodies = await Promise.all([
+      drive.getFileContent(req.accessToken, req.link.s),
+      ...inboxIds.map((id) => drive.getFileContent(req.accessToken, id))
+    ]);
+    const seen = new Set();
+    const sparks = bodies
+      .flatMap((body) => parseSparkFile(body))
+      .filter((spark) => spark.id && !seen.has(spark.id) && seen.add(spark.id))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit)
+      .map((spark) => ({
+        id: spark.id,
+        createdAt: spark.createdAt,
+        category: spark.category,
+        text: spark.text,
+        tags: spark.tags || [],
+        untriaged: !!spark.untriaged,
+        mediaKind: sparkMediaKind(spark),
+        mediaCount: (spark.imageFileIds?.length || 0) + (spark.audioFileIds?.length || 0) + (spark.videoFileIds?.length || 0)
+      }));
+    res.json({ sparks });
+  } catch (err) {
+    fail(res, err, 'Recent sparks failed');
   }
 });
 

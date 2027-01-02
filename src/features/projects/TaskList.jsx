@@ -4,7 +4,7 @@ import { IconPlus, IconTrash } from '../../components/icons.jsx';
 
 // The shared checkbox task list on Home. Storage and sync live in
 // hooks/useTasks.js; this view only adds, checks and deletes rows.
-function TaskList({ tasks }) {
+function TaskList({ tasks, compact = false }) {
   const [text, setText] = useState('');
   const [tag, setTag] = useState('');
   const [adding, setAdding] = useState(false);
@@ -30,11 +30,13 @@ function TaskList({ tasks }) {
   };
 
   return (
-    <section className="task-list" aria-label="Shared tasks">
-      <div className="task-list-head">
-        <h2 className="ws-section">Shared tasks</h2>
-        <span className="task-list-count">{openCount} open</span>
-      </div>
+    <section className={`task-list ${compact ? 'compact' : ''}`} aria-label="Shared tasks">
+      {!compact && (
+        <div className="task-list-head">
+          <h2 className="ws-section">Shared tasks</h2>
+          <span className="task-list-count">{openCount} open</span>
+        </div>
+      )}
       <form className="task-add" onSubmit={submit}>
         <input className="ui-input task-add-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task…" aria-label="Task" />
         <input className="ui-input task-add-tag" value={tag} onChange={(e) => setTag(e.target.value.replace(/,/g, ''))} placeholder="Tag (optional)" aria-label="Tag (optional)" />

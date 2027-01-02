@@ -120,6 +120,7 @@ object SparkQueue {
         if (expected.isNullOrEmpty() || state != expected) return false
         if (System.currentTimeMillis() - asked > LINK_WINDOW_MS) return false
         p.edit().putString("key", key).putString("api", api.trimEnd('/')).remove("linkAskedAt").remove("linkState").putBoolean("needsLink", false).apply()
+        SparkWidgetProvider.refresh(context)
         flush(context)
         refreshCategories(context)
         return true
@@ -231,6 +232,7 @@ object SparkQueue {
             val recent = (tags + recentTags(context)).distinctBy { it.lowercase() }.take(200)
             prefs(context).edit().putString("recentTags", JSONArray(recent).toString()).remove("draftTags").remove("draftTagInput").apply()
             edit.putString("queue", queue.toString()).commit()
+            SparkWidgetProvider.renderAll(context)
             flush(context)
         }
         return count
@@ -285,6 +287,7 @@ object SparkQueue {
             }
         }
         queuePrefs(context).edit().putString("queue", queue.toString()).commit()
+        SparkWidgetProvider.renderAll(context)
     }
 
     private fun progressStep(context: Context) {
@@ -382,6 +385,8 @@ object SparkQueue {
             if (spark.getString("id") !in ids) rest.put(spark) else files(spark).forEach { File(it.getString("path")).delete() }
         }
         queuePrefs(context).edit().putString("queue", rest.toString()).commit()
+        prefs(context).edit().putBoolean("widgetNeedsRecentSync", true).apply()
+        SparkWidgetProvider.renderAll(context)
     }
 
     fun flush(context: Context, done: ((Boolean) -> Unit)? = null) {
@@ -480,6 +485,10 @@ object SparkQueue {
             return false
         } finally {
             progress.edit().putBoolean("flushing", false).apply()
+            if (p.getBoolean("widgetNeedsRecentSync", false)) {
+                p.edit().remove("widgetNeedsRecentSync").apply()
+                SparkWidgetProvider.refresh(context)
+            }
         }
     }
 

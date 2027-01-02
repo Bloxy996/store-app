@@ -304,10 +304,26 @@ class MainActivity : Activity() {
             addView(more)
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
 
-        setContentView(ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(APP_BG)
             addView(root)
-        })
+        }
+        setContentView(scroll)
+        fun depthInScroll(view: View): Int {
+            var depth = 0
+            var current: View? = view
+            while (current != null && current !== scroll) {
+                depth += current.top
+                current = current.parent as? View
+            }
+            return depth
+        }
+        scroll.post {
+            when (intent.getStringExtra("section")) {
+                "tasks" -> scroll.smoothScrollTo(0, depthInScroll(taskCard) - px(8))
+                "notes" -> scroll.smoothScrollTo(0, depthInScroll(specialList) - px(40))
+            }
+        }
     }
 
 

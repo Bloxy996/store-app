@@ -11,16 +11,19 @@ process.env.FRONTEND_URL ||= 'http://localhost:5173';
 
 const { tasksRouter } = await import('./tasks.js');
 const { specialNotesRouter } = await import('./specialNotes.js');
+const { sparksRouter } = await import('./sparks.js');
 
 function fakeResponse(body, status = 200, headers = {}) {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
   return new Response(text, { status, headers: { 'content-type': 'application/json', ...headers } });
 }
 
-test('linked-phone task and special-note routes share and edit Drive data', async () => {
+test('linked-phone spark, task and special-note routes share and edit Drive data', async () => {
   const files = new Map([
     ['store-folder', { id: 'store-folder', name: '.store', parents: ['vault-root'], mimeType: 'application/vnd.google-apps.folder', trashed: false }]
   ]);
+  files.set('spark-file', { id: 'spark-file', name: 'spark.txt', parents: ['store-folder'], content: 'older\t100\tideas\t\t\tOlder spark\nshared\t200\tinbox\t\t\tMain copy', modifiedTime: '1', trashed: false });
+  files.set('inbox-file', { id: 'inbox-file', name: 'spark-inbox-2.txt', parents: ['store-folder'], content: 'newest\t300\tideas\t\t\t~u=1;t=mobile\tNewest spark\nshared\t200\tinbox\t\t\tDuplicate copy', modifiedTime: '2', trashed: false });
   let fileCounter = 0;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
@@ -63,6 +66,11 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
           const found = [...files.values()].filter((file) => file.parents?.includes(exact[1]) && file.name === exact[2] && !file.trashed);
           return fakeResponse({ files: found.map((file) => ({ id: file.id, name: file.name, modifiedTime: file.modifiedTime || '1', parents: file.parents, mimeType: file.mimeType })) });
         }
+        const parentOnly = q.match(/'([^']+)' in parents/);
+        if (parentOnly) {
+          const found = [...files.values()].filter((file) => file.parents?.includes(parentOnly[1]) && !file.trashed && file.mimeType !== 'application/vnd.google-apps.folder');
+          return fakeResponse({ files: found.map((file) => ({ id: file.id, name: file.name, modifiedTime: file.modifiedTime || '1', parents: file.parents, mimeType: file.mimeType })) });
+        }
       }
     }
     return fakeResponse({ error: `unmocked ${url}` }, 500);
@@ -71,6 +79,7 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
   const app = express();
   app.use(tasksRouter);
   app.use(specialNotesRouter);
+  app.use(sparksRouter);
   const server = await new Promise((resolve) => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
   });
@@ -84,6 +93,12 @@ test('linked-phone task and special-note routes share and edit Drive data', asyn
       assert.equal(res.status, 200, `${method} ${path}: ${JSON.stringify(data)}`);
       return data;
     };
+
+    const recent = await call('/api/sparks/recent?limit=10');
+    assert.deepEqual(recent.sparks.map((spark) => spark.id), ['newest', 'shared', 'older']);
+    assert.equal(recent.sparks[0].text, 'Newest spark');
+    assert.equal(recent.sparks[0].untriaged, true);
+    assert.deepEqual(recent.sparks[0].tags, ['mobile']);
 
     assert.deepEqual((await call('/api/tasks')).tasks, []);
     const added = await call('/api/tasks/mutate', 'POST', { op: 'add', id: 'task-one', text: 'Ship tasks', tag: 'release' });
