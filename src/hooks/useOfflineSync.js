@@ -63,6 +63,10 @@ function useOfflineSync(token, folder, sync) {
 
   const reconcileNow = useCallback(async (onlyIds) => {
     if (!token || !isOnline) return { ok: false, message: 'Reconnect before syncing offline changes.' };
+    // Offline rows belong to the cloud vault that produced them. The local
+    // backend is always writable and never creates them, so leave any saved
+    // cloud edits untouched until that cloud vault is active again.
+    if (localBackend) return { ok: true };
     const rows = (await idbGetAll(STORE_OFFLINE_NOTES)).filter((r) => r.dirty && (!onlyIds || onlyIds.has(r.fileId)));
     const conflicts = [];
     for (const row of rows) {
@@ -78,7 +82,7 @@ function useOfflineSync(token, folder, sync) {
       }
     }
     if (conflicts.length) setPendingConflicts((old) => [...old.filter((c) => !conflicts.some((n) => n.fileId === c.fileId)), ...conflicts]); refreshDirty(); return { ok: !conflicts.length };
-  }, [token, isOnline, sync, folder?.id, refreshCacheAfterSave, refreshDirty]);
+  }, [token, isOnline, localBackend, sync, folder?.id, refreshCacheAfterSave, refreshDirty]);
 
   const toggleOfflineRoot = useCallback(async (id, type, on) => {
     if (localBackend) return { ok: false, message: 'Local storage is already available offline.' };
@@ -104,6 +108,6 @@ function useOfflineSync(token, folder, sync) {
     setPendingConflicts((old) => old.filter((c) => c.fileId !== fileId)); refreshDirty();
   }, [pendingConflicts, token, refreshCacheAfterSave, sync, refreshDirty]);
   useEffect(() => { if (isOnline && dirtyRows.length) reconcileNow().catch(() => {}); }, [isOnline]); // intentionally sync on reconnect
-  return { offlineRoots, offlineFileIds, offlineFolderIds, isOnline, toggleOfflineRoot, getOfflineContent, hasOfflineDirtyContent, setOfflineContent, refreshCacheAfterSave, hasUnsyncedOfflineEdits: dirtyRows.length, pendingConflicts, reconcileNow, resolveConflict };
+  return { offlineRoots, offlineFileIds, offlineFolderIds, isOnline, toggleOfflineRoot, getOfflineContent, hasOfflineDirtyContent, setOfflineContent, refreshCacheAfterSave, hasUnsyncedOfflineEdits: localBackend ? 0 : dirtyRows.length, pendingConflicts, reconcileNow, resolveConflict };
 }
 export { useOfflineSync };
