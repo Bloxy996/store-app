@@ -267,11 +267,13 @@ const getFolderAssignment = (accessToken, id) => driveJson(accessToken, fileUrl(
 
 const getOwnership = (accessToken, id) => driveJson(accessToken, fileUrl(id, 'fields=parents,owners(emailAddress)'), 'Drive file read failed');
 
+const sharedKey = (email) => `shared:${email}`;
+
 // A null value removes a property.
 const setFolderAssignment = (accessToken, id, drive) =>
   driveJson(accessToken, fileUrl(id, 'fields=id'), 'Drive folder update failed', 'PATCH', {
-    // storeShared stays, so removing a drive finds every folder it was given.
-    properties: { storeDrive: drive, storeAssigned: drive && '1', ...(drive && drive !== 'main' && { storeShared: '1' }) }
+    // The per-account mark stays, so removing a drive finds every folder it was given.
+    properties: { storeDrive: drive, storeAssigned: drive && '1', ...(drive && drive !== 'main' && { [sharedKey(drive)]: '1' }) }
   });
 
 async function listFoldersWith(accessToken, key) {
@@ -287,7 +289,7 @@ async function listFoldersWith(accessToken, key) {
   return files;
 }
 const listAssignedFolders = (accessToken) => listFoldersWith(accessToken, 'storeAssigned');
-const listSharedFolders = (accessToken) => listFoldersWith(accessToken, 'storeShared');
+const listSharedFolders = (accessToken, email) => listFoldersWith(accessToken, sharedKey(email));
 
 async function unshare(accessToken, id, email) {
   const { permissions = [] } = await driveJson(accessToken, fileUrl(`${id}/permissions`, 'fields=permissions(id,emailAddress)'), 'Drive sharing read failed');
