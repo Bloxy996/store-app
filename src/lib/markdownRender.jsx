@@ -399,7 +399,7 @@ function TabsBlockView({ tabs, rawBlockText, handlers, linkIndex, foldState, key
 // foldState) and get the old unfolded behavior (toggle blocks default open
 // when there's no state to remember a collapse).
 function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldState = null, lineMap = null) {
-  const lines = content.split('\n');
+  const lines = content.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
   const sourceLineNos = lineMap || lines.map((_, i) => i);
   const blocks = [];
   let listBuffer = [];
@@ -542,7 +542,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
     const ol = line.match(/^\s*(\d+)([.)])\s+(.*)$/);
     const letterList = !ol && line.match(/^\s*([A-Za-z])([.)])\s+(.*)$/);
     const hr = /^(-{3,}|\*{3,})$/.test(line.trim());
-    const taskUl = line.match(/^\s*[-*+]\s+\[( |x|X)\]\s*(.*)$/);
+    const taskUl = line.match(/^\s*[-*+]\s+\[( |x|X)\](?:\s+(.*))?$/);
     const toggleOpen = line.match(/^\+\+\+\s?(.*)$/);
     const columnsOpen = line.trim().match(/^:::columns-([234])\s*$/);
     const tabsOpen = line.trim().match(/^:::tabs\s*$/);
@@ -768,7 +768,7 @@ function renderMarkdownBlocks(content, handlers, linkIndex, keyBase = '', foldSt
       codeLang = line.trim().slice(3).trim().toLowerCase();
     } else if (taskUl) {
       flushQuote();
-      listBuffer.push({ type: 'task', indent: indentLevel(line), checked: taskUl[1].toLowerCase() === 'x', text: taskUl[2], lineIndex: sourceLineNos[idx] });
+      listBuffer.push({ type: 'task', indent: indentLevel(line), checked: taskUl[1].toLowerCase() === 'x', text: taskUl[2] || '', lineIndex: sourceLineNos[idx] });
     } else if (hr) {
       flushList();
       flushQuote();
