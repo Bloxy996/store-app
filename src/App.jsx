@@ -858,18 +858,6 @@ export default function App() {
     [token, vaultIndex, offline, writeNoteText]
   );
 
-  const noteTasksPage = useMemo(
-    () => ({
-      spaces: allSpaceNames,
-      tasks: noteTaskRows,
-      indexing: vaultIndex,
-      ensureIndexed: vaultIndex.ensureIndexed,
-      onOpenNote: (id) => openFileInPane(activePaneId, id),
-      onToggleTask: toggleNoteTask
-    }),
-    [allSpaceNames, noteTaskRows, vaultIndex, toggleNoteTask, openFileInPane, activePaneId]
-  );
-
   const applyCompiledChanges = useCallback(
     async (xmlTextOrParsed) => {
       const { updates, creates, deletes, sparks: sparkBlocks = [], actions = [], parseError } =
@@ -1475,6 +1463,18 @@ export default function App() {
       setMobileDockOpen(false);
     },
     [paneTree, ensureFileLoaded]
+  );
+
+  const noteTasksPage = useMemo(
+    () => ({
+      spaces: allSpaceNames,
+      tasks: noteTaskRows,
+      indexing: vaultIndex,
+      ensureIndexed: vaultIndex.ensureIndexed,
+      onOpenNote: (id) => openFileInPane(activePaneId, id),
+      onToggleTask: toggleNoteTask
+    }),
+    [allSpaceNames, noteTaskRows, vaultIndex, toggleNoteTask, openFileInPane, activePaneId]
   );
 
   // Stable wrappers around openFileInPane for the always-mounted sidebar
