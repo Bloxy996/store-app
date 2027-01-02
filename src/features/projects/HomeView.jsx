@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { IconEdit, IconOfflineAvailable, IconPlus, IconStar, IconTrash, IconZap } from '../../components/icons.jsx';
 import { sparkMediaKind } from '../../lib/sparkStore.js';
@@ -10,6 +10,7 @@ import { TaskList } from './TaskList.jsx';
 import './workspace.css';
 
 const HOME_WIDGETS_KEY = 'store-home-widgets';
+const HOME_WIDGETS_EVENT = 'store-home-widgets-changed';
 const HOME_WIDGETS = [
   ['capture', 'Capture spark'],
   ['recent', 'Recent sparks'],
@@ -109,6 +110,18 @@ function HomeView({ handlers }) {
   const [form, setForm] = useState(null); // null | 'new' | project id
   const [editingWidgets, setEditingWidgets] = useState(false);
   const [widgetConfig, setWidgetConfig] = useState(loadHomeWidgets);
+  useEffect(() => {
+    const widgetsChanged = (event) => setWidgetConfig(event.detail || loadHomeWidgets());
+    const storageChanged = (event) => {
+      if (event.key === HOME_WIDGETS_KEY) setWidgetConfig(loadHomeWidgets());
+    };
+    window.addEventListener(HOME_WIDGETS_EVENT, widgetsChanged);
+    window.addEventListener('storage', storageChanged);
+    return () => {
+      window.removeEventListener(HOME_WIDGETS_EVENT, widgetsChanged);
+      window.removeEventListener('storage', storageChanged);
+    };
+  }, []);
   const sparkCount = handlers.sparksPage?.sparks.length || 0;
   const names = ws.projects.map((p) => p.name);
   const count = (id) => {
@@ -116,24 +129,27 @@ function HomeView({ handlers }) {
     return `${n} file${n === 1 ? '' : 's'}`;
   };
   const saveWidgets = (next) => {
-    setWidgetConfig(next);
     localStorage.setItem(HOME_WIDGETS_KEY, JSON.stringify(next));
+    setWidgetConfig(next);
+    window.dispatchEvent(new CustomEvent(HOME_WIDGETS_EVENT, { detail: next }));
   };
   const moveWidget = (id, direction) => {
-    const order = [...widgetConfig.order];
-    const visible = order.filter((item) => !widgetConfig.hidden.includes(item));
+    const current = loadHomeWidgets();
+    const order = [...current.order];
+    const visible = order.filter((item) => !current.hidden.includes(item));
     const at = visible.indexOf(id);
     const other = visible[at + direction];
     if (at < 0 || !other) return;
     const firstAt = order.indexOf(id);
     const otherAt = order.indexOf(other);
     [order[firstAt], order[otherAt]] = [order[otherAt], order[firstAt]];
-    saveWidgets({ ...widgetConfig, order });
+    saveWidgets({ ...current, order });
   };
   const setWidgetHidden = (id, hidden) => {
+    const current = loadHomeWidgets();
     saveWidgets({
-      ...widgetConfig,
-      hidden: hidden ? [...new Set([...widgetConfig.hidden, id])] : widgetConfig.hidden.filter((item) => item !== id)
+      ...current,
+      hidden: hidden ? [...new Set([...current.hidden, id])] : current.hidden.filter((item) => item !== id)
     });
   };
 
