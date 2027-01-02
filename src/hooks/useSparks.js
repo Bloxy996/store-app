@@ -115,7 +115,8 @@ function useSparks(token, folder, sync) {
       .catch((err) => {
         if (cancelled) return;
         setError(err.message || 'Failed to load sparks');
-        setLoaded(true);
+        // Keep `loaded` false: treating this as an empty spark list would let
+        // attachment cleanup delete media that the unread list still uses.
       });
     return () => {
       cancelled = true;
